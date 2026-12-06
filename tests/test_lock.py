@@ -1272,5 +1272,116 @@ class PhoneSetupTest(unittest.TestCase):
             self.assertEqual(phone.tailscale_ip(run=lambda *a, **k: result), "100.101.102.103")
 
 
+DONE = {"done": True, "detail": "ok", "error": None}
+
+
+class PhaseTest(ServiceBase):
+    # Monday 2026-11-02 starts the phase: Norwegisch comes in, reading gets 30 minutes, the old Sport goes.
+    PHASE = {"from": "2026-11-02", "name": "Intensiv", "disable": ["sport"],
+             "tasks": [{"id": "norsk", "title": "Norsk", "type": "check"},
+                       {"id": "ord", "title": "Wörter", "type": "check"}],
+             "override": {"reading": {"minutes": 30}}}
+
+    def setUp(self):
+        super().setUp()
+        self.config = {**CONFIG, "custom_tasks": [{"id": "sport", "title": "Sport", "type": "check"}],
+                       "phases": [self.PHASE]}
+
+    def at(self, *moment):
+        self.clock.value = dt.datetime(*moment).timestamp()
+
+    def service_with(self, config=None):
+        return LockService(config or self.config, self.dir, clock=self.clock,
+                           anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+
+    def ids(self, service):
+        return list(service.status(network=False)["checks"])
+
+    def finish_all(self, service, minutes=20):
+        self.anki = self.leetcode = DONE
+        service.status(refresh=True)
+        self.clock.advance(10)
+        service.start_task("reading")
+        self.clock.advance(minutes * 60)
+        service.finish_task("reading", "Kapitel drei über Graphen gelesen.")
+        for task_id in ("sport", "norsk", "ord"):
+            if task_id in self.ids(service):
+                service.finish_task(task_id, "erledigt")
+        return service.status(network=False)
+
+    def test_without_phases_nothing_changes(self):
+        config = {**CONFIG, "custom_tasks": self.config["custom_tasks"]}
+        self.assertEqual(build_tasks(config, dt.date(2026, 11, 2)), build_tasks(config))
+
+    def test_phase_starts_at_rollover_not_at_midnight(self):
+        self.at(2026, 11, 2, 3, 59)
+        service = self.service_with()
+        self.assertEqual(self.ids(service), ["anki", "leetcode", "reading", "sport"])
+        self.clock.advance(60)  # 4:00, without a restart
+        self.assertEqual(self.ids(service), ["anki", "leetcode", "reading", "norsk", "ord"])
+        service.start_task("reading")
+        self.assertEqual(service.status(network=False)["checks"]["reading"]["remaining_seconds"], 30 * 60)
+
+    def test_latest_reached_phase_wins(self):
+        later = {"from": "2026-11-05", "tasks": [{"id": "frei", "title": "Frei", "type": "check"}]}
+        self.config["phases"] = [later, self.PHASE]  # Order in the file does not matter.
+        self.at(2026, 11, 4, 12, 0)
+        self.assertIn("norsk", self.ids(self.service_with()))
+        self.at(2026, 11, 5, 12, 0)
+        self.assertEqual(self.ids(self.service_with()), ["anki", "leetcode", "reading", "sport", "frei"])
+
+    def test_changed_task_count_keeps_old_days_and_streak(self):
+        self.at(2026, 11, 1, 12, 0)
+        service = self.service_with()
+        status = self.finish_all(service)
+        self.assertEqual(status["history"]["details"]["2026-11-01"]["total"], 4)
+        self.at(2026, 11, 2, 12, 0)
+        self.anki = self.leetcode = {"done": False, "detail": "offen", "error": None}
+        service.remote_cache = {}
+        service.finish_task("norsk", "Hei!")
+        status = service.status(network=False)
+        details = status["history"]["details"]
+        self.assertEqual(details["2026-11-01"], {"done": 4, "total": 4, "jokers": []})
+        self.assertEqual(details["2026-11-02"], {"done": 1, "total": 5, "jokers": []})
+        self.assertEqual(status["history"]["streak"], 1)  # An open today does not break it.
+        status = self.finish_all(service, minutes=30)
+        self.assertTrue(status["unlocked"])
+        self.assertEqual(status["history"]["days"], {"2026-11-01": "done", "2026-11-02": "done"})
+        self.assertEqual(status["history"]["streak"], 2)
+        self.assertEqual(status["history"]["details"]["2026-11-01"]["total"], 4)
+
+    def test_joker_stays_used_when_the_phase_changes_the_task(self):
+        self.config["phases"] = [{**self.PHASE, "from": "2026-11-03"}]
+        self.at(2026, 11, 2, 12, 0)
+        service = self.service_with()
+        service.use_joker("reading", "krank")
+        self.at(2026, 11, 3, 12, 0)
+        joker = service.status(network=False)["checks"]["reading"]["joker"]
+        self.assertEqual((joker["active"], joker["left"]), (False, 0))
+
+    def test_switched_off_task_cannot_be_used(self):
+        self.at(2026, 11, 2, 12, 0)
+        service = self.service_with()
+        with self.assertRaisesRegex(ValueError, "Unbekannte"):
+            service.start_task("sport")
+        with self.assertRaisesRegex(ValueError, "Unbekannte"):
+            service.use_joker("sport", "krank")
+
+    def test_broken_phases_fail_at_start(self):
+        broken = [
+            {"from": "7.12.2026"},
+            {"tasks": []},
+            {"from": "2026-11-02", "disable": ["gibtsnicht"]},
+            {"from": "2026-11-02", "override": {"reading": {"type": "check"}}},
+            {"from": "2026-11-02", "override": {"sport": {"minutes": 5}}, "disable": ["sport"]},
+            {"from": "2026-11-02", "tasks": [{"id": "anki", "title": "x", "type": "check"}]},
+            {"from": "2026-11-02", "tasks": [{"id": "x", "title": "x", "type": "gibtsnicht"}]},
+            {"from": "2026-11-02", "extra": 1},
+        ]
+        for phase in broken:
+            with self.subTest(phase=phase), self.assertRaises(ValueError):
+                self.service_with({**self.config, "phases": [phase]})
+
+
 if __name__ == "__main__":
     unittest.main()

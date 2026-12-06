@@ -20,6 +20,11 @@ def _calendar_week(day):
     return dt.date.fromisoformat(day).isocalendar()[:2]
 
 
+# Types a task in custom_tasks or in a phase may have; the built-in tasks have their own.
+CUSTOM_TYPES = ("timer", "check", "github")
+PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
+
+
 def _custom_task(custom):
     base = {"id": custom["id"], "title": custom["title"]}
     kind = custom["type"]
@@ -36,26 +41,94 @@ def _custom_task(custom):
     }
 
 
-def build_tasks(config):
+def _builtin_task(definition):
+    task_id, title = definition["id"], definition["title"]
+    kind = definition["type"]
+    if kind == "anki":
+        return {"id": task_id, "title": title, "kind": "anki",
+                "hint": "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."}
+    if kind == "leetcode":
+        return {"id": task_id, "title": title, "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
+                "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"}
+    if kind == "chat":
+        skill = CHATS[task_id]["skill"]
+        return {"id": task_id, "title": title, "kind": "chat",
+                "hint": f"Der Knopf öffnet Claude Code mit {skill}.",
+                "action_path": f"/chats/{task_id}/start", "action_text": f"{title} starten"}
+    return _custom_task(definition)
+
+
+def _base_definitions(config):
+    """The tasks without any phase, as definitions a phase can switch off or change."""
     reading = config["reading"]
-    tasks = [
-        {"id": "anki", "title": "Anki", "kind": "anki",
-         "hint": "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."},
-        {"id": "leetcode", "title": "LeetCode", "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
-         "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"},
-        {"id": "reading", "title": "Lesen", "kind": "timer", "minutes": reading["minutes"],
+    definitions = [
+        {"id": "anki", "title": "Anki", "type": "anki"},
+        {"id": "leetcode", "title": "LeetCode", "type": "leetcode"},
+        {"id": "reading", "title": "Lesen", "type": "timer", "minutes": reading["minutes"],
          "min_note_chars": reading["min_note_chars"], "prompt": "Was hast du gelesen?"},
     ]
-    for chat_id, chat in CHATS.items():
-        if config.get(chat_id):
-            tasks.append({"id": chat_id, "title": chat["title"], "kind": "chat",
-                          "hint": f"Der Knopf öffnet Claude Code mit {chat['skill']}.",
-                          "action_path": f"/chats/{chat_id}/start", "action_text": f"{chat['title']} starten"})
-    tasks += [_custom_task(custom) for custom in config.get("custom_tasks", [])]
+    definitions += [{"id": chat_id, "title": chat["title"], "type": "chat"}
+                    for chat_id, chat in CHATS.items() if config.get(chat_id)]
+    return [{**definition, "builtin": True} for definition in definitions]
+
+
+def phase_for(config, day):
+    """The phase that holds on a learning day: the last one whose start has been reached, or None."""
+    chosen = None
+    for phase in sorted(config.get("phases", []), key=lambda phase: phase["from"]):
+        if dt.date.fromisoformat(phase["from"]) <= day:
+            chosen = phase
+    return chosen
+
+
+def _apply_phase(definitions, phase):
+    where = f"Phase ab {phase['from']}"
+    unknown_keys = set(phase) - PHASE_KEYS
+    if unknown_keys:
+        raise ValueError(f"{where}: unbekannter Schlüssel {', '.join(sorted(unknown_keys))}")
+    known = {definition["id"] for definition in definitions}
+    disabled = set(phase.get("disable", []))
+    for task_id in disabled - known:
+        raise ValueError(f"{where}: unbekannte Aufgabe {task_id} in disable")
+    definitions = [definition for definition in definitions if definition["id"] not in disabled]
+    definitions += [dict(task) for task in phase.get("tasks", [])]
+    overrides = phase.get("override", {})
+    by_id = {definition["id"]: definition for definition in definitions}
+    for task_id, values in overrides.items():
+        if task_id not in by_id:
+            raise ValueError(f"{where}: unbekannte oder abgeschaltete Aufgabe {task_id} in override")
+        if {"id", "type", "builtin"} & set(values):
+            raise ValueError(f"{where}: override darf id und type nicht ändern")
+        by_id[task_id].update(values)
+    return definitions
+
+
+def build_tasks(config, day=None):
+    """The tasks of a learning day; without a day (or without phases) the tasks without any phase."""
+    definitions = _base_definitions(config) + [dict(custom) for custom in config.get("custom_tasks", [])]
+    phase = phase_for(config, day) if day else None
+    if phase:
+        definitions = _apply_phase(definitions, phase)
+    tasks = []
+    for definition in definitions:
+        if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
+            raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
+        tasks.append(_builtin_task(definition))
     ids = [task["id"] for task in tasks]
     if len(ids) != len(set(ids)) or not all(TASK_ID.match(task_id) for task_id in ids):
         raise ValueError("Aufgaben-IDs müssen eindeutig sein und dürfen nur a-z, 0-9, _ und - enthalten")
     return tasks
+
+
+def validate_config(config):
+    """Builds every phase once, so a broken phase fails at start and not weeks later at 4 a.m."""
+    build_tasks(config)
+    for phase in config.get("phases", []):
+        try:
+            start = dt.date.fromisoformat(phase["from"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Jede Phase braucht ein Startdatum in from, etwa 2026-12-07") from None
+        build_tasks(config, start)
 
 
 class LockService:
@@ -67,7 +140,9 @@ class LockService:
         self.chat_paths = {chat_id: os.path.join(data_dir, f"{chat_id}.jsonl") for chat_id in CHATS}
         self.anki_check = anki_check or self._read_anki
         self.leetcode_check = leetcode_check or checks.check_leetcode
-        self.tasks = build_tasks(config)
+        validate_config(config)
+        self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
+        self.tasks = build_tasks(config, dt.date.fromisoformat(self.tasks_day))
         self.lock = threading.RLock()
         self.anki_cache = (None, None)
         self.remote_cache = {}
@@ -106,7 +181,16 @@ class LockService:
             self.remote_cache = {}
             self.remote_checked_at = {}
             self._save_state()
+        if self.tasks_day != day:
+            # A phase may start today: the tasks hold per learning day, without a restart.
+            self.tasks = build_tasks(self.config, dt.date.fromisoformat(day))
+            self.tasks_day = day
         return self.state
+
+    def _current_tasks(self):
+        with self.lock:
+            self._today()
+            return list(self.tasks)
 
     def _read_anki(self, now):
         settings = self.config["anki"]
@@ -246,7 +330,7 @@ class LockService:
 
     def status(self, refresh=False, network=True):
         if network:
-            for task in self.tasks:
+            for task in self._current_tasks():
                 if task["kind"] == "remote":
                     self._refresh_remote(task, refresh)
         with self.lock:
@@ -282,7 +366,7 @@ class LockService:
             return self._joker_status(task_id, today)
 
     def _timer_task(self, task_id):
-        for task in self.tasks:
+        for task in self._current_tasks():
             if task["id"] == task_id and task["kind"] == "timer":
                 return task
         raise ValueError("Unbekannte Aufgabe")
