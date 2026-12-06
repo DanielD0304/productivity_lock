@@ -54,12 +54,17 @@ def _snapshot(db_path, target):
 
 
 def check_anki(db_path, settings, now, rollover_hour):
+    return check_anki_many(db_path, [settings], now, rollover_hour)[0]
+
+
+def check_anki_many(db_path, settings_list, now, rollover_hour):
+    """Several Anki tasks on one collection: one copy, one result per settings."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         copy = os.path.join(tmp, "collection.anki2")
         _snapshot(db_path, copy)
         db = sqlite3.connect(copy)
         try:
-            return evaluate_anki(db, settings, now, rollover_hour)
+            return [evaluate_anki(db, settings, now, rollover_hour) for settings in settings_list]
         finally:
             db.close()
 
@@ -79,6 +84,7 @@ def evaluate_anki(db, settings, now, rollover_hour):
         card
         for card, did, odid in db.execute("select id, did, odid from cards")
         if _deck_matches(decks.get(odid or did, ""), settings["decks"])
+        and not _deck_matches(decks.get(odid or did, ""), settings.get("exclude", []))
     }
 
     answers = 0
@@ -93,9 +99,17 @@ def evaluate_anki(db, settings, now, rollover_hour):
             answers += 1
 
     minutes = spent_ms / 60000
+    # A task may set only cards or only minutes; whichever is set and reached first counts.
+    goal_cards, goal_minutes = settings.get("cards"), settings.get("minutes")
+    parts = []
+    if goal_cards is not None:
+        parts.append(f"{answers}/{goal_cards} Karten")
+    if goal_minutes is not None:
+        parts.append(f"{minutes:.0f}/{goal_minutes} Min")
     return {
-        "done": answers >= settings["cards"] or minutes >= settings["minutes"],
-        "detail": f"{answers}/{settings['cards']} Karten oder {minutes:.0f}/{settings['minutes']} Min",
+        "done": (goal_cards is not None and answers >= goal_cards)
+        or (goal_minutes is not None and minutes >= goal_minutes),
+        "detail": " oder ".join(parts),
         "error": None,
     }
 

@@ -203,7 +203,7 @@ class ServiceBase(unittest.TestCase):
 
     def make_service(self):
         return LockService(CONFIG, self.dir, clock=self.clock,
-                           anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                           anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
 
     def fake_leetcode(self, username, start):
         self.leetcode_calls += 1
@@ -279,7 +279,7 @@ class ServiceTest(ServiceBase):
         self.assertEqual(status["checks"]["reading"]["state"], "idle")
 
     def test_anki_failure_keeps_lock(self):
-        def fail(now):
+        def fail(now, task):
             raise OSError("kaputt")
         self.service.anki_check = fail
         status = self.service.status()
@@ -383,7 +383,7 @@ class CustomTaskTest(ServiceBase):
             {"id": "studium", "title": "Studium", "type": "timer", "minutes": 45, "min_note_chars": 10},
         ]}
         self.service = LockService(self.config, self.dir, clock=self.clock,
-                                   anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                                   anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
         self.anki = self.leetcode = {"done": True, "detail": "ok", "error": None}
         self.service.status()
 
@@ -423,7 +423,7 @@ class CustomTaskTest(ServiceBase):
     def test_github_task_uses_its_own_check(self):
         config = {**CONFIG, "custom_tasks": [{"id": "code", "title": "Code", "type": "github", "username": "me"}]}
         service = LockService(config, self.dir, clock=self.clock,
-                              anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                              anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
         pushed = {"done": True, "detail": "Push in me/x", "error": None}
         with mock.patch("app.checks.check_github", return_value=pushed) as check:
             status = service.status()
@@ -444,7 +444,7 @@ class LernchatTest(ServiceBase):
 
     def restart(self):
         self.service = LockService(self.config, self.dir, clock=self.clock,
-                                   anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                                   anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
 
     def chat(self, day, mode="quiz", score=0.8, hour=20):
         moment = dt.datetime(2026, 10, day, hour)
@@ -567,7 +567,7 @@ class SprachchatTest(ServiceBase):
     def setUp(self):
         super().setUp()
         self.service = LockService(self.CONFIG, self.dir, clock=self.clock,
-                                   anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                                   anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
 
     def log(self, language, mode, day=26, score=0.8, **extra):
         entry = chats.log_entry(dt.datetime(2026, 10, day, 20), language, mode, "Thema", score, **extra,
@@ -1012,7 +1012,7 @@ class ServerTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         ready = {"done": False, "detail": "offen", "error": None}
-        self.service = LockService(CONFIG, self.dir, anki_check=lambda now: ready,
+        self.service = LockService(CONFIG, self.dir, anki_check=lambda now, task: ready,
                                    leetcode_check=lambda user, start: ready)
         static = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extension")
         self.launches = []
@@ -1155,7 +1155,7 @@ class PhoneServerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         ready = {"done": False, "detail": "offen", "error": None}
         config = {**CONFIG, "lernchat": {"per_week": 3, "min_score": 0}}
-        self.service = LockService(config, self.dir, anki_check=lambda now: ready,
+        self.service = LockService(config, self.dir, anki_check=lambda now, task: ready,
                                    leetcode_check=lambda user, start: ready)
         static = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extension")
         self.launches = []
@@ -1292,7 +1292,7 @@ class PhaseTest(ServiceBase):
 
     def service_with(self, config=None):
         return LockService(config or self.config, self.dir, clock=self.clock,
-                           anki_check=lambda now: self.anki, leetcode_check=self.fake_leetcode)
+                           anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
 
     def ids(self, service):
         return list(service.status(network=False)["checks"])
@@ -1381,6 +1381,91 @@ class PhaseTest(ServiceBase):
         for phase in broken:
             with self.subTest(phase=phase), self.assertRaises(ValueError):
                 self.service_with({**self.config, "phases": [phase]})
+
+
+class MultiAnkiTest(unittest.TestCase):
+    NORSK = {"id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"],
+             "cards": 30, "minutes": 25}
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.path = os.path.join(self.dir, "collection.anki2")
+        self.fixture = AnkiFixture()
+        self.fixture.db.executemany("insert into decks values (?, ?)",
+                                    [(5, "Norwegisch"), (6, "SprachenNorwegisch")])
+
+    def save(self):
+        if os.path.exists(self.path):
+            os.remove(self.path)
+        self.fixture.db.commit()  # backup() waits for an open transaction.
+        target = sqlite3.connect(self.path)
+        self.fixture.db.backup(target)
+        target.close()
+
+    def service(self, *tasks):
+        config = {**CONFIG, "custom_tasks": list(tasks)}
+        clock = Clock()
+        return LockService(config, os.path.join(self.dir, "data"), clock=clock,
+                           leetcode_check=lambda user, start: {"done": False, "detail": "", "error": None})
+
+    def checks(self, service):
+        with mock.patch.object(checks, "anki_db_path", return_value=self.path):
+            return service.status(network=False)["checks"]
+
+    def test_each_task_counts_its_own_decks(self):
+        self.fixture.answered_today(30, deck=5)
+        self.fixture.answered_today(3, deck=1)
+        self.save()
+        result = self.checks(self.service(self.NORSK))
+        self.assertEqual(result["anki_no"]["detail"], "30/30 Karten oder 0/25 Min")
+        self.assertTrue(result["anki_no"]["done"])
+        self.assertEqual(result["anki"]["detail"], "3/200 Karten oder 0/30 Min")
+        self.assertEqual(result["anki_no"]["hint"], result["anki"]["hint"])
+
+    def test_subdeck_of_another_task_is_not_counted_twice(self):
+        # Norwegisch under Sprachen belongs to the Norwegian task only.
+        self.fixture.answered_today(10, deck=6)
+        self.fixture.answered_today(2, deck=1)
+        self.save()
+        result = self.checks(self.service({**self.NORSK, "decks": ["Sprachen::Norwegisch"]}))
+        self.assertIn("10/30 Karten", result["anki_no"]["detail"])
+        self.assertIn("2/200 Karten", result["anki"]["detail"])
+
+    def test_one_copy_per_check_for_all_anki_tasks(self):
+        self.save()
+        second = {**self.NORSK, "id": "anki_b", "decks": ["Archiv"]}
+        service = self.service(self.NORSK, second)
+        real = checks._snapshot
+        with mock.patch.object(checks, "_snapshot", side_effect=real) as snapshot:
+            self.checks(service)
+            self.assertEqual(snapshot.call_count, 1)
+            self.checks(service)  # Anki has not written since: no new copy.
+            self.assertEqual(snapshot.call_count, 1)
+
+    def test_only_minutes_is_a_valid_goal(self):
+        self.fixture.answered_today(14, deck=5, taken_ms=60000)
+        self.save()
+        service = self.service({"id": "anki_no", "title": "Anki Norwegisch", "type": "anki",
+                                "decks": ["Norwegisch"], "minutes": 15})
+        result = self.checks(service)["anki_no"]
+        self.assertEqual((result["done"], result["detail"]), (False, "14/15 Min"))
+
+    def test_invalid_anki_tasks_are_refused(self):
+        broken = [
+            {**self.NORSK, "decks": ["Sprachen"]},  # Same deck as the built-in task.
+            {**self.NORSK, "decks": []},
+            {"id": "x", "title": "x", "type": "anki", "decks": ["Norwegisch"]},
+        ]
+        for task in broken:
+            with self.subTest(task=task), self.assertRaises(ValueError):
+                build_tasks({**CONFIG, "custom_tasks": [task]})
+
+    def test_phase_can_change_the_built_in_anki(self):
+        config = {**CONFIG, "phases": [{"from": "2026-10-01", "override": {"anki": {"cards": 50}}}]}
+        task = build_tasks(config, dt.date(2026, 10, 31))[0]
+        self.assertEqual(task["settings"]["cards"], 50)
+        self.assertEqual(task["settings"]["decks"], ANKI["decks"])
 
 
 if __name__ == "__main__":

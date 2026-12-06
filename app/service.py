@@ -21,7 +21,9 @@ def _calendar_week(day):
 
 
 # Types a task in custom_tasks or in a phase may have; the built-in tasks have their own.
-CUSTOM_TYPES = ("timer", "check", "github")
+CUSTOM_TYPES = ("timer", "check", "github", "anki")
+ANKI_KEYS = ("profile", "decks", "cards", "minutes", "min_answer_ms")
+ANKI_HINT = "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."
 PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
 
 
@@ -41,12 +43,43 @@ def _custom_task(custom):
     }
 
 
-def _builtin_task(definition):
+def _anki_task(definition, config):
+    """The built-in task takes everything from config["anki"]; others only profile and min_answer_ms."""
+    defaults = config["anki"]
+    if not definition.get("builtin"):
+        defaults = {key: defaults[key] for key in ("profile", "min_answer_ms") if key in defaults}
+    settings = {**defaults, **{key: definition[key] for key in ANKI_KEYS if key in definition}}
+    if not settings.get("decks"):
+        raise ValueError(f"Anki-Aufgabe {definition['id']} braucht mindestens ein Deck in decks")
+    if settings.get("cards") is None and settings.get("minutes") is None:
+        raise ValueError(f"Anki-Aufgabe {definition['id']} braucht cards oder minutes")
+    settings.setdefault("min_answer_ms", 1000)
+    return {"id": definition["id"], "title": definition["title"], "kind": "anki",
+            "settings": settings, "hint": ANKI_HINT}
+
+
+def _exclude_shared_decks(tasks):
+    """A deck counts for one Anki task only: a deck that sits under another task's deck leaves that task."""
+    anki = [task for task in tasks if task["kind"] == "anki"]
+    for task in anki:
+        own = task["settings"]["decks"]
+        exclude = []
+        for other in anki:
+            if other is task or other["settings"].get("profile") != task["settings"].get("profile"):
+                continue
+            for deck in other["settings"]["decks"]:
+                if deck in own:
+                    raise ValueError(f"Das Deck {deck} zählt für zwei Anki-Aufgaben")
+                if any(deck.startswith(prefix + "::") for prefix in own):
+                    exclude.append(deck)
+        task["settings"]["exclude"] = exclude
+
+
+def _builtin_task(definition, config):
     task_id, title = definition["id"], definition["title"]
     kind = definition["type"]
     if kind == "anki":
-        return {"id": task_id, "title": title, "kind": "anki",
-                "hint": "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."}
+        return _anki_task(definition, config)
     if kind == "leetcode":
         return {"id": task_id, "title": title, "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
                 "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"}
@@ -113,7 +146,8 @@ def build_tasks(config, day=None):
     for definition in definitions:
         if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
             raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
-        tasks.append(_builtin_task(definition))
+        tasks.append(_builtin_task(definition, config))
+    _exclude_shared_decks(tasks)
     ids = [task["id"] for task in tasks]
     if len(ids) != len(set(ids)) or not all(TASK_ID.match(task_id) for task_id in ids):
         raise ValueError("Aufgaben-IDs müssen eindeutig sein und dürfen nur a-z, 0-9, _ und - enthalten")
@@ -144,7 +178,7 @@ class LockService:
         self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
         self.tasks = build_tasks(config, dt.date.fromisoformat(self.tasks_day))
         self.lock = threading.RLock()
-        self.anki_cache = (None, None)
+        self.anki_cache = {}
         self.remote_cache = {}
         self.remote_checked_at = {}
         os.makedirs(data_dir, exist_ok=True)
@@ -177,7 +211,7 @@ class LockService:
                 "jokers": self.state.get("jokers", []),
                 "history": self.state.get("history", {}),
             }
-            self.anki_cache = (None, None)
+            self.anki_cache = {}
             self.remote_cache = {}
             self.remote_checked_at = {}
             self._save_state()
@@ -192,26 +226,32 @@ class LockService:
             self._today()
             return list(self.tasks)
 
-    def _read_anki(self, now):
-        settings = self.config["anki"]
-        rollover = self.config["day_rollover_hour"]
-        path = checks.anki_db_path(settings["profile"])
+    def _read_anki(self, now, task):
+        # All Anki tasks on one collection are read from the same copy, and only when Anki has written since.
+        profile = task["settings"]["profile"]
+        path = checks.anki_db_path(profile)
         signature = checks.anki_signature(path)
-        if signature and self.anki_cache[0] == signature:
-            return self.anki_cache[1]
-        result = checks.check_anki(path, settings, now, rollover)
-        self.anki_cache = (signature, result)
-        return result
+        cached_signature, results = self.anki_cache.get(path, (None, {}))
+        if signature and cached_signature == signature and task["id"] in results:
+            return results[task["id"]]
+        group = [other for other in self.tasks
+                 if other["kind"] == "anki" and other["settings"]["profile"] == profile]
+        found = checks.check_anki_many(path, [other["settings"] for other in group], now,
+                                       self.config["day_rollover_hour"])
+        results = {other["id"]: result for other, result in zip(group, found)}
+        self.anki_cache[path] = (signature, results)
+        return results[task["id"]]
 
-    def _anki_status(self, today):
-        if "anki" in today["done"]:
-            return {"done": True, "detail": today["done"]["anki"], "error": None}
+    def _anki_status(self, task, today):
+        task_id = task["id"]
+        if task_id in today["done"]:
+            return {"done": True, "detail": today["done"][task_id], "error": None}
         try:
-            result = self.anki_check(self._now())
+            result = self.anki_check(self._now(), task)
         except Exception as error:
             return {"done": False, "detail": "Anki konnte nicht gelesen werden", "error": str(error)}
         if result["done"]:
-            today["done"]["anki"] = result["detail"]
+            today["done"][task_id] = result["detail"]
             self._save_state()
         return result
 
@@ -276,7 +316,7 @@ class LockService:
 
     def _task_status(self, task, today):
         if task["kind"] == "anki":
-            result = self._anki_status(today)
+            result = self._anki_status(task, today)
         elif task["kind"] == "remote":
             result = self._remote_status(task, today)
         elif task["kind"] == "chat":
