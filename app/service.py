@@ -38,9 +38,23 @@ def _custom_task(custom):
         **base,
         "kind": "timer",
         "minutes": custom["minutes"] if kind == "timer" else 0,
-        "min_note_chars": custom.get("min_note_chars", 3),
-        "prompt": custom.get("prompt", "Was hast du gemacht?"),
+        **_note_rules(custom),
     }
+
+
+def _note_rules(custom):
+    """What the note after a timer must hold; note_pattern is a regular expression it has to contain."""
+    prompt = custom.get("prompt", "Was hast du gemacht?")
+    rules = {"min_note_chars": custom.get("min_note_chars", 3), "prompt": prompt}
+    pattern = custom.get("note_pattern")
+    if pattern is not None:
+        try:
+            re.compile(pattern)
+        except (re.error, TypeError):
+            raise ValueError(f"note_pattern von {custom['id']} ist kein gültiger regulärer Ausdruck") from None
+        rules["note_pattern"] = pattern
+        rules["note_pattern_error"] = custom.get("note_pattern_error") or f"Die Notiz passt noch nicht. {prompt}"
+    return rules
 
 
 def _anki_task(definition, config):
@@ -432,6 +446,8 @@ class LockService:
             required = task["min_note_chars"]
             if len(note) < required:
                 raise ValueError(f"Schreib bitte mindestens {required} Zeichen dazu")
+            if task.get("note_pattern") and not re.search(task["note_pattern"], note):
+                raise ValueError(task["note_pattern_error"])
             today["timers"].setdefault(task_id, {})["note"] = note
             self._save_state()
             entry = {"day": today["day"], "task": task_id, "note": note}

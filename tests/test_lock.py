@@ -1468,5 +1468,36 @@ class MultiAnkiTest(unittest.TestCase):
         self.assertEqual(task["settings"]["decks"], ANKI["decks"])
 
 
+class NotePatternTest(ServiceBase):
+    PIMSLEUR = {"id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
+                "prompt": "Welche Lektion?", "note_pattern": r"\d+",
+                "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu."}
+
+    def finish(self, task, note):
+        service = LockService({**CONFIG, "custom_tasks": [task]}, self.dir, clock=self.clock,
+                              anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
+        service.start_task(task["id"])
+        self.clock.advance(task["minutes"] * 60)
+        return service.finish_task(task["id"], note)
+
+    def test_note_needs_a_lesson_number(self):
+        with self.assertRaisesRegex(ValueError, "^Schreib bitte die Nummer der Lektion dazu.$"):
+            self.finish(self.PIMSLEUR, "Lektion vier")
+        self.assertEqual(self.finish(self.PIMSLEUR, "Lektion 4")["state"], "done")
+
+    def test_default_message_repeats_the_question(self):
+        task = {**self.PIMSLEUR, "note_pattern_error": None}
+        with self.assertRaisesRegex(ValueError, r"Welche Lektion\?"):
+            self.finish(task, "keine")
+
+    def test_without_pattern_any_note_counts(self):
+        task = {key: value for key, value in self.PIMSLEUR.items() if not key.startswith("note_pattern")}
+        self.assertEqual(self.finish(task, "keine")["state"], "done")
+
+    def test_broken_pattern_is_refused_at_start(self):
+        with self.assertRaisesRegex(ValueError, "regulärer Ausdruck"):
+            build_tasks({**CONFIG, "custom_tasks": [{**self.PIMSLEUR, "note_pattern": r"(\d"}]})
+
+
 if __name__ == "__main__":
     unittest.main()
