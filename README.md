@@ -23,6 +23,10 @@ Der Tag beginnt wie in Anki um 4 Uhr. Erledigtes bleibt bis dahin erledigt. Die 
    Die Erweiterung hat über `key` in `manifest.json` eine feste ID. Der Dienst nimmt nur Anfragen von ihr an, andere
    Erweiterungen werden abgewiesen.
 
+   Seit Version 1.3.0 darf die Erweiterung außer den gesperrten Seiten auch `*.ntnu.edu` und `tv.nrk.no` lesen, und sie
+   nutzt `idle`. Damit zählt sie die Lernzeit auf diesen Seiten (siehe „Lernzeit im Browser“). Andere Seiten sieht sie
+   nicht. Nach dem Update fragt der Browser einmal nach den neuen Rechten, oder du lädst die Erweiterung neu.
+
 Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1` und die Erweiterung entfernen.
 
 ## Was als erledigt zählt
@@ -40,7 +44,8 @@ wegfällt. Die Woche beginnt montags um 4 Uhr, nicht genutzte Joker verfallen.
 
 Bei Anki zählen nur die Decks unter `Sprachen`, `Essential Spanish Vocabulary Top 5000` und `Sampling Methods for ML`.
 `Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
-Alle Werte stehen in `config.json`. Nach einer Änderung muss der Dienst neu starten.
+Alle Werte stehen in `config.json`. Nach einer Änderung muss der Dienst neu starten. Welche Aufgaben an einem Tag gelten,
+kann sich nach Datum ändern, siehe „Phasen“.
 
 Karten, die du am Handy lernst, zählen erst, nachdem Anki am PC synchronisiert hat. Der Check liest eine Kopie der
 Sammlung und braucht kein AnkiConnect.
@@ -60,6 +65,69 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 - `check`: nur eine kurze Notiz, ohne Timer.
 - `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`.
 - `github`: mindestens ein Push seit 4 Uhr. Das sieht nur Pushes in **öffentliche** Repositories.
+- `anki`: eine weitere Anki-Aufgabe mit eigenen Decks (`decks`) und eigenem Ziel (`cards`, `minutes` oder beides, was
+  zuerst erreicht ist). Profil und `min_answer_ms` kommen aus `anki`, wenn die Aufgabe sie nicht selbst setzt.
+- `browser_time`: Minuten im Browser auf bestimmten Seiten (`domains`), danach eine Notiz. Siehe unten.
+
+Bei `check`, `timer` und `browser_time` gelten für die Notiz `prompt` (die Frage), `min_note_chars` und optional
+`note_pattern`: ein regulärer Ausdruck, den die Notiz enthalten muss, etwa `"\\d+"` für eine Lektionsnummer. Passt sie
+nicht, kommt `note_pattern_error` als Meldung, sonst „Die Notiz passt noch nicht.“ mit der Frage dahinter.
+
+```json
+{ "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+{ "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "prompt": "Welche Lektion?",
+  "note_pattern": "\\d+", "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4." }
+```
+
+Mehrere Anki-Aufgaben lesen dieselbe Kopie der Sammlung, kopiert wird pro Prüfung nur einmal. Eine Karte zählt nur für
+eine Aufgabe: Liegt ein Deck einer Aufgabe unter dem Deck einer anderen (etwa `Sprachen::Norwegisch` unter `Sprachen`),
+nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Dein Deck `Norwegisch` muss
+in Anki ganz oben liegen, nicht unter `Sprachen`. Verschiebe die Norwegisch-Decks dorthin.
+
+## Phasen
+
+Unter `phases` stehen Abschnitte mit Startdatum. Es gilt die letzte Phase, deren `from` erreicht ist, ab 4 Uhr an diesem
+Tag. Vorher gelten die Aufgaben ohne Phase. Der Dienst wechselt die Aufgaben beim Tageswechsel selbst, ohne Neustart.
+Jede Phase steht für sich und baut auf den Aufgaben ohne Phase auf, nicht auf der Phase davor:
+
+- `disable`: Aufgaben, die in der Phase wegfallen, etwa `["sprachchat"]`.
+- `tasks`: zusätzliche Aufgaben, im selben Format wie `custom_tasks`.
+- `override`: Werte einzelner Aufgaben ändern, etwa `{"reading": {"minutes": 30}}` oder `{"anki": {"cards": 100}}`.
+  `id` und `type` lassen sich nicht ändern.
+
+Eingetragen sind drei Phasen für Norwegisch:
+
+| Ab | Phase | Zusätzlich | Weg |
+| --- | --- | --- | --- |
+| 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), NTNU (60 Min im Browser, dann Kapitel), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat |
+| 14. 12. 2026 | Intensiv mit NRK | dazu NRK (20 Min auf tv.nrk.no, dann was geschaut) | Sprachchat |
+| 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht) | – |
+
+Anki, LeetCode, Lesen und Lernchat laufen in allen Phasen unverändert weiter. Der Verlauf speichert pro Tag, wie viele
+Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
+Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `ntnu`, `pimsleur`), bleibt auch ihr Joker der Woche
+verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
+
+## Lernzeit im Browser
+
+Eine Aufgabe vom Typ `browser_time` zählt die Minuten, in denen eine ihrer Seiten am PC im Vordergrund offen ist: Das
+Browserfenster hat den Fokus, der Tab ist der aktive, und du warst in den letzten 2 Minuten am Rechner. Spielt der Tab Ton
+ab, zählt er auch ohne Eingabe, sonst würde ein NRK-Video nach 2 Minuten nicht mehr zählen. Bei gesperrtem Bildschirm
+zählt nichts. Ist das Ziel erreicht, schreibst du wie beim Timer einen Satz dazu.
+
+```json
+{ "id": "nrk", "title": "NRK", "type": "browser_time", "domains": ["tv.nrk.no"], "minutes": 20,
+  "min_note_chars": 10, "prompt": "Was hast du geschaut?", "link": "https://tv.nrk.no/", "link_text": "NRK TV öffnen" }
+```
+
+`domains` sind Adressen mit optionalem Pfad. `ntnu.edu/now` passt auch auf `www.ntnu.edu/now/…`, aber nicht auf
+`www.ntnu.edu/studies`. Der Kurs „Norwegian on the Web“ liegt unter `www.ntnu.edu/now` und die Kapitel unter
+`www.ntnu.edu/web/now/…`, beides ist eingetragen.
+
+Die Erweiterung meldet sich jede Minute beim Dienst (`POST /heartbeat`, nur von der Erweiterung). Pro Aufgabe zählt
+höchstens eine Minute je Minute, auch wenn mehrere Tabs oder Edge und Chrome gleichzeitig offen sind. **Eine neue
+Lernseite muss auch in die Erweiterung:** in `host_permissions` in `manifest.json` und in `LEARNING_TABS` in
+`background.js`. Sonst sieht die Erweiterung die Seite nicht, und der Test `LearningSitesFileTest` schlägt fehl.
 
 ## Lernchat und Sprachchat
 
@@ -133,6 +201,7 @@ stehen im Format `HH:MM`.
 Die App sperrt YouTube, Instagram, Netflix, LinkedIn, Reddit und Wild Rift auf dem Handy, als App und als Webseite im
 Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
+Lernzeit im Browser (NTNU, NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
 Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
 4 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
 
@@ -180,3 +249,9 @@ python -m unittest discover -s tests
 Die Sperre ist eine Hürde, keine Festung. Sie lässt sich umgehen, indem du die Erweiterung entfernst, einen anderen
 Browser oder das Handy nutzt oder `data/state.json` bearbeitest. Die LeetCode-Prüfung nutzt eine inoffizielle
 öffentliche Schnittstelle. Fällt sie aus, bleibt die Sperre aktiv.
+
+- **Pimsleur und „Norwegisch frei“ sind Selbstnachweise.** Pimsleur hat keine Schnittstelle. Der Dienst sieht nur, dass
+  der Timer abgelaufen ist und du eine Lektionsnummer eingetragen hast, nicht ob du zugehört hast.
+- **Browser-Zeit misst Anwesenheit, nicht Lernen.** Sie sieht, dass die Seite vorne war und du am Rechner warst. Ein
+  Tab, der Ton abspielt, zählt auch ohne Eingabe. Am Handy, in anderen Browsern oder ohne Erweiterung zählt nichts.
+- **Anki am Handy** zählt erst nach dem Synchronisieren am PC, das gilt auch für Anki Norwegisch.

@@ -34,6 +34,62 @@
     }
   },
   "custom_tasks": [],
+  "phases": [
+    {
+      "from": "2026-12-07",
+      "name": "Intensiv",
+      "disable": ["sprachchat"],
+      "tasks": [
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+        {
+          "id": "ntnu", "title": "NTNU", "type": "browser_time",
+          "domains": ["ntnu.edu/now", "ntnu.edu/web/now", "ntnu.edu/nb/web/now"],
+          "minutes": 60, "min_note_chars": 10, "prompt": "Welches Kapitel?",
+          "link": "https://www.ntnu.edu/now", "link_text": "Kurs öffnen"
+        },
+        {
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
+          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
+          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
+        }
+      ]
+    },
+    {
+      "from": "2026-12-14",
+      "name": "Intensiv mit NRK",
+      "disable": ["sprachchat"],
+      "tasks": [
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+        {
+          "id": "ntnu", "title": "NTNU", "type": "browser_time",
+          "domains": ["ntnu.edu/now", "ntnu.edu/web/now", "ntnu.edu/nb/web/now"],
+          "minutes": 60, "min_note_chars": 10, "prompt": "Welches Kapitel?",
+          "link": "https://www.ntnu.edu/now", "link_text": "Kurs öffnen"
+        },
+        {
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
+          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
+          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
+        },
+        {
+          "id": "nrk", "title": "NRK", "type": "browser_time", "domains": ["tv.nrk.no"],
+          "minutes": 20, "min_note_chars": 10, "prompt": "Was hast du geschaut?",
+          "link": "https://tv.nrk.no/", "link_text": "NRK TV öffnen"
+        }
+      ]
+    },
+    {
+      "from": "2027-01-05",
+      "name": "Erhaltung",
+      "tasks": [
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 },
+        {
+          "id": "norsk_frei", "title": "Norwegisch frei", "type": "timer", "minutes": 15, "min_note_chars": 10,
+          "prompt": "Was hast du gemacht?"
+        }
+      ]
+    }
+  ],
   "reminders": ["19:00", "21:30"],
   "blocked_processes": [
     "LeagueClient.exe",

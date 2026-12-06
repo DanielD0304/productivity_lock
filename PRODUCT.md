@@ -30,8 +30,10 @@ The day rolls over at 4 a.m., like Anki.
 - The page is opened in an interrupted moment: the user wanted something else and lands here.
 
 ## Capabilities and Constraints
-- Task kinds: Anki (cards or minutes), LeetCode (remote check), reading timer with note, Lernchat and Sprachchat (weekly
-  count, start button only on PC), custom tasks (check, timer, github).
+- Task kinds: Anki (cards or minutes; several Anki tasks, each with its own decks), LeetCode (remote check), reading timer with
+  note, Lernchat and Sprachchat (weekly count, start button only on PC), custom tasks (check, timer, github, anki,
+  browser_time: minutes a learning site was in front on the PC, then a note; on the phone only shown).
+- Phases: from a date on, tasks are added, switched off or changed; the task list holds per learning day.
 - Joker: one per task per calendar week, needs a short reason.
 - History: streak, record, this week (done / joker / missed), month calendar with per-day completion and joker days.
 - All features stay; their presentation is open.
