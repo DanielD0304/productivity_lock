@@ -163,6 +163,12 @@ class Handler(BaseHTTPRequestHandler):
                 check.pop("action_path")
                 check.pop("action_text", None)
                 check["hint"] = "Den Chat startest du am PC."
+            if check.get("kind") == "browser_time" and not check["done"]:
+                # The extension counts the minutes; the phone only shows how far it got.
+                check["hint"] = "Zählt nur am PC im Browser."
+                if check.get("state") == "note":
+                    check["state"] = "counting"
+                    check["detail"] = f"{check['counted_minutes']}/{check['minutes']} Min, den Satz schreibst du am PC"
         status["rollover_hour"] = self.server.service.config["day_rollover_hour"]
         status["phone"] = self.server.phone
 
@@ -190,10 +196,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Ungültige Anfrage")
             if task_route and task_route[2] == "start":
                 self._send_json(200, service.start_task(task_route[1]))
+            elif (task_route and task_route[2] == "finish" and self.server.token
+                  and service.task_kind(task_route[1]) == "browser_time"):
+                raise ValueError("Diese Aufgabe zählt nur am PC")
             elif task_route and task_route[2] == "joker":
                 self._send_json(200, service.use_joker(task_route[1], body.get("reason")))
             elif task_route:
                 self._send_json(200, service.finish_task(task_route[1], body.get("note")))
+            elif self.path == "/heartbeat" and not self.server.token:
+                url = body.get("url")
+                if not isinstance(url, str):
+                    raise ValueError("Ungültige Anfrage")
+                self._send_json(200, service.heartbeat(url))
             elif chat_route and chat_route[1] in self.server.launchers:
                 launcher = self.server.launchers[chat_route[1]]
                 if chat_route[2] == "start":

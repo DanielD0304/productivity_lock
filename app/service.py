@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from urllib.parse import urlsplit
 
 from . import checks, history
 from .chats import CHATS, read_sessions, status as chat_status
@@ -13,6 +14,8 @@ LEETCODE_TTL_SECONDS = 120
 GITHUB_TTL_SECONDS = 300
 REMOTE_MIN_REFRESH_SECONDS = 5
 JOKER_MIN_REASON_CHARS = 3
+# The extension beats once a minute; a second beat within this time (other tab, other browser) adds nothing.
+HEARTBEAT_MIN_SECONDS = 50
 TASK_ID = re.compile(r"^[a-z0-9_-]+$")
 
 
@@ -21,7 +24,7 @@ def _calendar_week(day):
 
 
 # Types a task in custom_tasks or in a phase may have; the built-in tasks have their own.
-CUSTOM_TYPES = ("timer", "check", "github", "anki")
+CUSTOM_TYPES = ("timer", "check", "github", "anki", "browser_time")
 ANKI_KEYS = ("profile", "decks", "cards", "minutes", "min_answer_ms")
 ANKI_HINT = "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."
 PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
@@ -89,11 +92,47 @@ def _exclude_shared_decks(tasks):
         task["settings"]["exclude"] = exclude
 
 
+def _site(entry):
+    """A learning site as (host, path prefix); "ntnu.edu/now" also covers www.ntnu.edu/now/... ."""
+    entry = str(entry).strip().lower().removeprefix("https://").removeprefix("http://")
+    host, slash, path = entry.partition("/")
+    if not host:
+        raise ValueError(f"Ungültige Domain: {entry}")
+    return host, slash + path
+
+
+def site_matches(sites, url):
+    parts = urlsplit(url or "")
+    if parts.scheme not in ("http", "https"):
+        return False
+    host = (parts.hostname or "").lower()
+    path = parts.path or "/"
+    return any((host == site_host or host.endswith("." + site_host)) and path.startswith(site_path)
+               for site_host, site_path in sites)
+
+
+def _browser_task(definition):
+    domains = definition.get("domains") or []
+    if not domains or not definition.get("minutes"):
+        raise ValueError(f"Aufgabe {definition['id']} braucht domains und minutes")
+    sites = [_site(domain) for domain in domains]
+    shown = sites[0][0] + sites[0][1].rstrip("/")
+    return {
+        "id": definition["id"], "title": definition["title"], "kind": "browser_time",
+        "minutes": definition["minutes"], "sites": sites,
+        "hint": definition.get("hint") or f"Zählt am PC, solange {shown} im Vordergrund offen ist.",
+        "link": definition.get("link"), "link_text": definition.get("link_text") or "Öffnen",
+        **_note_rules(definition),
+    }
+
+
 def _builtin_task(definition, config):
     task_id, title = definition["id"], definition["title"]
     kind = definition["type"]
     if kind == "anki":
         return _anki_task(definition, config)
+    if kind == "browser_time":
+        return _browser_task(definition)
     if kind == "leetcode":
         return {"id": task_id, "title": title, "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
                 "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"}
@@ -222,6 +261,7 @@ class LockService:
                 "day": day,
                 "done": {},
                 "timers": {},
+                "browser": {},
                 "jokers": self.state.get("jokers", []),
                 "history": self.state.get("history", {}),
             }
@@ -328,6 +368,39 @@ class LockService:
                 "state": "running" if remaining else "note",
                 "detail": "Timer läuft" if remaining else task["prompt"]}
 
+    def _browser_status(self, task, today):
+        """Minutes the extension saw the site in front; then a sentence, like after a timer."""
+        minutes = task["minutes"]
+        counted = today.get("browser", {}).get(task["id"], {}).get("minutes", 0)
+        note = today.get("timers", {}).get(task["id"], {}).get("note")
+        base = {"error": None, "minutes": minutes, "counted_minutes": counted, "prompt": task["prompt"],
+                "remaining_seconds": max(0, minutes - counted) * 60}
+        if note:
+            return {**base, "done": True, "detail": note, "state": "done"}
+        if counted >= minutes:
+            return {**base, "done": False, "detail": task["prompt"], "state": "note"}
+        return {**base, "done": False, "detail": f"{counted}/{minutes} Min im Browser", "state": "counting"}
+
+    def heartbeat(self, url):
+        """One beat from the extension: at most one minute per task, however many tabs or browsers beat."""
+        counted = []
+        with self.lock:
+            today = self._today()
+            for task in self.tasks:
+                if task["kind"] != "browser_time" or not site_matches(task["sites"], url):
+                    continue
+                if today.get("timers", {}).get(task["id"], {}).get("note"):
+                    continue
+                entry = today.setdefault("browser", {}).setdefault(task["id"], {"minutes": 0, "last": None})
+                if entry["last"] is not None and self.clock() - entry["last"] < HEARTBEAT_MIN_SECONDS:
+                    continue
+                entry["minutes"] += 1
+                entry["last"] = self.clock()
+                counted.append(task["id"])
+            if counted:
+                self._save_state()
+        return {"counted": counted}
+
     def _task_status(self, task, today):
         if task["kind"] == "anki":
             result = self._anki_status(task, today)
@@ -335,6 +408,8 @@ class LockService:
             result = self._remote_status(task, today)
         elif task["kind"] == "chat":
             result = self._chat_status(task, today)
+        elif task["kind"] == "browser_time":
+            result = self._browser_status(task, today)
         else:
             result = self._timer_status(task, today)
         joker = self._joker_status(task["id"], today)
@@ -419,11 +494,19 @@ class LockService:
             self._save_state()
             return self._joker_status(task_id, today)
 
-    def _timer_task(self, task_id):
+    def _timer_task(self, task_id, kinds=("timer",)):
         for task in self._current_tasks():
-            if task["id"] == task_id and task["kind"] == "timer":
+            if task["id"] == task_id and task["kind"] in kinds:
                 return task
         raise ValueError("Unbekannte Aufgabe")
+
+    def task_kind(self, task_id):
+        return next((task["kind"] for task in self._current_tasks() if task["id"] == task_id), None)
+
+    def _note_status(self, task, today):
+        if task["kind"] == "browser_time":
+            return self._browser_status(task, today)
+        return self._timer_status(task, today)
 
     def start_task(self, task_id):
         task = self._timer_task(task_id)
@@ -434,13 +517,15 @@ class LockService:
             return self._timer_status(task, today)
 
     def finish_task(self, task_id, note):
-        task = self._timer_task(task_id)
+        task = self._timer_task(task_id, kinds=("timer", "browser_time"))
         note = " ".join((note or "").split())
         with self.lock:
             today = self._today()
-            state = self._timer_status(task, today)["state"]
+            state = self._note_status(task, today)["state"]
             if state == "done":
-                return self._timer_status(task, today)
+                return self._note_status(task, today)
+            if state == "counting":
+                raise ValueError(f"Die {task['minutes']} Minuten sind noch nicht erreicht")
             if state != "note":
                 raise ValueError("Der Timer ist noch nicht abgelaufen")
             required = task["min_note_chars"]
@@ -448,9 +533,9 @@ class LockService:
                 raise ValueError(f"Schreib bitte mindestens {required} Zeichen dazu")
             if task.get("note_pattern") and not re.search(task["note_pattern"], note):
                 raise ValueError(task["note_pattern_error"])
-            today["timers"].setdefault(task_id, {})["note"] = note
+            today.setdefault("timers", {}).setdefault(task_id, {})["note"] = note
             self._save_state()
             entry = {"day": today["day"], "task": task_id, "note": note}
             with open(self.log_path, "a", encoding="utf-8") as file:
                 file.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            return self._timer_status(task, today)
+            return self._note_status(task, today)

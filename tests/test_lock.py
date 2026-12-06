@@ -1499,5 +1499,144 @@ class NotePatternTest(ServiceBase):
             build_tasks({**CONFIG, "custom_tasks": [{**self.PIMSLEUR, "note_pattern": r"(\d"}]})
 
 
+NTNU = {"id": "ntnu", "title": "NTNU", "type": "browser_time", "domains": ["ntnu.edu/now", "ntnu.edu/web/now"],
+        "minutes": 3, "min_note_chars": 5, "prompt": "Welches Kapitel?", "link": "https://www.ntnu.edu/now"}
+LESSON = "https://www.ntnu.edu/web/now/1/ken"
+
+
+class BrowserTimeTest(ServiceBase):
+    def make_service(self):
+        return LockService({**CONFIG, "custom_tasks": [NTNU]}, self.dir, clock=self.clock,
+                           anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
+
+    def check(self):
+        return self.service.status(network=False)["checks"]["ntnu"]
+
+    def beat(self, url=LESSON, wait=60):
+        counted = self.service.heartbeat(url)["counted"]
+        self.clock.advance(wait)
+        return counted
+
+    def test_counts_a_minute_per_beat_and_then_asks_for_a_note(self):
+        self.assertEqual((self.check()["state"], self.check()["detail"]), ("counting", "0/3 Min im Browser"))
+        self.assertEqual(self.check()["link"], "https://www.ntnu.edu/now")
+        with self.assertRaisesRegex(ValueError, "3 Minuten sind noch nicht erreicht"):
+            self.service.finish_task("ntnu", "Kapitel 1")
+        for _ in range(3):
+            self.assertEqual(self.beat(), ["ntnu"])
+        self.assertEqual((self.check()["state"], self.check()["detail"]), ("note", "Welches Kapitel?"))
+        with self.assertRaisesRegex(ValueError, "mindestens 5 Zeichen"):
+            self.service.finish_task("ntnu", "K1")
+        self.service.finish_task("ntnu", "Kapitel 1, Ken")
+        self.assertTrue(self.check()["done"])
+        self.assertEqual(self.beat(), [])  # Done: nothing more to count.
+
+    def test_double_beats_count_once(self):
+        # Two browsers or tabs beat in the same minute.
+        self.assertEqual(self.beat(wait=5), ["ntnu"])
+        self.assertEqual(self.beat("https://ntnu.edu/now/info", wait=40), [])
+        self.assertEqual(self.beat(wait=15), [])
+        self.assertEqual(self.beat(), ["ntnu"])  # The next minute counts again.
+        self.assertEqual(self.check()["counted_minutes"], 2)
+
+    def test_only_the_configured_sites_count(self):
+        for url in ("https://www.ntnu.edu/studies", "https://evilntnu.edu/now", "https://example.com/?ntnu.edu/now",
+                    "file:///ntnu.edu/now", "kein link"):
+            self.assertEqual(self.beat(url), [], url)
+        self.assertEqual(self.check()["counted_minutes"], 0)
+
+    def test_minutes_start_again_at_rollover(self):
+        self.beat()
+        self.clock.value = dt.datetime(2026, 11, 1, 4, 0).timestamp()
+        self.assertEqual(self.check()["counted_minutes"], 0)
+
+    def test_timer_routes_do_not_apply(self):
+        with self.assertRaisesRegex(ValueError, "Unbekannte"):
+            self.service.start_task("ntnu")
+
+    def test_needs_domains_and_minutes(self):
+        for broken in ({**NTNU, "domains": []}, {**NTNU, "minutes": 0}):
+            with self.assertRaises(ValueError):
+                build_tasks({**CONFIG, "custom_tasks": [broken]})
+
+
+class BrowserTimeServerTest(unittest.TestCase):
+    PORT = 47697
+
+    def serve(self, token=None):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        ready = {"done": False, "detail": "offen", "error": None}
+        self.clock = Clock()
+        self.service = LockService({**CONFIG, "custom_tasks": [{**NTNU, "minutes": 1}]}, directory, clock=self.clock,
+                                   anki_check=lambda now, task: ready, leetcode_check=lambda user, start: ready)
+        static = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extension")
+        self.server = LockServer(self.service, static, port=self.PORT, token=token)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, path, body, origin=None, token=None):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.PORT}{path}", method="POST",
+                                         data=json.dumps(body).encode())
+        request.add_header("Host", "100.64.0.1:1" if token else "127.0.0.1:47615")
+        if token:
+            request.add_header("Authorization", f"Bearer {token}")
+        if origin:
+            request.add_header("Origin", origin)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def test_extension_heartbeat_counts(self):
+        self.serve()
+        code, body = self.post("/heartbeat", {"url": LESSON}, origin=server_module.EXTENSION_ORIGIN)
+        self.assertEqual((code, body), (200, {"counted": ["ntnu"]}))
+        self.assertEqual(self.post("/heartbeat", {"url": 5})[0], 400)
+
+    def test_foreign_website_cannot_beat(self):
+        self.serve()
+        self.assertEqual(self.post("/heartbeat", {"url": LESSON}, origin="https://evil.example")[0], 403)
+        self.assertEqual(self.service.status(network=False)["checks"]["ntnu"]["counted_minutes"], 0)
+
+    def test_phone_only_shows_the_state(self):
+        self.serve(token="geheim")
+        self.service.heartbeat(LESSON)
+        self.assertEqual(self.post("/heartbeat", {"url": LESSON}, token="geheim")[0], 404)
+        code, body = self.post("/tasks/ntnu/finish", {"note": "Kapitel 1"}, token="geheim")
+        self.assertEqual((code, body["error"]), (400, "Diese Aufgabe zählt nur am PC"))
+        request = urllib.request.Request(f"http://127.0.0.1:{self.PORT}/status",
+                                         headers={"Authorization": "Bearer geheim", "Host": "100.64.0.1:1"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            check = json.loads(response.read())["checks"]["ntnu"]
+        self.assertEqual(check["state"], "counting")
+        self.assertEqual(check["hint"], "Zählt nur am PC im Browser.")
+        self.assertEqual(self.post("/tasks/ntnu/joker", {"reason": "krank"}, token="geheim")[0], 200)
+
+
+class LearningSitesFileTest(unittest.TestCase):
+    def test_every_learning_site_in_the_config_has_a_host_permission(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "config.json"), encoding="utf-8") as file:
+            config = json.load(file)
+        with open(os.path.join(root, "extension", "manifest.json"), encoding="utf-8") as file:
+            permissions = json.load(file)["host_permissions"]
+        with open(os.path.join(root, "extension", "background.js"), encoding="utf-8") as file:
+            background = file.read()
+        self.assertNotIn("<all_urls>", permissions)
+        tasks = config.get("custom_tasks", []) + [task for phase in config.get("phases", [])
+                                                   for task in phase.get("tasks", [])]
+        for task in tasks:
+            for domain in task.get("domains", []) if task["type"] == "browser_time" else []:
+                host = domain.split("/")[0]
+                patterns = [p for p in permissions if p.split("/")[2].removeprefix("*.") in (host, host.removeprefix("www."))
+                            or host.endswith("." + p.split("/")[2].removeprefix("*."))]
+                self.assertTrue(patterns, f"{domain} fehlt in host_permissions")
+                for pattern in patterns:
+                    self.assertIn(f'"{pattern}"', background)
+
+
 if __name__ == "__main__":
     unittest.main()

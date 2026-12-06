@@ -16,7 +16,7 @@ const TASK_STYLE = {
   lernchat: { tint: "var(--t-violet)", icon: "chat" },
   sprachchat: { tint: "var(--t-rose)", icon: "globe" },
 };
-const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards" };
+const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
 const FALLBACK_TINTS = ["var(--t-blue)", "var(--t-sand)", "var(--t-green)", "var(--t-amber)", "var(--t-violet)", "var(--t-graphite)"];
 const THEME_KEY = "plock-theme";
 const ICONS = {
