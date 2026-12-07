@@ -42,8 +42,8 @@ Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe e
 zum nächsten Tag um 4 Uhr. Dieselbe Aufgabe kannst du in einer Woche nur einmal erlassen, damit keine Gewohnheit
 wegfällt. Die Woche beginnt montags um 4 Uhr, nicht genutzte Joker verfallen.
 
-Bei Anki zählen nur die Decks unter `Sprachen`, `Essential Spanish Vocabulary Top 5000` und `Sampling Methods for ML`.
-`Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
+Bei Anki zählen nur die Decks unter `Sprachen` und `Essential Spanish Vocabulary Top 5000`. `Sampling Methods for ML`
+zählt bis nach dem Erasmus-Semester nicht mit, die Prüfung ist verschoben. `Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
 Alle Werte stehen in `config.json`. Nach einer Änderung muss der Dienst neu starten. Welche Aufgaben an einem Tag gelten,
 kann sich nach Datum ändern, siehe „Phasen“.
 
@@ -101,9 +101,10 @@ Eingetragen sind drei Phasen für Norwegisch:
 | --- | --- | --- | --- |
 | 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), NTNU (60 Min im Browser, dann Kapitel), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat |
 | 14. 12. 2026 | Intensiv mit NRK | dazu NRK (20 Min auf tv.nrk.no, dann was geschaut) | Sprachchat |
-| 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht) | – |
+| 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht), Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer). Sprachchat nur noch Norwegisch, 3 pro Woche | – |
 
-Anki, LeetCode, Lesen und Lernchat laufen in allen Phasen unverändert weiter. Der Verlauf speichert pro Tag, wie viele
+Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Der Lernchat ist pausiert (siehe „Lernchat und
+Sprachchat“). Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
 Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `ntnu`, `pimsleur`), bleibt auch ihr Joker der Woche
 verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
@@ -162,6 +163,15 @@ Einstellungen in `config.json` unter `lernchat` und `sprachchat`:
 | `min_score` | Ab diesem Score zählt ein Chat. 0 heißt: jeder vollständig gemachte Chat zählt (eingestellt) |
 | `languages` | Nur Sprachchat: Sprachcode und Name der wählbaren Sprachen |
 | `core_lectures` | Nur Lernchat: so viele Vorlesungen müssen gefestigt sein, bevor Simulationen kommen (6) |
+| `paused` | `true` schaltet den Chat ab, ohne die übrigen Werte zu verlieren |
+
+**Lernchat ist pausiert** (`"paused": true`): Die Sampling-Prüfung kommt erst nach dem Erasmus-Semester. Zum
+Wiederanschalten `paused` löschen oder auf `false` setzen und den Dienst neu starten.
+
+Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat": {"per_week": 3, "languages": {"no":
+"Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat dreimal pro Woche Norwegisch für den
+Alltag. Englisch, Spanisch und Chinesisch laufen dann über Anki weiter. `scripts/chat.py` liest dieselbe Phase wie die
+Checkliste.
 
 Ein Chat zählt, sobald du ihn vollständig gemacht hast. Der Score steuert nur, was wiederholt wird, und ob eine
 Vorlesung als erarbeitet (ab 0,7) oder gefestigt (ab 0,85) gilt. Unter 0,7 bietet Claude eine freiwillige zweite Runde
