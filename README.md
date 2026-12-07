@@ -23,9 +23,9 @@ Der Tag beginnt wie in Anki um 4 Uhr. Erledigtes bleibt bis dahin erledigt. Die 
    Die Erweiterung hat über `key` in `manifest.json` eine feste ID. Der Dienst nimmt nur Anfragen von ihr an, andere
    Erweiterungen werden abgewiesen.
 
-   Seit Version 1.3.0 darf die Erweiterung außer den gesperrten Seiten auch `*.ntnu.edu` und `tv.nrk.no` lesen, und sie
-   nutzt `idle`. Damit zählt sie die Lernzeit auf diesen Seiten (siehe „Lernzeit im Browser“). Andere Seiten sieht sie
-   nicht. Nach dem Update fragt der Browser einmal nach den neuen Rechten, oder du lädst die Erweiterung neu.
+   Seit Version 1.3.0 darf die Erweiterung außer den gesperrten Seiten auch `tv.nrk.no` lesen, und sie nutzt `idle`.
+   Damit zählt sie die Lernzeit auf NRK (siehe „Lernzeit im Browser“). Andere Seiten sieht sie nicht. Version 1.3.1 hat
+   das Recht für `*.ntnu.edu` wieder abgegeben. Nach einem Update lädst du die Erweiterung neu.
 
 Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1` und die Erweiterung entfernen.
 
@@ -33,7 +33,7 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 
 | Aufgabe | Bedingung |
 | --- | --- |
-| Anki | 200 beantwortete Karten oder 30 Minuten Lernzeit, was zuerst erreicht ist |
+| Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
 | LeetCode | Mindestens eine akzeptierte Lösung seit 4 Uhr |
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
 
@@ -99,14 +99,14 @@ Eingetragen sind drei Phasen für Norwegisch:
 
 | Ab | Phase | Zusätzlich | Weg |
 | --- | --- | --- | --- |
-| 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), NTNU (60 Min im Browser, dann Kapitel), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat |
+| 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat |
 | 14. 12. 2026 | Intensiv mit NRK | dazu NRK (20 Min auf tv.nrk.no, dann was geschaut) | Sprachchat |
 | 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht), Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer). Sprachchat nur noch Norwegisch, 3 pro Woche | – |
 
 Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Der Lernchat ist pausiert (siehe „Lernchat und
 Sprachchat“). Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
-Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `ntnu`, `pimsleur`), bleibt auch ihr Joker der Woche
+Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `pimsleur`), bleibt auch ihr Joker der Woche
 verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
 
 ## Lernzeit im Browser
@@ -121,9 +121,8 @@ zählt nichts. Ist das Ziel erreicht, schreibst du wie beim Timer einen Satz daz
   "min_note_chars": 10, "prompt": "Was hast du geschaut?", "link": "https://tv.nrk.no/", "link_text": "NRK TV öffnen" }
 ```
 
-`domains` sind Adressen mit optionalem Pfad. `ntnu.edu/now` passt auch auf `www.ntnu.edu/now/…`, aber nicht auf
-`www.ntnu.edu/studies`. Der Kurs „Norwegian on the Web“ liegt unter `www.ntnu.edu/now` und die Kapitel unter
-`www.ntnu.edu/web/now/…`, beides ist eingetragen.
+`domains` sind Adressen mit optionalem Pfad. `beispiel.no/kurs` passt auch auf `www.beispiel.no/kurs/…`, aber nicht auf
+`www.beispiel.no/news`.
 
 Die Erweiterung meldet sich jede Minute beim Dienst (`POST /heartbeat`, nur von der Erweiterung). Pro Aufgabe zählt
 höchstens eine Minute je Minute, auch wenn mehrere Tabs oder Edge und Chrome gleichzeitig offen sind. **Eine neue
@@ -211,7 +210,7 @@ stehen im Format `HH:MM`.
 Die App sperrt YouTube, Instagram, Netflix, LinkedIn, Reddit und Wild Rift auf dem Handy, als App und als Webseite im
 Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
-Lernzeit im Browser (NTNU, NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
+Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
 Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
 4 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
 

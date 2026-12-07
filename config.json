@@ -3,8 +3,8 @@
   "anki": {
     "profile": "User 1",
     "decks": ["Sprachen", "Essential Spanish Vocabulary Top 5000"],
-    "cards": 200,
-    "minutes": 30,
+    "cards": 120,
+    "minutes": 20,
     "min_answer_ms": 1000
   },
   "leetcode": {
@@ -43,12 +43,6 @@
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
         {
-          "id": "ntnu", "title": "NTNU", "type": "browser_time",
-          "domains": ["ntnu.edu/now", "ntnu.edu/web/now", "ntnu.edu/nb/web/now"],
-          "minutes": 60, "min_note_chars": 10, "prompt": "Welches Kapitel?",
-          "link": "https://www.ntnu.edu/now", "link_text": "Kurs öffnen"
-        },
-        {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
           "prompt": "Welche Lektion?", "note_pattern": "\\d+",
           "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
@@ -61,12 +55,6 @@
       "disable": ["sprachchat"],
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
-        {
-          "id": "ntnu", "title": "NTNU", "type": "browser_time",
-          "domains": ["ntnu.edu/now", "ntnu.edu/web/now", "ntnu.edu/nb/web/now"],
-          "minutes": 60, "min_note_chars": 10, "prompt": "Welches Kapitel?",
-          "link": "https://www.ntnu.edu/now", "link_text": "Kurs öffnen"
-        },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
           "prompt": "Welche Lektion?", "note_pattern": "\\d+",

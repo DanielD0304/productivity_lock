@@ -2,7 +2,7 @@ const STATUS_URL = "http://127.0.0.1:47615/status";
 const HEARTBEAT_URL = "http://127.0.0.1:47615/heartbeat";
 const IDLE_SECONDS = 120;
 // Learning sites whose time counts; also in host_permissions, so only their tabs show their address.
-const LEARNING_TABS = ["*://*.ntnu.edu/*", "*://tv.nrk.no/*"];
+const LEARNING_TABS = ["*://tv.nrk.no/*"];
 const RULESET = "block";
 const BLOCKED_TABS = [
   "*://*.youtube.com/*",
