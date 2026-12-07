@@ -22,6 +22,7 @@ from app import chats, checks, history, phone, tray
 from app.enforcer import Enforcer, kill_process, run_loop, running_processes
 from app import server as server_module
 from app.server import LockServer
+from app import service as service_module
 from app.service import LockService, build_tasks
 
 ANKI = {
@@ -1636,6 +1637,32 @@ class LearningSitesFileTest(unittest.TestCase):
                 self.assertTrue(patterns, f"{domain} fehlt in host_permissions")
                 for pattern in patterns:
                     self.assertIn(f'"{pattern}"', background)
+
+
+class ChatPhaseTest(ServiceBase):
+    SPRACH = {"per_week": 5, "min_score": 0, "languages": {"en": "Englisch", "zh": "Chinesisch"}}
+
+    def config(self):
+        return {**CONFIG, "lernchat": {"per_week": 5, "min_score": 0, "paused": True}, "sprachchat": self.SPRACH,
+                "phases": [{"from": "2026-11-02", "override": {"sprachchat": {"per_week": 3,
+                                                                              "languages": {"no": "Norwegisch"}}}}]}
+
+    def test_paused_chat_is_no_task(self):
+        ids = [task["id"] for task in build_tasks(self.config())]
+        self.assertNotIn("lernchat", ids)
+        self.assertIn("sprachchat", ids)
+        self.assertIsNone(service_module.chat_settings(self.config(), "lernchat", dt.date(2026, 11, 2)))
+
+    def test_phase_changes_weekly_goal_and_languages(self):
+        before = service_module.chat_settings(self.config(), "sprachchat", dt.date(2026, 11, 1))
+        after = service_module.chat_settings(self.config(), "sprachchat", dt.date(2026, 11, 2))
+        self.assertEqual((before["per_week"], list(before["languages"])), (5, ["en", "zh"]))
+        self.assertEqual((after["per_week"], after["languages"]), (3, {"no": "Norwegisch"}))
+        self.clock.value = dt.datetime(2026, 11, 7, 12, 0).timestamp()  # Saturday of the phase's first week.
+        service = LockService(self.config(), self.dir, clock=self.clock,
+                              anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
+        self.assertEqual(service.status(network=False)["checks"]["sprachchat"]["detail"],
+                         "0/3 diese Woche: heute ist ein Sprachchat dran")
 
 
 if __name__ == "__main__":

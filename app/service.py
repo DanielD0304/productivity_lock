@@ -138,7 +138,8 @@ def _builtin_task(definition, config):
                 "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"}
     if kind == "chat":
         skill = CHATS[task_id]["skill"]
-        return {"id": task_id, "title": title, "kind": "chat",
+        settings = {key: value for key, value in definition.items() if key not in ("id", "title", "type", "builtin")}
+        return {"id": task_id, "title": title, "kind": "chat", "settings": settings,
                 "hint": f"Der Knopf öffnet Claude Code mit {skill}.",
                 "action_path": f"/chats/{task_id}/start", "action_text": f"{title} starten"}
     return _custom_task(definition)
@@ -153,8 +154,11 @@ def _base_definitions(config):
         {"id": "reading", "title": "Lesen", "type": "timer", "minutes": reading["minutes"],
          "min_note_chars": reading["min_note_chars"], "prompt": "Was hast du gelesen?"},
     ]
-    definitions += [{"id": chat_id, "title": chat["title"], "type": "chat"}
-                    for chat_id, chat in CHATS.items() if config.get(chat_id)]
+    for chat_id, chat in CHATS.items():
+        # Its settings travel with the task, so a phase can change them; "paused": true switches it off.
+        settings = config.get(chat_id)
+        if settings and not settings.get("paused"):
+            definitions.append({**settings, "id": chat_id, "title": chat["title"], "type": "chat"})
     return [{**definition, "builtin": True} for definition in definitions]
 
 
@@ -205,6 +209,11 @@ def build_tasks(config, day=None):
     if len(ids) != len(set(ids)) or not all(TASK_ID.match(task_id) for task_id in ids):
         raise ValueError("Aufgaben-IDs müssen eindeutig sein und dürfen nur a-z, 0-9, _ und - enthalten")
     return tasks
+
+
+def chat_settings(config, chat_id, day):
+    """The settings a chat has on a learning day, after its phase; None when it is paused or switched off."""
+    return next((task["settings"] for task in build_tasks(config, day) if task["id"] == chat_id), None)
 
 
 def validate_config(config):
@@ -314,7 +323,7 @@ class LockService:
         if chat_id in today["done"]:
             return {"done": True, "detail": today["done"][chat_id], "error": None}
         sessions = read_sessions(self.chat_paths[chat_id], self.config["day_rollover_hour"])
-        result = chat_status(sessions, dt.date.fromisoformat(today["day"]), self.config[chat_id], task["title"])
+        result = chat_status(sessions, dt.date.fromisoformat(today["day"]), task["settings"], task["title"])
         if result.get("keep"):
             today["done"][chat_id] = result["detail"]
             self._save_state()

@@ -13,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from app import checks, chats  # noqa: E402
+from app.service import chat_settings  # noqa: E402
 
 
 def split(text):
@@ -82,10 +83,13 @@ def main():
 
     with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as file:
         config = json.load(file)
-    settings = config[args.chat]
     spec = chats.CHATS[args.chat]
-    path = os.path.join(ROOT, "data", f"{args.chat}.jsonl")
     rollover = config["day_rollover_hour"]
+    # The phase of today decides the weekly goal and the languages, the same as on the checklist.
+    settings = chat_settings(config, args.chat, checks.logical_date(dt.datetime.now(), rollover))
+    if settings is None:
+        sys.exit(f"Der {spec['title']} ist gerade pausiert oder in dieser Phase abgeschaltet.")
+    path = os.path.join(ROOT, "data", f"{args.chat}.jsonl")
     languages = settings.get("languages", {})
 
     if args.command == "log":
