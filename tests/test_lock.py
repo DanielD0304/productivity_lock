@@ -784,6 +784,31 @@ class GitHubParseTest(unittest.TestCase):
         self.assertFalse(checks.parse_github(events, self.start, ignore=("me/x",))["done"])
 
 
+class GitHubLoginTest(unittest.TestCase):
+    start = dt.datetime(2026, 10, 31, 4, 0)
+
+    def fetch(self, token):
+        seen = []
+
+        def urlopen(request, timeout):
+            seen.append(request)
+            raise OSError("offline")
+
+        with mock.patch("urllib.request.urlopen", urlopen), self.assertRaises(OSError):
+            checks.check_github("me", self.start, token_source=lambda refresh=False: token)
+        return seen[0]
+
+    def test_with_login_reads_private_events(self):
+        request = self.fetch("abc")
+        self.assertTrue(request.full_url.endswith("/users/me/events?per_page=100"))
+        self.assertEqual(request.get_header("Authorization"), "Bearer abc")
+
+    def test_without_login_reads_public_events(self):
+        request = self.fetch(None)
+        self.assertIn("/events/public", request.full_url)
+        self.assertIsNone(request.get_header("Authorization"))
+
+
 class WeeklyTaskTest(ServiceBase):
     TASK = {"id": "paper", "title": "Paper", "type": "check", "per_week": 2}
 

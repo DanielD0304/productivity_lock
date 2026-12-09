@@ -36,8 +36,8 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
 | LeetCode | An 2 Tagen pro Woche eine akzeptierte Lösung (`leetcode.per_week`); Pflicht erst, wenn die übrigen Tage gerade noch reichen. Ohne `per_week` jeden Tag |
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
-| Projekt | An 3 Tagen pro Woche ein öffentlicher Push auf GitHub, nicht in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
-| Paper | An 2 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
+| Projekt | An 3 Tagen pro Woche ein Push auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
+| Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
 | Wochenreview | Einmal pro Woche `/wochenreview`, Pflicht am Sonntag (siehe „Lernchat, Sprachchat und Wochenreview“) |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
@@ -72,7 +72,10 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 
 - `check`: nur eine kurze Notiz, ohne Timer.
 - `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`.
-- `github`: mindestens ein Push seit 4 Uhr. Das sieht nur Pushes in **öffentliche** Repositories.
+- `github`: mindestens ein Push seit 4 Uhr. Ist am PC die GitHub CLI angemeldet (`gh auth login`, Konto desselben
+  Benutzers), liest der Dienst damit auch Pushes in **private** Repositories. Statt `gh` geht auch die
+  Umgebungsvariable `GITHUB_TOKEN`. Ohne beides zählen nur öffentliche Repositories. Der Token wird nirgends
+  gespeichert, der Dienst fragt `gh auth token` beim ersten Check und nach einem abgelaufenen Login erneut.
 - `anki`: eine weitere Anki-Aufgabe mit eigenen Decks (`decks`) und eigenem Ziel (`cards`, `minutes` oder beides, was
   zuerst erreicht ist). Profil und `min_answer_ms` kommen aus `anki`, wenn die Aufgabe sie nicht selbst setzt.
 - `browser_time`: Minuten im Browser auf bestimmten Seiten (`domains`), danach eine Notiz. Siehe unten.

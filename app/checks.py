@@ -4,8 +4,10 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 LEETCODE_URL = "https://leetcode.com/graphql"
@@ -151,13 +153,44 @@ def parse_github(events, start, ignore=()):
     return {"done": False, "detail": "Heute noch kein öffentlicher Push", "error": None}
 
 
-def check_github(username, start, ignore=()):
-    request = urllib.request.Request(
-        f"https://api.github.com/users/{username}/events/public?per_page=100",
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "productivity-lock"},
-    )
-    with urllib.request.urlopen(request, timeout=10) as response:
-        return parse_github(json.load(response), start, ignore)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_github_token = {"value": None, "read": False}
+
+
+def github_token(refresh=False):
+    """GITHUB_TOKEN, or the login of the GitHub CLI (gh auth token); None without either."""
+    if os.environ.get("GITHUB_TOKEN"):
+        return os.environ["GITHUB_TOKEN"]
+    if refresh or not _github_token["read"]:
+        _github_token["read"] = True
+        try:
+            done = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10,
+                                  creationflags=NO_WINDOW, check=False)
+            _github_token["value"] = done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+        except (OSError, subprocess.SubprocessError):
+            _github_token["value"] = None
+    return _github_token["value"]
+
+
+def check_github(username, start, ignore=(), token_source=github_token):
+    """With a login of this user GitHub also lists pushes to private repositories, otherwise only public ones."""
+    token = token_source()
+    for attempt in range(2):
+        path = "events" if token else "events/public"
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "productivity-lock"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        request = urllib.request.Request(f"https://api.github.com/users/{username}/{path}?per_page=100",
+                                         headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return parse_github(json.load(response), start, ignore)
+        except urllib.error.HTTPError as error:
+            # A login that expired or was revoked: read it once more, then fall back to public pushes.
+            if error.code != 401 or attempt:
+                raise
+            fresh = token_source(refresh=True)
+            token = fresh if fresh != token else None
 
 
 def check_leetcode(username, start, per_week=None):
