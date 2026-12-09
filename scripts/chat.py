@@ -1,6 +1,7 @@
-"""Trägt einen Chat ein oder zeigt den Stand. Wird von den Skills /lernchat und /sprachchat aufgerufen.
+"""Trägt einen Chat ein oder zeigt den Stand. Wird von /lernchat, /sprachchat und /wochenreview aufgerufen.
 
     python scripts/chat.py lernchat status
+    python scripts/chat.py wochenreview status
     python scripts/chat.py sprachchat log --subject es --mode lernen --topic "Perfekt" --score 0.8 --level A2
 """
 import argparse
@@ -20,12 +21,12 @@ def split(text):
     return [part.strip() for part in text.split(";") if part.strip()]
 
 
-def print_weak_points(entries, now, subject=None, label=""):
+def print_weak_points(entries, now, subject=None, label="", title="Offene Schwächen"):
     points = chats.open_weak_points(entries, subject)
     if not points:
-        print(f"Offene Schwächen{label}: keine")
+        print(f"{title}{label}: keine")
         return
-    print(f"Offene Schwächen{label} (älteste zuerst):")
+    print(f"{title}{label} (älteste zuerst):")
     for point in points[:10]:
         age = (now - point["at"]).days
         print(f"- {point['point']} ({point['topic']}, vor {age} Tagen)")
@@ -64,6 +65,76 @@ def print_lectures(entries, settings):
         if simulation["weak"] > chats.MAX_WEAK_FOR_SIMULATION:
             reasons.append(f"{simulation['weak']} offene Schwächen")
         print("Prüfungssimulation: noch nicht (" + "; ".join(reasons) + ")")
+
+
+KONTEXT_TEMPLATE = """# Kontext für das Wochenreview
+
+Schreib hier hinein, was gerade ansteht. Claude liest die Datei bei jedem Wochenreview.
+
+## Gerade los
+- 
+
+## Termine und Fristen
+- 
+
+## Ziele für die nächsten Monate
+- 
+"""
+
+
+def read_jsonl(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+    except OSError:
+        return []
+    entries = []
+    for line in lines:
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            continue
+    return entries
+
+
+def print_week(config, today):
+    """What the week held: the checklist per day, the notes, the chats, and the context file."""
+    data = os.path.join(ROOT, "data")
+    monday = today - dt.timedelta(days=today.weekday())
+    in_week = lambda day: monday.isoformat() <= day <= today.isoformat()  # noqa: E731
+
+    kontext = os.path.join(data, "kontext.md")
+    if not os.path.exists(kontext):
+        os.makedirs(data, exist_ok=True)
+        with open(kontext, "w", encoding="utf-8") as file:
+            file.write(KONTEXT_TEMPLATE)
+    print(f"== Kontext ({kontext})")
+    with open(kontext, encoding="utf-8") as file:
+        print(file.read().strip())
+
+    print(f"\n== Checkliste diese Woche (ab {monday.isoformat()})")
+    try:
+        with open(os.path.join(data, "state.json"), encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {}
+    for day, entry in sorted(state.get("history", {}).items()):
+        if in_week(day):
+            jokers = f", Joker: {', '.join(entry['jokers'])}" if entry.get("jokers") else ""
+            print(f"- {day}: {entry['done']}/{entry['total']} erledigt{jokers}")
+    for task_id, days in sorted(state.get("completed", {}).items()):
+        print(f"- {task_id}: an {len([d for d in days if in_week(d)])} Tagen gemacht")
+
+    print("\n== Notizen diese Woche")
+    for entry in read_jsonl(os.path.join(data, "notes_log.jsonl")):
+        if in_week(entry.get("day", "")):
+            print(f"- {entry['day']} {entry['task']}: {entry['note']}")
+
+    print("\n== Chats diese Woche")
+    for chat_id in ("lernchat", "sprachchat"):
+        sessions = [e for e in read_jsonl(os.path.join(data, f"{chat_id}.jsonl")) if in_week(e.get("at", "")[:10])]
+        topics = "; ".join(f"{e.get('subject')}: {e.get('topic')}" for e in sessions)
+        print(f"- {chat_id}: {len(sessions)}" + (f" ({topics})" if topics else ""))
 
 
 def main():
@@ -112,7 +183,14 @@ def main():
     if progress["attempted_today"] and not progress["today"]:
         print("Heute war noch kein Chat gut genug: nochmal machen, mit den Schwächen.")
     entries = chats.read_entries(path)
-    if languages:
+    if args.chat == "wochenreview":
+        reviews = [entry for entry in entries if entry["mode"] == "review"]
+        if reviews:
+            print(f"Letztes Review: {reviews[-1]['at'].date().isoformat()}, {reviews[-1]['topic']}")
+        print_weak_points(entries, now, title="Offene Vorhaben aus früheren Reviews")
+        print()
+        print_week(config, today)
+    elif languages:
         print_languages(entries, languages, now)
     else:
         print_lectures(entries, settings)

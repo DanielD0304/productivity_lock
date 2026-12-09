@@ -15,6 +15,9 @@ const TASK_STYLE = {
   reading: { tint: "var(--t-green)", icon: "book" },
   lernchat: { tint: "var(--t-violet)", icon: "chat" },
   sprachchat: { tint: "var(--t-rose)", icon: "globe" },
+  wochenreview: { tint: "var(--t-blue)", icon: "check" },
+  projekt: { tint: "var(--t-graphite)", icon: "branch" },
+  paper: { tint: "var(--t-sand)", icon: "book" },
 };
 const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
 const FALLBACK_TINTS = ["var(--t-blue)", "var(--t-sand)", "var(--t-green)", "var(--t-amber)", "var(--t-violet)", "var(--t-graphite)"];
@@ -133,11 +136,13 @@ function renderTask(id, check, index) {
   error.textContent = check.error || "";
 
   const hint = row.querySelector(".hint-text");
-  hint.hidden = !check.hint || check.done;
+  // A task that is only free today keeps its idea and link, so it can still be done early in the week.
+  const finished = check.done && !check.optional;
+  hint.hidden = !check.hint || finished;
   hint.textContent = check.hint || "";
 
   const link = row.querySelector(".hint-link");
-  link.hidden = !check.link || check.done;
+  link.hidden = !check.link || finished;
   link.textContent = check.link_text || "";
   if (check.link) link.href = check.link;
 

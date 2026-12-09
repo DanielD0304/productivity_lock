@@ -28,13 +28,18 @@ CUSTOM_TYPES = ("timer", "check", "github", "anki", "browser_time")
 ANKI_KEYS = ("profile", "decks", "cards", "minutes", "min_answer_ms")
 ANKI_HINT = "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."
 PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
+WEEKDAY_NAMES = ("mo", "di", "mi", "do", "fr", "sa", "so")
+# Days a task with per_week remembers; more than a week is never needed.
+COMPLETED_KEEP_DAYS = 14
 
 
 def _custom_task(custom):
     base = {"id": custom["id"], "title": custom["title"]}
     kind = custom["type"]
     if kind == "github":
-        return {**base, "kind": "remote", "username": custom["username"], "ttl": GITHUB_TTL_SECONDS}
+        return {**base, "kind": "remote", "username": custom["username"], "ttl": GITHUB_TTL_SECONDS,
+                "ignore_repos": list(custom.get("ignore_repos", [])),
+                "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen"}
     if kind not in ("timer", "check"):
         raise ValueError(f"Unbekannter Aufgabentyp: {kind}")
     return {
@@ -126,6 +131,23 @@ def _browser_task(definition):
     }
 
 
+def _schedule(definition, task):
+    """per_week: due only once the days left just reach the goal. weekdays: only on these days, like ["so"]."""
+    per_week = definition.get("per_week")
+    if per_week is not None and definition["type"] not in ("leetcode", "chat"):
+        if not isinstance(per_week, int) or not 1 <= per_week <= 7:
+            raise ValueError(f"per_week von {definition['id']} muss eine Zahl von 1 bis 7 sein")
+        task["per_week"] = per_week
+    weekdays = definition.get("weekdays")
+    if weekdays is not None:
+        if not weekdays or not set(weekdays) <= set(WEEKDAY_NAMES):
+            raise ValueError(f"weekdays von {definition['id']} sind Tage aus {', '.join(WEEKDAY_NAMES)}")
+        task["weekdays"] = [WEEKDAY_NAMES.index(name) for name in weekdays]
+    if definition.get("suggestions"):
+        task["suggestions"] = list(definition["suggestions"])
+    return task
+
+
 def _builtin_task(definition, config):
     task_id, title = definition["id"], definition["title"]
     kind = definition["type"]
@@ -203,7 +225,10 @@ def build_tasks(config, day=None):
     for definition in definitions:
         if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
             raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
-        tasks.append(_builtin_task(definition, config))
+        task = _schedule(definition, _builtin_task(definition, config))
+        if day and "weekdays" in task and day.weekday() not in task["weekdays"]:
+            continue
+        tasks.append(task)
     _exclude_shared_decks(tasks)
     ids = [task["id"] for task in tasks]
     if len(ids) != len(set(ids)) or not all(TASK_ID.match(task_id) for task_id in ids):
@@ -268,12 +293,14 @@ class LockService:
         """Today's record; starting a new day resets everything but the long-term records."""
         day = checks.logical_date(self._now(), self.config["day_rollover_hour"]).isoformat()
         if self.state.get("day") != day:
+            self._remember_completed(self.state)
             self.state = {
                 "day": day,
                 "done": {},
                 "timers": {},
                 "browser": {},
                 "jokers": self.state.get("jokers", []),
+                "completed": self.state.get("completed", {}),
                 "history": self.state.get("history", {}),
             }
             self.anki_cache = {}
@@ -285,6 +312,19 @@ class LockService:
             self.tasks = build_tasks(self.config, dt.date.fromisoformat(day))
             self.tasks_day = day
         return self.state
+
+    def _remember_completed(self, state):
+        """A weekly task done on the day now ending counts, even if no status was asked after it."""
+        if "day" not in state:
+            return
+        completed = state.setdefault("completed", {})
+        for task in self.tasks:
+            if not task.get("per_week"):
+                continue
+            done = task["id"] in state.get("done", {}) or state.get("timers", {}).get(task["id"], {}).get("note")
+            days = completed.setdefault(task["id"], [])
+            if done and state["day"] not in days:
+                days.append(state["day"])
 
     def _current_tasks(self):
         with self.lock:
@@ -334,7 +374,7 @@ class LockService:
     def _run_remote(self, task, start):
         if task["id"] == "leetcode":
             return self.leetcode_check(self.config["leetcode"]["username"], start)
-        return checks.check_github(task["username"], start)
+        return checks.check_github(task["username"], start, task.get("ignore_repos", ()))
 
     def _refresh_remote(self, task, refresh):
         # Runs outside the state lock so a slow network never stalls the enforcer.
@@ -423,6 +463,8 @@ class LockService:
             result = self._browser_status(task, today)
         else:
             result = self._timer_status(task, today)
+        if task.get("per_week"):
+            result = self._weekly_status(task, today, result)
         joker = self._joker_status(task["id"], today)
         excused = not result["done"] and joker["active"]
         if excused:
@@ -431,14 +473,44 @@ class LockService:
             **result,
             "title": task["title"],
             "kind": task["kind"],
-            "hint": task.get("hint"),
             "link": task.get("link"),
             "link_text": task.get("link_text"),
             "action_path": task.get("action_path"),
             "action_text": task.get("action_text"),
+            "hint": self._hint(task, today),
             "joker": joker,
             "joker_used": excused,
         }
+
+    def _hint(self, task, today):
+        """A task with suggestions shows one a day, in turn, so there is always an idea to start from."""
+        suggestions = task.get("suggestions")
+        if not suggestions:
+            return task.get("hint")
+        pick = suggestions[dt.date.fromisoformat(today["day"]).toordinal() % len(suggestions)]
+        return f"Idee für heute: {pick}"
+
+    def _weekly_status(self, task, today, result):
+        """Like the chats: free on the early days of the week, required once the days left just reach the goal."""
+        day = dt.date.fromisoformat(today["day"])
+        completed = today.setdefault("completed", {})
+        days = completed.get(task["id"], [])
+        if result["done"] and today["day"] not in days:
+            oldest = (day - dt.timedelta(days=COMPLETED_KEEP_DAYS)).isoformat()
+            days = completed[task["id"]] = [d for d in days if d >= oldest] + [today["day"]]
+            self._save_state()
+        monday = (day - dt.timedelta(days=day.weekday())).isoformat()
+        count = len([d for d in days if monday <= d <= today["day"]])
+        per_week = task["per_week"]
+        progress = f"{count}/{per_week} diese Woche"
+        if result["done"]:
+            return {**result, "detail": f"{result['detail']} ({progress})"}
+        needed = per_week - count
+        if needed <= 0:
+            return {**result, "done": True, "optional": True, "detail": f"Wochenziel geschafft ({progress})"}
+        if needed < 7 - day.weekday():
+            return {**result, "done": True, "optional": True, "detail": f"Heute frei ({progress})"}
+        return {**result, "detail": f"{progress}: heute dran. {result['detail']}"}
 
     def _joker_status(self, task_id, today):
         """One joker per task and calendar week; it excuses that task for the day it is set."""

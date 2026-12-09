@@ -1,6 +1,6 @@
 # Productivity Lock
 
-Sperrt YouTube, Netflix, Instagram, LinkedIn, Reddit, League of Legends und World of Warcraft, bis für heute Anki, LeetCode und Lesen erledigt sind.
+Sperrt YouTube, Netflix, Instagram, LinkedIn, Reddit, League of Legends und World of Warcraft, bis für heute Anki, Lesen und die fälligen Wochenaufgaben (LeetCode, Projekt, Paper, Wochenreview) erledigt sind.
 Der Tag beginnt wie in Anki um 4 Uhr. Erledigtes bleibt bis dahin erledigt. Die Checkliste liegt unter
 <http://127.0.0.1:47615/>.
 
@@ -36,6 +36,14 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
 | LeetCode | An 2 Tagen pro Woche eine akzeptierte Lösung (`leetcode.per_week`); Pflicht erst, wenn die übrigen Tage gerade noch reichen. Ohne `per_week` jeden Tag |
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
+| Projekt | An 3 Tagen pro Woche ein öffentlicher Push auf GitHub, nicht in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
+| Paper | An 2 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
+| Wochenreview | Einmal pro Woche `/wochenreview`, Pflicht am Sonntag (siehe „Lernchat, Sprachchat und Wochenreview“) |
+
+**Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
+Sonntag gerade noch für das Wochenziel reichen. Bei 2 pro Woche und noch nichts erledigt also ab Samstag. Du kannst sie
+trotzdem jederzeit früher machen: Timer, Idee und Link bleiben sichtbar. Ist das Ziel erreicht, ist die Aufgabe bis
+Montag 4 Uhr frei.
 
 Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe einen eigenen Joker pro Kalenderwoche**
 (`joker.per_week`): Du setzt ihn an der Aufgabe mit einer kurzen Begründung ein, und sie gilt für heute als erledigt, bis
@@ -68,6 +76,15 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 - `anki`: eine weitere Anki-Aufgabe mit eigenen Decks (`decks`) und eigenem Ziel (`cards`, `minutes` oder beides, was
   zuerst erreicht ist). Profil und `min_answer_ms` kommen aus `anki`, wenn die Aufgabe sie nicht selbst setzt.
 - `browser_time`: Minuten im Browser auf bestimmten Seiten (`domains`), danach eine Notiz. Siehe unten.
+
+Jede eigene Aufgabe kann außerdem haben:
+
+- `per_week`: Wochenziel statt täglich (1 bis 7), wie oben bei den Wochenaufgaben beschrieben. Gemerkt werden die Tage
+  in `data/state.json` unter `completed`.
+- `weekdays`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`).
+- `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
+- `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
+- nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.
 
 Bei `check`, `timer` und `browser_time` gelten für die Notiz `prompt` (die Frage), `min_note_chars` und optional
 `note_pattern`: ein regulärer Ausdruck, den die Notiz enthalten muss, etwa `"\\d+"` für eine Lektionsnummer. Passt sie
@@ -129,9 +146,9 @@ höchstens eine Minute je Minute, auch wenn mehrere Tabs oder Edge und Chrome gl
 Lernseite muss auch in die Erweiterung:** in `host_permissions` in `manifest.json` und in `LEARNING_TABS` in
 `background.js`. Sonst sieht die Erweiterung die Seite nicht, und der Test `LearningSitesFileTest` schlägt fehl.
 
-## Lernchat und Sprachchat
+## Lernchat, Sprachchat und Wochenreview
 
-Zwei Aufgaben, jede fünfmal pro Woche ein kurzer Chat mit Claude. Du startest sie mit dem Knopf an der Aufgabe auf der
+Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat und Sprachchat fünfmal pro Woche, das Wochenreview einmal. Du startest sie mit dem Knopf an der Aufgabe auf der
 Checkliste. Er öffnet in der Claude-App eine neue Code-Sitzung im Projektordner, mit `/lernchat` bzw. `/sprachchat`
 schon im Eingabefeld. Die App fragt jedes Mal kurz, ob sie den Ordner nutzen darf, danach drückst du Enter. Die Skills
 laufen mit Sonnet (`model: sonnet` im Skill), das schont das Nutzungslimit deines Abos.
@@ -171,6 +188,12 @@ Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat"
 "Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat dreimal pro Woche Norwegisch für den
 Alltag. Englisch, Spanisch und Chinesisch laufen dann über Anki weiter. `scripts/chat.py` liest dieselbe Phase wie die
 Checkliste.
+
+- **Wochenreview** (`/wochenreview`): Rückblick auf die Woche und 3 bis 5 Vorhaben für die nächste. Claude liest dazu
+  die Checkliste der Woche, deine Notizen, die Chats und `data/kontext.md`. In diese Datei schreibst du, was gerade
+  ansteht (Uni, Projekte, Termine, Ziele). Claude legt sie beim ersten Review an und hält sie mit dir aktuell. Die
+  Vorhaben werden wie Schwächen eingetragen und bleiben offen, bis ein späteres Review sie als erledigt oder
+  gestrichen meldet. Stand: `python scripts/chat.py wochenreview status`.
 
 Ein Chat zählt, sobald du ihn vollständig gemacht hast. Der Score steuert nur, was wiederholt wird, und ob eine
 Vorlesung als erarbeitet (ab 0,7) oder gefestigt (ab 0,85) gilt. Unter 0,7 bietet Claude eine freiwillige zweite Runde

@@ -1,4 +1,4 @@
-"""Lernchat and Sprachchat: a chat logs one line per session, this counts them per week."""
+"""Lernchat, Sprachchat and Wochenreview: a chat logs one line per session, this counts them per week."""
 import datetime as dt
 import json
 import os
@@ -16,6 +16,7 @@ WEEK_DAYS = 7
 CHATS = {
     "lernchat": {"title": "Lernchat", "skill": "/lernchat", "modes": ("lernen", "quiz", "feynman", "simulation")},
     "sprachchat": {"title": "Sprachchat", "skill": "/sprachchat", "modes": ("evaluation", "lernen", "gespraech")},
+    "wochenreview": {"title": "Wochenreview", "skill": "/wochenreview", "modes": ("review",)},
 }
 
 

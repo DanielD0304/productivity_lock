@@ -35,7 +35,31 @@
       "zh": "Chinesisch"
     }
   },
-  "custom_tasks": [],
+  "wochenreview": {
+    "per_week": 1,
+    "min_score": 0
+  },
+  "custom_tasks": [
+    {
+      "id": "projekt", "title": "Projekt", "type": "github", "username": "DanielD0304", "per_week": 3,
+      "ignore_repos": ["DanielD0304/productivity_lock"],
+      "link": "https://github.com/DanielD0304?tab=repositories", "link_text": "Repos öffnen",
+      "suggestions": [
+        "tennis-market-efficiency: ein Issue aus M1 Datenintegrität (#67) abschließen",
+        "tennis-market-efficiency: prüfen, ob Ledger (#38) und Loops (#35) seit gestern sauber gesammelt haben",
+        "tennis-market-efficiency: an der Dashboard-Seite Heute oder Track Record weiterbauen (M3, #69)",
+        "pokerschule: Content-Ausbau weiter, ganze Hände oder 3-Bet-Pots (Roadmap 04, B-04 bis B-07)",
+        "pokerschule: eine Konzept-Lektion mit Warum-Erklärung schreiben (Roadmap 05)",
+        "pokerschule: PWA und Offline-App angehen (Roadmap 06)",
+        "pokerschule: Gate 2 vorbereiten, einen Testplan für 20 bis 50 Einsteiger schreiben"
+      ]
+    },
+    {
+      "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 2,
+      "min_note_chars": 20, "prompt": "Welches Paper, und was nimmst du mit?",
+      "link": "https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV", "link_text": "Paper-Roadmap öffnen"
+    }
+  ],
   "phases": [
     {
       "from": "2026-12-07",

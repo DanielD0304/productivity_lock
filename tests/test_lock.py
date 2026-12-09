@@ -779,6 +779,69 @@ class GitHubParseTest(unittest.TestCase):
         self.assertFalse(checks.parse_github(events, self.start)["done"])
 
 
+    def test_ignored_repo_does_not_count(self):
+        events = [self.event("PushEvent", dt.datetime(2026, 10, 31, 12, 0))]
+        self.assertFalse(checks.parse_github(events, self.start, ignore=("me/x",))["done"])
+
+
+class WeeklyTaskTest(ServiceBase):
+    TASK = {"id": "paper", "title": "Paper", "type": "check", "per_week": 2}
+
+    def service_at(self, *moment, task=None):
+        self.clock.value = dt.datetime(*moment).timestamp()
+        config = {**CONFIG, "custom_tasks": [task or self.TASK]}
+        return LockService(config, self.dir, clock=self.clock,
+                           anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
+
+    def check(self, service, task_id="paper"):
+        return service.status(network=False)["checks"].get(task_id)
+
+    def test_free_early_in_the_week(self):
+        check = self.check(self.service_at(2026, 10, 26, 12))
+        self.assertTrue(check["done"])
+        self.assertTrue(check["optional"])
+        self.assertEqual(check["detail"], "Heute frei (0/2 diese Woche)")
+
+    def test_due_when_days_run_out(self):
+        check = self.check(self.service_at(2026, 10, 31, 12))
+        self.assertFalse(check["done"])
+        self.assertTrue(check["detail"].startswith("0/2 diese Woche: heute dran"))
+
+    def test_done_days_count_across_the_week(self):
+        service = self.service_at(2026, 10, 26, 12)
+        service.finish_task("paper", "erledigt")
+        self.assertEqual(self.check(service)["detail"], "erledigt (1/2 diese Woche)")
+        self.clock.value = dt.datetime(2026, 10, 31, 12).timestamp()
+        self.assertEqual(self.check(service)["detail"], "Heute frei (1/2 diese Woche)")
+        self.clock.value = dt.datetime(2026, 11, 1, 12).timestamp()
+        self.assertFalse(self.check(service)["done"])
+        service.finish_task("paper", "erledigt")
+        self.clock.value = dt.datetime(2026, 11, 2, 12).timestamp()
+        self.assertEqual(self.check(service)["detail"], "Heute frei (0/2 diese Woche)")
+
+    def test_goal_reached_frees_the_rest_of_the_week(self):
+        service = self.service_at(2026, 10, 26, 12, task={**self.TASK, "per_week": 1})
+        service.finish_task("paper", "erledigt")
+        self.clock.value = dt.datetime(2026, 11, 1, 12).timestamp()
+        self.assertEqual(self.check(service)["detail"], "Wochenziel geschafft (1/1 diese Woche)")
+
+    def test_weekdays_limit_the_task_to_those_days(self):
+        task = {"id": "review", "title": "Review", "type": "check", "weekdays": ["so"]}
+        self.assertIsNone(self.check(self.service_at(2026, 10, 31, 12, task=task), "review"))
+        self.assertIsNotNone(self.check(self.service_at(2026, 11, 1, 12, task=task), "review"))
+
+    def test_suggestions_take_turns_per_day(self):
+        task = {**self.TASK, "suggestions": ["eins", "zwei"]}
+        first = self.check(self.service_at(2026, 10, 26, 12, task=task))["hint"]
+        second = self.check(self.service_at(2026, 10, 27, 12, task=task))["hint"]
+        self.assertEqual({first, second}, {"Idee für heute: eins", "Idee für heute: zwei"})
+
+    def test_bad_per_week_and_weekdays_fail_at_start(self):
+        for task in ({**self.TASK, "per_week": 0}, {**self.TASK, "per_week": "2"}, {**self.TASK, "weekdays": ["sun"]}):
+            with self.assertRaises(ValueError):
+                build_tasks({**CONFIG, "custom_tasks": [task]})
+
+
 class TrayTest(unittest.TestCase):
     @staticmethod
     def status(anki=True, reading=False):

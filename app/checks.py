@@ -140,21 +140,24 @@ def parse_leetcode(payload, start, per_week=None):
     return {"done": False, "detail": f"{count}: heute ist eine Aufgabe dran", "error": None}
 
 
-def parse_github(events, start):
+def parse_github(events, start, ignore=()):
+    """A public push since the day start; repos in `ignore` (owner/name) do not count."""
     for event in events:
+        if event["repo"]["name"] in ignore:
+            continue
         created = dt.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00"))
         if event["type"] == "PushEvent" and created.timestamp() >= start.timestamp():
             return {"done": True, "detail": f"Push in {event['repo']['name']}", "error": None}
     return {"done": False, "detail": "Heute noch kein öffentlicher Push", "error": None}
 
 
-def check_github(username, start):
+def check_github(username, start, ignore=()):
     request = urllib.request.Request(
         f"https://api.github.com/users/{username}/events/public?per_page=100",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "productivity-lock"},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        return parse_github(json.load(response), start)
+        return parse_github(json.load(response), start, ignore)
 
 
 def check_leetcode(username, start, per_week=None):
