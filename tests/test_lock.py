@@ -176,6 +176,27 @@ class LeetCodeTest(unittest.TestCase):
         result = checks.parse_leetcode(self.payload(dt.datetime(2026, 10, 31, 3, 59)), self.start)
         self.assertFalse(result["done"])
 
+    def test_weekly_goal_frees_early_days(self):
+        # 2026-10-31 is a Saturday: two days are left, so with nothing solved one more day is still free.
+        result = checks.parse_leetcode(self.payload(), self.start, per_week=1)
+        self.assertTrue(result["done"])
+        self.assertIn("Heute frei", result["detail"])
+
+    def test_weekly_goal_is_due_when_days_run_out(self):
+        result = checks.parse_leetcode(self.payload(), self.start, per_week=2)
+        self.assertFalse(result["done"])
+
+    def test_weekly_goal_counts_distinct_days_since_monday(self):
+        solved = [dt.datetime(2026, 10, 27, 12), dt.datetime(2026, 10, 27, 18), dt.datetime(2026, 10, 29, 9)]
+        result = checks.parse_leetcode(self.payload(*solved), self.start, per_week=2)
+        self.assertEqual(result["detail"], "Wochenziel geschafft (2/2 diese Woche)")
+
+    def test_weekly_goal_ignores_last_week(self):
+        # Monday 3:59 still belongs to the week before.
+        solved = [dt.datetime(2026, 10, 26, 3, 59), dt.datetime(2026, 10, 24, 12)]
+        result = checks.parse_leetcode(self.payload(*solved), self.start, per_week=2)
+        self.assertFalse(result["done"])
+
     def test_unknown_user_is_an_error(self):
         with self.assertRaises(ValueError):
             checks.parse_leetcode({"data": {"recentAcSubmissionList": None}}, self.start)

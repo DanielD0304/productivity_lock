@@ -114,14 +114,30 @@ def evaluate_anki(db, settings, now, rollover_hour):
     }
 
 
-def parse_leetcode(payload, start):
+def parse_leetcode(payload, start, per_week=None):
+    """Without per_week a solution is due every day; with it, only once the days left just reach the goal."""
     submissions = (payload.get("data") or {}).get("recentAcSubmissionList")
     if submissions is None:
         raise ValueError("LeetCode kennt diesen Benutzernamen nicht")
     today = [s["title"] for s in submissions if int(s["timestamp"]) >= start.timestamp()]
+    if per_week is None:
+        if today:
+            return {"done": True, "detail": f"Gelöst: {today[0]}", "error": None}
+        return {"done": False, "detail": "Heute noch keine akzeptierte Lösung", "error": None}
+    # The week starts on Monday at the rollover hour, like the joker week.
+    day = start.date()
+    monday = start - dt.timedelta(days=day.weekday())
+    days = {logical_date(dt.datetime.fromtimestamp(int(s["timestamp"])), start.hour)
+            for s in submissions if int(s["timestamp"]) >= monday.timestamp()}
+    count = f"{len(days)}/{per_week} diese Woche"
     if today:
-        return {"done": True, "detail": f"Gelöst: {today[0]}", "error": None}
-    return {"done": False, "detail": "Heute noch keine akzeptierte Lösung", "error": None}
+        return {"done": True, "detail": f"Gelöst: {today[0]} ({count})", "error": None}
+    needed = max(0, per_week - len(days))
+    if needed == 0:
+        return {"done": True, "detail": f"Wochenziel geschafft ({count})", "error": None}
+    if needed < 7 - day.weekday():
+        return {"done": True, "detail": f"Heute frei ({count})", "error": None}
+    return {"done": False, "detail": f"{count}: heute ist eine Aufgabe dran", "error": None}
 
 
 def parse_github(events, start):
@@ -141,7 +157,7 @@ def check_github(username, start):
         return parse_github(json.load(response), start)
 
 
-def check_leetcode(username, start):
+def check_leetcode(username, start, per_week=None):
     body = {"query": LEETCODE_QUERY, "variables": {"username": username, "limit": 20}}
     request = urllib.request.Request(
         LEETCODE_URL,
@@ -153,4 +169,4 @@ def check_leetcode(username, start):
         },
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        return parse_leetcode(json.load(response), start)
+        return parse_leetcode(json.load(response), start, per_week)

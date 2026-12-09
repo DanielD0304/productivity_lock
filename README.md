@@ -34,7 +34,7 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Aufgabe | Bedingung |
 | --- | --- |
 | Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
-| LeetCode | Mindestens eine akzeptierte Lösung seit 4 Uhr |
+| LeetCode | An 2 Tagen pro Woche eine akzeptierte Lösung (`leetcode.per_week`); Pflicht erst, wenn die übrigen Tage gerade noch reichen. Ohne `per_week` jeden Tag |
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
 
 Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe einen eigenen Joker pro Kalenderwoche**

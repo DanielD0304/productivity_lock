@@ -235,7 +235,9 @@ class LockService:
         self.log_path = os.path.join(data_dir, "notes_log.jsonl")
         self.chat_paths = {chat_id: os.path.join(data_dir, f"{chat_id}.jsonl") for chat_id in CHATS}
         self.anki_check = anki_check or self._read_anki
-        self.leetcode_check = leetcode_check or checks.check_leetcode
+        per_week = config["leetcode"].get("per_week")
+        self.leetcode_check = leetcode_check or (
+            lambda username, start: checks.check_leetcode(username, start, per_week))
         validate_config(config)
         self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
         self.tasks = build_tasks(config, dt.date.fromisoformat(self.tasks_day))
