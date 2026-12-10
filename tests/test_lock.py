@@ -780,9 +780,23 @@ class GitHubParseTest(unittest.TestCase):
     start = dt.datetime(2026, 10, 31, 4, 0)
 
     @staticmethod
-    def event(kind, moment):
+    def event(kind, moment, payload=None):
         created = moment.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return {"type": kind, "created_at": created, "repo": {"name": "me/x"}}
+        return {"type": kind, "created_at": created, "repo": {"name": "me/x"}, "payload": payload or {}}
+
+    def pr(self, action, merged=None, hour=12):
+        payload = {"action": action, "pull_request": {"merged": merged}}
+        return self.event("PullRequestEvent", dt.datetime(2026, 10, 31, hour, 0), payload)
+
+    def test_opened_or_merged_pull_request_counts(self):
+        for event in (self.pr("opened"), self.pr("merged"), self.pr("closed", merged=True)):
+            result = checks.parse_github([event], self.start)
+            self.assertTrue(result["done"], event["payload"])
+            self.assertEqual(result["detail"], "Pull Request in me/x")
+
+    def test_closed_unmerged_or_old_pull_request_does_not_count(self):
+        events = [self.pr("closed", merged=False), self.pr("opened", hour=3)]
+        self.assertFalse(checks.parse_github(events, self.start)["done"])
 
     def test_push_today_counts(self):
         result = checks.parse_github([self.event("PushEvent", dt.datetime(2026, 10, 31, 4, 0))], self.start)

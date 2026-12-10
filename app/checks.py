@@ -143,14 +143,28 @@ def parse_leetcode(payload, start, per_week=None):
 
 
 def parse_github(events, start, ignore=()):
-    """A public push since the day start; repos in `ignore` (owner/name) do not count."""
+    """A push, or a pull request opened or merged, since the day start; repos in `ignore` (owner/name) do not count.
+
+    Branches pushed by an app (a Claude cloud session) and merges on github.com leave no PushEvent of the user,
+    so their pull requests count as well."""
     for event in events:
         if event["repo"]["name"] in ignore:
             continue
         created = dt.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00"))
-        if event["type"] == "PushEvent" and created.timestamp() >= start.timestamp():
+        if created.timestamp() < start.timestamp():
+            continue
+        if event["type"] == "PushEvent":
             return {"done": True, "detail": f"Push in {event['repo']['name']}", "error": None}
-    return {"done": False, "detail": "Heute noch kein öffentlicher Push", "error": None}
+        if event["type"] == "PullRequestEvent" and _pr_opened_or_merged(event.get("payload") or {}):
+            return {"done": True, "detail": f"Pull Request in {event['repo']['name']}", "error": None}
+    return {"done": False, "detail": "Heute noch kein Push und kein Pull Request", "error": None}
+
+
+def _pr_opened_or_merged(payload):
+    # Older events say "closed" with merged true, newer ones "merged".
+    action = payload.get("action")
+    merged = (payload.get("pull_request") or {}).get("merged")
+    return action in ("opened", "reopened", "merged") or (action == "closed" and merged is True)
 
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
