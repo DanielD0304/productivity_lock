@@ -1,5 +1,7 @@
 """Starts the lock service. --dry-run only reports and never closes a program."""
 import argparse
+import atexit
+import faulthandler
 import json
 import logging
 import os
@@ -30,6 +32,10 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
         encoding="utf-8",
     )
+    # A crash below Python (no traceback) lands in crash.log. A missing "Beendet" line before
+    # the next "Gestartet" means the process was killed from outside.
+    faulthandler.enable(open(os.path.join(args.data_dir, "crash.log"), "a", encoding="utf-8"))
+    atexit.register(logging.info, "Beendet")
     with open(args.config, encoding="utf-8") as file:
         config = json.load(file)
 

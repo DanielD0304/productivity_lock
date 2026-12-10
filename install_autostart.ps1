@@ -14,3 +14,13 @@ $shortcut.Save()
 # A second instance could not bind the port and would exit by itself.
 Start-Process -FilePath explorer.exe -ArgumentList "`"$shortcutPath`""
 Write-Output "Autostart eingerichtet: $shortcutPath"
+
+# Watchdog: every 5 minutes, starts the lock again if it is not running (watchdog.py).
+$watchdog = Join-Path $root 'watchdog.py'
+$action = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$watchdog`"" -WorkingDirectory $root
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName 'Productivity Lock Waechter' -Action $action -Trigger $trigger -Settings $settings `
+    -Force | Out-Null
+Write-Output 'Waechter eingerichtet: prueft alle 5 Minuten, ob die Sperre laeuft.'

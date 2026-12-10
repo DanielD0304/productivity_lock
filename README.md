@@ -27,6 +27,11 @@ Der Tag beginnt wie in Anki um 4 Uhr. Erledigtes bleibt bis dahin erledigt. Die 
    Damit zählt sie die Lernzeit auf NRK (siehe „Lernzeit im Browser“). Andere Seiten sieht sie nicht. Version 1.3.1 hat
    das Recht für `*.ntnu.edu` wieder abgegeben. Nach einem Update lädst du die Erweiterung neu.
 
+`install_autostart.ps1` richtet außerdem die geplante Aufgabe „Productivity Lock Waechter“ ein. Sie prüft alle
+5 Minuten, ob die Sperre läuft, und startet sie sonst über die Autostart-Verknüpfung neu. Im `data/lock.log` steht dann
+„Wächter: Lock lief nicht, neu gestartet“. Endet die Sperre normal, steht dort „Beendet“. Fehlt diese Zeile vor dem
+nächsten „Gestartet“, wurde der Prozess von außen beendet. Ein Absturz unterhalb von Python landet in `data/crash.log`.
+
 Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1` und die Erweiterung entfernen.
 
 ## Was als erledigt zählt
