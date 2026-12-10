@@ -453,6 +453,21 @@ class CustomTaskTest(ServiceBase):
         self.assertEqual(check.call_args[0][0], "me")
         self.assertTrue(status["checks"]["code"]["done"])
 
+    def test_failed_github_check_is_retried_after_30_seconds(self):
+        config = {**CONFIG, "custom_tasks": [{"id": "code", "title": "Code", "type": "github", "username": "me"}]}
+        service = LockService(config, self.dir, clock=self.clock,
+                              anki_check=lambda now, task: self.anki, leetcode_check=self.fake_leetcode)
+        pushed = {"done": True, "detail": "Push in me/x", "error": None}
+        with mock.patch("app.checks.check_github", side_effect=OSError("getaddrinfo failed")):
+            self.assertEqual(service.status()["checks"]["code"]["error"], "getaddrinfo failed")
+        with mock.patch("app.checks.check_github", return_value=pushed) as check:
+            self.clock.advance(20)
+            service.status()
+            check.assert_not_called()
+            self.clock.advance(11)
+            self.assertTrue(service.status()["checks"]["code"]["done"])
+        check.assert_called_once()
+
 
 class LernchatTest(ServiceBase):
     CHAT = {"per_week": 3, "min_score": 0.7}

@@ -13,6 +13,7 @@ from .chats import CHATS, read_sessions, status as chat_status
 LEETCODE_TTL_SECONDS = 120
 GITHUB_TTL_SECONDS = 300
 REMOTE_MIN_REFRESH_SECONDS = 5
+REMOTE_ERROR_RETRY_SECONDS = 30
 JOKER_MIN_REASON_CHARS = 3
 # The extension beats once a minute; a second beat within this time (other tab, other browser) adds nothing.
 HEARTBEAT_MIN_SECONDS = 50
@@ -392,6 +393,8 @@ class LockService:
             result = self._run_remote(task, start)
         except Exception as error:
             result = {"done": False, "detail": f"{task['title']} nicht erreichbar", "error": str(error)}
+            # Mostly a network that is not up yet (after waking the PC): ask again soon, not after the full ttl.
+            self.remote_checked_at[task_id] -= max(0, task["ttl"] - REMOTE_ERROR_RETRY_SECONDS)
         with self.lock:
             self.remote_cache[task_id] = result
             today = self._today()
