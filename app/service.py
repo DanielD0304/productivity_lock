@@ -47,6 +47,7 @@ def _custom_task(custom):
         **base,
         "kind": "timer",
         "minutes": custom["minutes"] if kind == "timer" else 0,
+        "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen",
         **_note_rules(custom),
     }
 

@@ -423,6 +423,13 @@ class CustomTaskTest(ServiceBase):
     def test_check_needs_no_timer(self):
         self.assertEqual(self.service.status()["checks"]["sport"]["state"], "note")
 
+    def test_timer_shows_its_link(self):
+        tasks = build_tasks({**CONFIG, "custom_tasks": [
+            {"id": "paper", "title": "Paper", "type": "timer", "minutes": 30,
+             "link": "https://example.org/roadmap", "link_text": "Roadmap öffnen"}]})
+        paper = next(task for task in tasks if task["id"] == "paper")
+        self.assertEqual((paper["link"], paper["link_text"]), ("https://example.org/roadmap", "Roadmap öffnen"))
+
     def test_timer_uses_its_own_minutes(self):
         self.service.start_task("studium")
         self.assertEqual(self.service.status()["checks"]["studium"]["remaining_seconds"], 45 * 60)
