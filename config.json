@@ -1,5 +1,5 @@
 {
-  "day_rollover_hour": 4,
+  "day_rollover_hour": 1,
   "anki": {
     "profile": "User 1",
     "decks": ["Sprachen", "Essential Spanish Vocabulary Top 5000"],

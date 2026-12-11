@@ -1,7 +1,7 @@
 # Productivity Lock
 
 Sperrt YouTube, Netflix, Instagram, LinkedIn, Reddit, League of Legends und World of Warcraft, bis für heute Anki, Lesen und die fälligen Wochenaufgaben (LeetCode, Projekt, Paper, Wochenreview) erledigt sind.
-Der Tag beginnt wie in Anki um 4 Uhr. Erledigtes bleibt bis dahin erledigt. Die Checkliste liegt unter
+Der Tag beginnt um 1 Uhr (`day_rollover_hour`). Erledigtes bleibt bis dahin erledigt. Die Checkliste liegt unter
 <http://127.0.0.1:47615/>.
 
 ## Einrichtung
@@ -48,12 +48,12 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
 Sonntag gerade noch für das Wochenziel reichen. Bei 2 pro Woche und noch nichts erledigt also ab Samstag. Du kannst sie
 trotzdem jederzeit früher machen: Timer, Idee und Link bleiben sichtbar. Ist das Ziel erreicht, ist die Aufgabe bis
-Montag 4 Uhr frei.
+Montag 1 Uhr frei.
 
 Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe einen eigenen Joker pro Kalenderwoche**
 (`joker.per_week`): Du setzt ihn an der Aufgabe mit einer kurzen Begründung ein, und sie gilt für heute als erledigt, bis
-zum nächsten Tag um 4 Uhr. Dieselbe Aufgabe kannst du in einer Woche nur einmal erlassen, damit keine Gewohnheit
-wegfällt. Die Woche beginnt montags um 4 Uhr, nicht genutzte Joker verfallen.
+zum nächsten Tag um 1 Uhr. Dieselbe Aufgabe kannst du in einer Woche nur einmal erlassen, damit keine Gewohnheit
+wegfällt. Die Woche beginnt montags um 1 Uhr, nicht genutzte Joker verfallen.
 
 Bei Anki zählen nur die Decks unter `Sprachen` und `Essential Spanish Vocabulary Top 5000`. `Sampling Methods for ML`
 zählt bis nach dem Erasmus-Semester nicht mit, die Prüfung ist verschoben. `Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
@@ -77,7 +77,7 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 
 - `check`: nur eine kurze Notiz, ohne Timer.
 - `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`.
-- `github`: mindestens ein Push oder ein geöffneter bzw. gemergter Pull Request seit 4 Uhr. Ist am PC die GitHub CLI angemeldet (`gh auth login`, Konto desselben
+- `github`: mindestens ein Push oder ein geöffneter bzw. gemergter Pull Request seit 1 Uhr. Ist am PC die GitHub CLI angemeldet (`gh auth login`, Konto desselben
   Benutzers), liest der Dienst damit auch Pushes in **private** Repositories. Statt `gh` geht auch die
   Umgebungsvariable `GITHUB_TOKEN`. Ohne beides zählen nur öffentliche Repositories. Der Token wird nirgends
   gespeichert, der Dienst fragt `gh auth token` beim ersten Check und nach einem abgelaufenen Login erneut.
@@ -111,7 +111,7 @@ in Anki ganz oben liegen, nicht unter `Sprachen`. Verschiebe die Norwegisch-Deck
 
 ## Phasen
 
-Unter `phases` stehen Abschnitte mit Startdatum. Es gilt die letzte Phase, deren `from` erreicht ist, ab 4 Uhr an diesem
+Unter `phases` stehen Abschnitte mit Startdatum. Es gilt die letzte Phase, deren `from` erreicht ist, ab 1 Uhr an diesem
 Tag. Vorher gelten die Aufgaben ohne Phase. Der Dienst wechselt die Aufgaben beim Tageswechsel selbst, ohne Neustart.
 Jede Phase steht für sich und baut auf den Aufgaben ohne Phase auf, nicht auf der Phase davor:
 
@@ -209,7 +209,7 @@ zu den Schwächen an.
 
 Pro Tag zählt höchstens ein Chat je Aufgabe. Die Aufgabe sperrt erst, wenn die übrigen Tage der Woche (bis Sonntag) nur
 noch für das Wochenziel reichen, bei 5 pro Woche also ab Mittwoch. An Montag und Dienstag steht sie auf „Heute frei“. Ist
-das Ziel erreicht, bleibt sie bis Montag 4 Uhr frei. Die Punktzahl bewertet Claude selbst. Wer sie hochschreibt, betrügt
+das Ziel erreicht, bleibt sie bis Montag 1 Uhr frei. Die Punktzahl bewertet Claude selbst. Wer sie hochschreibt, betrügt
 nur sich. Ohne `lernchat` oder `sprachchat` in der Config gibt es die jeweilige Aufgabe nicht.
 
 ## Verlauf und Tray-Symbol
@@ -243,7 +243,7 @@ Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
 Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
 Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
-4 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
+1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
 
 Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App auf
 **Synchronisieren** tippst oder eine gesperrte App öffnest. Ist der Tag dann erledigt, geht die App gleich wieder auf.
