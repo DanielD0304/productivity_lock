@@ -20,10 +20,11 @@ CHATS = {
 }
 
 
-def log_entry(at, subject, mode, topic, score, weak=(), fixed=(), level=None, modes=None):
+def log_entry(at, subject, mode, topic, score, weak=(), fixed=(), level=None, modes=None, concepts=None):
     """One session. `weak` are points that went wrong, `fixed` are earlier weak points answered right now.
 
     `level` is the language level the session found or confirmed (Sprachchat only).
+    `concepts` maps each concept tested to its score, e.g. {"K07 Box-Muller": 0.5} (Lernchat only).
     """
     if modes and mode not in modes:
         raise ValueError(f"Modus muss einer von {', '.join(modes)} sein")
@@ -33,6 +34,8 @@ def log_entry(at, subject, mode, topic, score, weak=(), fixed=(), level=None, mo
              "topic": topic, "score": round(score, 2), "weak": list(weak), "fixed": list(fixed)}
     if level:
         entry["level"] = level
+    if concepts:
+        entry["concepts"] = {label: round(value, 2) for label, value in concepts.items()}
     return entry
 
 
@@ -55,38 +58,75 @@ def read_entries(path):
     return sorted(entries, key=lambda entry: entry["at"])
 
 
-LECTURE = re.compile(r"\bVL ?0*(\d{1,2})\b", re.IGNORECASE)
+CONCEPT_ID = re.compile(r"^K\d+$", re.IGNORECASE)
 SOLID_SCORE = 0.85
 MAX_WEAK_FOR_SIMULATION = 2
+# Successive relearning: right once means again after a few days, right on two days means again after two weeks.
+RETEST_AFTER_ONE_DAYS = 3
+RETEST_AFTER_SOLID_DAYS = 14
 
 
-def lecture_progress(entries, min_score):
-    """Per lecture number named in a topic (e.g. "VL03 ..."): learned once a session passed,
-    solid once a quiz, Feynman round or simulation reached SOLID_SCORE."""
-    lectures = {}
+def parse_concepts(text):
+    """ "K07 Box-Muller=1;K08 CVT=0.5" -> {"K07 Box-Muller": 1.0, "K08 CVT": 0.5}: the score of each concept tested."""
+    concepts = {}
+    for part in text.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        label, equals, score = part.rpartition("=")
+        if not equals or not label.strip():
+            raise ValueError(f"Konzept ohne Score: {part}. Format: K07 Box-Muller=0.5")
+        try:
+            value = float(score)
+        except ValueError:
+            raise ValueError(f"Score von {label.strip()} ist keine Zahl: {score}") from None
+        if not 0 <= value <= 1:
+            raise ValueError(f"Score von {label.strip()} muss zwischen 0 und 1 liegen")
+        concepts[label.strip()] = value
+    return concepts
+
+
+def _concept_key(label):
+    first = label.split()[0]
+    return first.upper() if CONCEPT_ID.match(first) else label.lower()
+
+
+def concept_progress(entries, today):
+    """Per concept tested in a session: "wackelt" (last result below SOLID_SCORE), "einmal" (solid on one day) or
+    "sitzt" (solid on two days), and when it is due again. Sorted by due date, the most urgent first."""
+    concepts = {}
     for entry in entries:
-        score = float(entry["score"])
-        for number in {int(match) for match in LECTURE.findall(entry.get("topic", ""))}:
-            lecture = lectures.setdefault(number, {"learned": False, "solid": False, "best": 0.0})
-            lecture["best"] = max(lecture["best"], score)
-            lecture["learned"] = lecture["learned"] or score >= min_score
-            if entry["mode"] in ("quiz", "feynman", "simulation") and score >= SOLID_SCORE:
-                lecture["solid"] = True
-    return dict(sorted(lectures.items()))
+        day = entry["at"].date()
+        for label, score in (entry.get("concepts") or {}).items():
+            concept = concepts.setdefault(_concept_key(label), {"results": []})
+            concept["name"] = label
+            concept["results"].append((day, float(score)))
+    progress = []
+    for key, concept in concepts.items():
+        last_day, last_score = concept["results"][-1]
+        good_days = {day for day, score in concept["results"] if score >= SOLID_SCORE}
+        if last_score < SOLID_SCORE:
+            state, due = "wackelt", last_day
+        elif len(good_days) >= 2:
+            state, due = "sitzt", last_day + dt.timedelta(days=RETEST_AFTER_SOLID_DAYS)
+        else:
+            state, due = "einmal", last_day + dt.timedelta(days=RETEST_AFTER_ONE_DAYS)
+        progress.append({"key": key, "name": concept["name"], "state": state, "last": last_day,
+                         "score": last_score, "tests": len(concept["results"]), "due": due,
+                         "due_now": due <= today})
+    return sorted(progress, key=lambda concept: (concept["due"], concept["key"]))
 
 
-def simulation_status(entries, min_score, core_lectures):
-    """Exam simulations start once every core lecture is solid and hardly any weak point is open."""
-    lectures = lecture_progress(entries, min_score)
-    missing = [n for n in range(1, core_lectures + 1) if not lectures.get(n, {}).get("solid")]
-    weak = len(open_weak_points(entries))
+def simulation_status(entries, today):
+    """What the log says about exam simulations; whether every core concept was tested, the chat checks itself."""
+    concepts = concept_progress(entries, today)
     since = 0
     for entry in reversed(entries):
         if entry["mode"] == "simulation":
             break
         since += 1
-    ready = not missing and weak <= MAX_WEAK_FOR_SIMULATION
-    return {"ready": ready, "missing": missing, "weak": weak,
+    return {"tested": len(concepts), "wobbly": sum(c["state"] == "wackelt" for c in concepts),
+            "weak": len(open_weak_points(entries)),
             "simulations": sum(entry["mode"] == "simulation" for entry in entries), "since_last": since}
 
 

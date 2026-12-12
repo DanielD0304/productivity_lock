@@ -660,40 +660,51 @@ class SprachchatTest(ServiceBase):
         self.assertIn("Sprachchat", item["detail"])
 
 
-class LectureProgressTest(unittest.TestCase):
+class ConceptProgressTest(unittest.TestCase):
+    TODAY = dt.date(2026, 12, 20)
+
     @staticmethod
-    def entry(minute, mode, topic, score, weak=()):
-        entry = chats.log_entry(dt.datetime(2026, 11, 2, 12, minute), "SML", mode, topic, score, weak)
+    def entry(day, concepts, mode="quiz", weak=()):
+        entry = chats.log_entry(dt.datetime(2026, 12, day, 12), "Sampling", mode, "Test", 0.8, weak,
+                                concepts=chats.parse_concepts(concepts))
         entry["at"] = dt.datetime.fromisoformat(entry["at"])
         return entry
 
-    def test_stages_per_lecture(self):
-        entries = [self.entry(1, "lernen", "VL01 Einführung", 0.8),
-                   self.entry(2, "quiz", "VL01 Quiz", 0.9),
-                   self.entry(3, "lernen", "VL2 Zufallszahlen", 0.75),
-                   self.entry(4, "feynman", "VL03 Monte Carlo", 0.4),
-                   self.entry(5, "quiz", "Schwächen VL02/VL03", 0.8)]
-        lectures = chats.lecture_progress(entries, 0.7)
-        self.assertEqual({n: (l["learned"], l["solid"]) for n, l in lectures.items()},
-                         {1: (True, True), 2: (True, False), 3: (True, False)})
+    def progress(self, *entries):
+        return {c["key"]: c for c in chats.concept_progress(list(entries), self.TODAY)}
 
-    def test_a_passed_lernen_round_does_not_make_it_solid(self):
-        lectures = chats.lecture_progress([self.entry(1, "lernen", "VL01", 0.95)], 0.7)
-        self.assertFalse(lectures[1]["solid"])
+    def test_parse_concepts(self):
+        self.assertEqual(chats.parse_concepts("K07 Box-Muller=1; K08 CVT = 0.5 ;"),
+                         {"K07 Box-Muller": 1.0, "K08 CVT": 0.5})
+        for bad in ("K07 Box-Muller", "K07=hoch", "K07=1.5", "=1"):
+            with self.assertRaises(ValueError):
+                chats.parse_concepts(bad)
 
-    def test_simulation_waits_for_core_lectures_and_few_weak_points(self):
-        entries = [self.entry(n, "quiz", f"VL0{n}", 0.9) for n in range(1, 3)]
-        status = chats.simulation_status(entries, 0.7, 3)
-        self.assertEqual((status["ready"], status["missing"]), (False, [3]))
-        entries.append(self.entry(3, "feynman", "VL03", 0.9, weak=["a", "b", "c"]))
-        self.assertFalse(chats.simulation_status(entries, 0.7, 3)["ready"])
-        entries.append(self.entry(4, "quiz", "VL03", 0.9))
-        entries[-1]["fixed"] = ["a"]
-        status = chats.simulation_status(entries, 0.7, 3)
-        self.assertTrue(status["ready"])
-        self.assertEqual(status["since_last"], 4)
-        entries.append(self.entry(5, "simulation", "Simulation VL01-VL03", 0.8))
-        self.assertEqual(chats.simulation_status(entries, 0.7, 3)["since_last"], 0)
+    def test_states_follow_successive_relearning(self):
+        concepts = self.progress(self.entry(10, "K01 Sample-Typen=1;K02 CVT=0.4;K03 MC-Pi=0.9"),
+                                 self.entry(15, "K01 Sample-Typen=0.9;K03 Monte-Carlo-Pi=0.5"))
+        self.assertEqual({key: c["state"] for key, c in concepts.items()},
+                         {"K01": "sitzt", "K02": "wackelt", "K03": "wackelt"})
+        self.assertEqual(concepts["K03"]["name"], "K03 Monte-Carlo-Pi")
+        self.assertEqual(concepts["K01"]["due"], dt.date(2026, 12, 29))
+        self.assertTrue(concepts["K02"]["due_now"])
+
+    def test_right_on_one_day_is_due_after_three_days(self):
+        concept = self.progress(self.entry(18, "K04 Box-Muller=1"))["K04"]
+        self.assertEqual((concept["state"], concept["due"], concept["due_now"]),
+                         ("einmal", dt.date(2026, 12, 21), False))
+
+    def test_most_urgent_first(self):
+        keys = [c["key"] for c in chats.concept_progress(
+            [self.entry(18, "K04 Box-Muller=1;K02 CVT=0.3")], self.TODAY)]
+        self.assertEqual(keys, ["K02", "K04"])
+
+    def test_simulation_status_counts_wobbly_concepts_and_weak_points(self):
+        entries = [self.entry(10, "K01 A=1;K02 B=0.4", weak=["x", "y"]), self.entry(11, "K01 A=1", "simulation"),
+                   self.entry(12, "K02 B=0.9")]
+        status = chats.simulation_status(entries, self.TODAY)
+        self.assertEqual((status["tested"], status["wobbly"], status["weak"], status["simulations"],
+                          status["since_last"]), (2, 0, 2, 1, 1))
 
 
 class DesktopLauncherTest(unittest.TestCase):

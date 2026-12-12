@@ -21,8 +21,7 @@
   "chat_app": "desktop",
   "chat_model": "sonnet",
   "lernchat": {
-    "paused": true,
-    "per_week": 5,
+    "per_week": 2,
     "min_score": 0,
     "core_lectures": 6
   },
@@ -57,13 +56,18 @@
       "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 3,
       "min_note_chars": 20, "prompt": "Welches Paper, und was nimmst du mit?",
       "link": "https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV", "link_text": "Paper-Roadmap öffnen"
+    },
+    {
+      "id": "selbststudium", "title": "Selbststudium", "type": "timer", "minutes": 120, "per_week": 1,
+      "min_note_chars": 20,
+      "prompt": "Welche Konzepte sitzen jetzt (etwa 70 % Recall) und welche sind noch offen? Etwa: Metropolis-Hastings, Akzeptanzrate sitzen; Burn-in offen"
     }
   ],
   "phases": [
     {
       "from": "2026-12-07",
       "name": "Intensiv",
-      "disable": ["sprachchat"],
+      "disable": ["sprachchat", "lernchat", "selbststudium"],
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
         {

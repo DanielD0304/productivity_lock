@@ -44,27 +44,51 @@ def print_languages(entries, languages, now):
         print_weak_points(entries, now, code, f" {name}")
 
 
-def print_lectures(entries, settings):
-    learned = settings.get("learned_score", 0.7)
-    lectures = chats.lecture_progress(entries, learned)
-    if lectures:
-        print("Stand je Vorlesung:")
-        for number, lecture in lectures.items():
-            state = "gefestigt" if lecture["solid"] else "erarbeitet" if lecture["learned"] else "angefangen"
-            print(f"- VL{number:02d}: {state}, bester Score {lecture['best']:.2f}")
+SELF_STUDY_TASK = "selbststudium"
+SELF_STUDY_DAYS = 21
+
+
+def self_study_notes(notes_path, today, days=SELF_STUDY_DAYS):
+    """Notes after the self-study timer of the last weeks, oldest first: what the lernchat may test."""
+    oldest = (today - dt.timedelta(days=days)).isoformat()
+    notes = []
+    try:
+        with open(notes_path, encoding="utf-8") as file:
+            for line in file:
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if entry.get("task") == SELF_STUDY_TASK and entry.get("day", "") >= oldest:
+                    notes.append(entry)
+    except FileNotFoundError:
+        pass
+    return notes
+
+
+def print_self_study(notes):
+    if not notes:
+        print("Selbststudium (letzte 3 Wochen): nichts eingetragen, also noch nichts zum Abfragen")
+        return
+    print("Selbststudium (letzte 3 Wochen, älteste zuerst):")
+    for entry in notes:
+        print(f"- {entry['day']}: {entry['note']}")
+
+
+def print_concepts(entries, today, settings):
+    concepts = chats.concept_progress(entries, today)
+    if concepts:
+        print("Stand je Konzept (fällige zuerst):")
+        for concept in concepts:
+            due = "jetzt fällig" if concept["due_now"] else f"wieder ab {concept['due'].isoformat()}"
+            print(f"- {concept['name']}: {concept['state']}, zuletzt {concept['score']:.2f} am "
+                  f"{concept['last'].isoformat()} ({concept['tests']} Tests), {due}")
     else:
-        print("Stand je Vorlesung: noch keine")
-    simulation = chats.simulation_status(entries, learned, settings.get("core_lectures", 6))
-    if simulation["ready"]:
-        print(f"Prüfungssimulation: bereit ({simulation['simulations']} bisher, "
-              f"letzte vor {simulation['since_last']} Chats)")
-    else:
-        reasons = []
-        if simulation["missing"]:
-            reasons.append("noch nicht gefestigt: " + ", ".join(f"VL{n:02d}" for n in simulation["missing"]))
-        if simulation["weak"] > chats.MAX_WEAK_FOR_SIMULATION:
-            reasons.append(f"{simulation['weak']} offene Schwächen")
-        print("Prüfungssimulation: noch nicht (" + "; ".join(reasons) + ")")
+        print("Stand je Konzept: noch keins getestet")
+    simulation = chats.simulation_status(entries, today)
+    print(f"Prüfungssimulation: {simulation['simulations']} bisher, letzte vor {simulation['since_last']} Chats; "
+          f"{simulation['wobbly']} Konzepte wackeln, {simulation['weak']} offene Schwächen. Kernvorlesungen "
+          f"(core_lectures): 1 bis {settings.get('core_lectures', 6)}")
 
 
 KONTEXT_TEMPLATE = """# Kontext für das Wochenreview
@@ -150,6 +174,8 @@ def main():
     log.add_argument("--weak", default="", help="Schwächen, getrennt mit ;")
     log.add_argument("--fixed", default="", help="früher schwache Punkte, jetzt richtig, getrennt mit ;")
     log.add_argument("--level", default="", help="Sprachniveau, nur sprachchat (z. B. B1 oder HSK3)")
+    log.add_argument("--concepts", default="",
+                     help="nur lernchat: Score je getestetem Konzept, etwa \"K07 Box-Muller=1;K08 CVT=0.5\"")
     args = parser.parse_args()
 
     with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as file:
@@ -166,8 +192,12 @@ def main():
     if args.command == "log":
         if languages and args.subject not in languages:
             sys.exit(f"Sprache muss eine von {', '.join(languages)} sein")
+        try:
+            concepts = chats.parse_concepts(args.concepts)
+        except ValueError as error:
+            sys.exit(str(error))
         entry = chats.log_entry(dt.datetime.now(), args.subject, args.mode, args.topic, args.score,
-                                split(args.weak), split(args.fixed), args.level, spec["modes"])
+                                split(args.weak), split(args.fixed), args.level, spec["modes"], concepts)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8") as file:
             file.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -193,7 +223,8 @@ def main():
     elif languages:
         print_languages(entries, languages, now)
     else:
-        print_lectures(entries, settings)
+        print_self_study(self_study_notes(os.path.join(ROOT, "data", "notes_log.jsonl"), today))
+        print_concepts(entries, today, settings)
         print_weak_points(entries, now)
 
 

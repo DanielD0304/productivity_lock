@@ -43,6 +43,7 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
 | Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
 | Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
+| Selbststudium | Ab 14. 12. einmal pro Woche 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind |
 | Wochenreview | Einmal pro Woche `/wochenreview`, Pflicht am Sonntag (siehe „Lernchat, Sprachchat und Wochenreview“) |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
@@ -124,12 +125,11 @@ Eingetragen sind drei Phasen für Norwegisch:
 
 | Ab | Phase | Zusätzlich | Weg |
 | --- | --- | --- | --- |
-| 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat |
+| 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat, Lernchat, Selbststudium |
 | 14. 12. 2026 | Intensiv mit NRK | dazu NRK (20 Min auf tv.nrk.no, dann was geschaut) | Sprachchat |
 | 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht), Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer). Sprachchat nur noch Norwegisch, 3 pro Woche | – |
 
-Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Der Lernchat ist pausiert (siehe „Lernchat und
-Sprachchat“). Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
+Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
 Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `pimsleur`), bleibt auch ihr Joker der Woche
 verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
@@ -156,7 +156,7 @@ Lernseite muss auch in die Erweiterung:** in `host_permissions` in `manifest.jso
 
 ## Lernchat, Sprachchat und Wochenreview
 
-Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat und Sprachchat fünfmal pro Woche, das Wochenreview einmal. Du startest sie mit dem Knopf an der Aufgabe auf der
+Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat zweimal pro Woche (ab 14. 12.), Sprachchat fünfmal, das Wochenreview einmal. Du startest sie mit dem Knopf an der Aufgabe auf der
 Checkliste. Er öffnet in der Claude-App eine neue Code-Sitzung im Projektordner, mit `/lernchat` bzw. `/sprachchat`
 schon im Eingabefeld. Die App fragt jedes Mal kurz, ob sie den Ordner nutzen darf, danach drückst du Enter. Die Skills
 laufen mit Sonnet (`model: sonnet` im Skill), das schont das Nutzungslimit deines Abos.
@@ -165,11 +165,14 @@ Mit `"chat_app": "terminal"` in der `config.json` startet der Knopf stattdessen 
 (Modell aus `chat_model`, Pfad bei Bedarf in `claude_path`). Nur dort gibt es „… beenden“ und das automatische Schließen
 nach dem Eintrag.
 
-- **Lernchat** (`/lernchat`): zur nächsten Prüfung, mit dem Fach aus deinen Lernmeister-Profilen
-  (`~/Lernmeister/<Fach>/`). Jede Vorlesung wird erst **erarbeitet** (Claude erklärt sie wie ein Tutor mit
-  Verständnisfragen), dann **gefestigt** (du erklärst sie selbst oder machst ein Quiz, bis mindestens 0,85). Sind die
-  Kernvorlesungen (`core_lectures`, hier 1 bis 6) gefestigt und höchstens zwei Schwächen offen, streut der Chat
-  20-minütige **Prüfungssimulationen** im Stil der Prüfungsprotokolle ein.
+- **Lernchat** (`/lernchat`): Sampling, mit dem Lernprofil unter `~/Lernmeister/Sampling/`. Er **testet nur**,
+  erarbeitet wird im Selbststudium. Die Einheit ist das **Konzept**: Der Chat führt in `konzepte.md` eine Liste aller
+  prüfungsrelevanten Konzepte (eine Prüfungsfrage, die man in 1 bis 3 Minuten beantwortet, etwa 4 bis 8 je Vorlesung).
+  Er fragt wackelnde und fällige Konzepte ab, dann solche, die laut Selbststudium-Notiz sitzen, gibt nach jeder Antwort
+  Feedback und trägt einen Score je Konzept ein (`--concepts "K07 Box-Muller=1;K08 CVT=0.5"`). Ein Konzept sitzt, wenn
+  es an zwei Tagen mindestens 0,85 erreicht, und kommt dann nach 2 Wochen wieder; einmal richtig heißt wieder nach
+  3 Tagen. Am Ende nennt er die Konzepte für die nächste Selbststudium-Einheit. Sind alle Konzepte der Kernvorlesungen
+  (`core_lectures`, 1 bis 6) getestet und wackelt keins, streut er 20-minütige **Prüfungssimulationen** ein.
 - **Sprachchat** (`/sprachchat`): Englisch, Spanisch oder Chinesisch, du wählst am Anfang. Pro Sprache gibt es zuerst
   eine **Sprachevaluation** (Niveau nach GER, bei Chinesisch auch HSK). Danach lernt der Chat schrittweise auf diesem
   Niveau: erst die offenen Schwächen, dann neues Material, dann Anwenden. Nach drei starken Chats hebt er das Niveau an.
@@ -183,14 +186,13 @@ Einstellungen in `config.json` unter `lernchat` und `sprachchat`:
 
 | Wert | Bedeutung |
 | --- | --- |
-| `per_week` | Chats pro Woche (je 5) |
+| `per_week` | Chats pro Woche (Lernchat 2, Sprachchat 5) |
 | `min_score` | Ab diesem Score zählt ein Chat. 0 heißt: jeder vollständig gemachte Chat zählt (eingestellt) |
 | `languages` | Nur Sprachchat: Sprachcode und Name der wählbaren Sprachen |
-| `core_lectures` | Nur Lernchat: so viele Vorlesungen müssen gefestigt sein, bevor Simulationen kommen (6) |
+| `core_lectures` | Nur Lernchat: die Konzepte der Vorlesungen 1 bis so viele müssen getestet sein, bevor Simulationen kommen (6) |
 | `paused` | `true` schaltet den Chat ab, ohne die übrigen Werte zu verlieren |
 
-**Lernchat ist pausiert** (`"paused": true`): Die Sampling-Prüfung kommt erst nach dem Erasmus-Semester. Zum
-Wiederanschalten `paused` löschen oder auf `false` setzen und den Dienst neu starten.
+Pausieren: `"paused": true` beim Chat eintragen und den Dienst neu starten.
 
 Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat": {"per_week": 3, "languages": {"no":
 "Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat dreimal pro Woche Norwegisch für den
