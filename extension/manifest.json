@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtL2AUTtfTHMoZWhEgK14XfKqe78oF908tAEpUpTeJBBeEVVm+iInHaxZoTg5pXe9RYpPQevQAewqkstuD27DsObuUdmYYzSZNbySGgAJlzxi19tU8Dg4vyyLTaAVtJYRmx5SGwLewo5GqQMpZzmHfPCNHuppyfgfzq7FJu1DRfTrU8o46Kby1lELaj/YdIYMBj4xfo6NW7CeCtalBSivkMPXkZw3GJMoMEjXhKh05QJOqiFdL/M0xhW4i3HpFASabVRCN+Buz/bmJ5kc/lCaCWVvbONN91WXKjghkhfA2xAVh1SPM8ZYKtEfVNNcihpW7eXCCtBg59jl4eqofa+rxQIDAQAB",
   "name": "Productivity Lock",
-  "version": "1.2.3",
-  "description": "Sperrt YouTube, Netflix und Instagram, bis die Aufgaben für heute erledigt sind.",
-  "permissions": ["declarativeNetRequest", "alarms"],
+  "version": "1.4.0",
+  "description": "Sperrt YouTube, Netflix, Instagram, WOW, LinkedIn und chess.com, bis die Aufgaben für heute erledigt sind, und erzwingt SafeSearch.",
+  "permissions": [
+    "declarativeNetRequest",
+    "alarms"
+  ],
   "host_permissions": [
     "http://127.0.0.1:47615/*",
     "*://*.youtube.com/*",
@@ -11,18 +15,75 @@
     "*://*.youtube-nocookie.com/*",
     "*://*.netflix.com/*",
     "*://*.instagram.com/*",
+    "*://*.linkedin.com/*",
+    "*://*.chess.com/*",
+    "*://*.wowtv.de/*",
+    "*://*.wow.com/*",
     "*://*.edclub.com/*",
     "*://*.edclub.app/*",
-    "*://*.typingclub.com/*"
+    "*://*.typingclub.com/*",
+    "*://*.bing.com/*",
+    "*://*.duckduckgo.com/*",
+    "*://*.googleapis.com/*",
+    "*://*.google.com/*",
+    "*://*.google.de/*",
+    "*://*.google.at/*",
+    "*://*.google.ch/*",
+    "*://*.google.li/*",
+    "*://*.google.lu/*",
+    "*://*.google.fr/*",
+    "*://*.google.it/*",
+    "*://*.google.es/*",
+    "*://*.google.nl/*",
+    "*://*.google.be/*",
+    "*://*.google.pl/*",
+    "*://*.google.cz/*",
+    "*://*.google.dk/*",
+    "*://*.google.se/*",
+    "*://*.google.no/*",
+    "*://*.google.fi/*",
+    "*://*.google.pt/*",
+    "*://*.google.ie/*",
+    "*://*.google.hu/*",
+    "*://*.google.gr/*",
+    "*://*.google.ca/*",
+    "*://*.google.ru/*",
+    "*://*.google.co.uk/*",
+    "*://*.google.co.jp/*",
+    "*://*.google.co.in/*",
+    "*://*.google.com.tr/*",
+    "*://*.google.com.au/*",
+    "*://*.google.com.br/*",
+    "*://search.yahoo.com/*",
+    "*://*.search.yahoo.com/*",
+    "*://search.brave.com/*",
+    "*://*.qwant.com/*",
+    "*://*.yandex.com/*",
+    "*://*.yandex.ru/*",
+    "*://*.startpage.com/*",
+    "*://*.ecosia.org/*",
+    "*://*.ya.ru/*",
+    "*://*.yandex.com.tr/*",
+    "*://*.yandex.by/*",
+    "*://*.yandex.kz/*",
+    "*://*.yandex.uz/*"
   ],
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ]
   },
   "content_scripts": [
     {
-      "matches": ["*://*.edclub.com/*", "*://*.edclub.app/*", "*://*.typingclub.com/*"],
-      "js": ["typing.js"],
+      "matches": [
+        "*://*.edclub.com/*",
+        "*://*.edclub.app/*",
+        "*://*.typingclub.com/*"
+      ],
+      "js": [
+        "typing.js"
+      ],
       "all_frames": true
     }
   ],
@@ -32,20 +93,33 @@
         "id": "block",
         "enabled": true,
         "path": "rules.json"
+      },
+      {
+        "id": "safesearch",
+        "enabled": true,
+        "path": "safesearch.json"
       }
     ]
   },
   "web_accessible_resources": [
     {
-      "resources": ["locked.html"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "locked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
   "browser_specific_settings": {
     "gecko": {
       "id": "productivity-lock@liviii7.local",
       "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-const API = "http://127.0.0.1:47615";
+const API = PLOCK.api;
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const STRIP_DAYS = 84;
 const $ = (id) => document.getElementById(id);
@@ -97,21 +97,34 @@ function renderHero(upcoming) {
   $("hero-note").textContent = next.note || "";
 }
 
+// Tapping a dot names the event below the strip (hover titles don't exist on touch).
+function showStripCaption(dot, event) {
+  for (const other of $("strip").querySelectorAll(".strip-dot")) other.classList.toggle("active", other === dot);
+  const caption = $("strip-caption");
+  const when = document.createElement("strong");
+  when.textContent = countdown(event);
+  caption.replaceChildren(when, ` · ${event.title} · ${rangeText(event)}`);
+  caption.classList.remove("placeholder");
+}
+
 function renderStrip() {
   const strip = $("strip");
   strip.replaceChildren();
+  $("strip-caption").textContent = "Tippe auf einen Punkt, um den Termin zu sehen.";
+  $("strip-caption").classList.add("placeholder");
   const today = parse(data.today);
   const position = (iso) => ((parse(iso) - today) / 86400000 / STRIP_DAYS) * 100;
   const axis = document.createElement("div");
   axis.className = "strip-axis";
   strip.append(axis);
-  // A tick on every Monday.
+  // A tick on every Monday. On narrow screens only every other one is labelled.
+  let week = 0;
   for (let offset = 0; offset <= STRIP_DAYS; offset++) {
     const day = new Date(today);
     day.setDate(day.getDate() + offset);
     if (day.getDay() !== 1) continue;
     const tick = document.createElement("div");
-    tick.className = "strip-week";
+    tick.className = `strip-week${week++ % 2 ? " minor" : ""}`;
     tick.style.left = `${(offset / STRIP_DAYS) * 100}%`;
     const label = document.createElement("span");
     label.textContent = `${day.getDate()}.${day.getMonth() + 1}.`;
@@ -131,11 +144,15 @@ function renderStrip() {
       range.title = `${event.title}: ${rangeText(event)}`;
       strip.append(range);
     }
-    const dot = document.createElement("div");
+    const dot = document.createElement("button");
+    dot.type = "button";
     dot.className = "strip-dot";
     dot.style.left = `${start}%`;
     dot.style.background = kindColor(event.kind);
-    dot.title = `${event.title}: ${rangeText(event)} (${countdown(event)})`;
+    const text = `${event.title}: ${rangeText(event)} (${countdown(event)})`;
+    dot.title = text;
+    dot.setAttribute("aria-label", text);
+    dot.addEventListener("click", () => showStripCaption(dot, event));
     strip.append(dot);
   }
   const marker = document.createElement("div");

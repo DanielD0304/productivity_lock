@@ -4,20 +4,48 @@
     "priority": 1,
     "action": {
       "type": "redirect",
-      "redirect": { "extensionPath": "/locked.html" }
+      "redirect": {
+        "extensionPath": "/locked.html"
+      }
     },
     "condition": {
-      "requestDomains": ["youtube.com", "youtu.be", "youtube-nocookie.com", "netflix.com", "instagram.com"],
-      "resourceTypes": ["main_frame"]
+      "requestDomains": [
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "netflix.com",
+        "instagram.com",
+        "linkedin.com",
+        "chess.com",
+        "wowtv.de",
+        "wow.com"
+      ],
+      "resourceTypes": [
+        "main_frame"
+      ]
     }
   },
   {
     "id": 2,
     "priority": 1,
-    "action": { "type": "block" },
+    "action": {
+      "type": "block"
+    },
     "condition": {
-      "requestDomains": ["youtube.com", "youtu.be", "youtube-nocookie.com", "netflix.com", "instagram.com"],
-      "resourceTypes": ["sub_frame"]
+      "requestDomains": [
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "netflix.com",
+        "instagram.com",
+        "linkedin.com",
+        "chess.com",
+        "wowtv.de",
+        "wow.com"
+      ],
+      "resourceTypes": [
+        "sub_frame"
+      ]
     }
   }
 ]

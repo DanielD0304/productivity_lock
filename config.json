@@ -1,24 +1,73 @@
 {
   "day_rollover_hour": 4,
+  "skippable": 2,
   "anki": {
     "profile": "User 1",
-    "decks": ["Sprachen", "Essential Spanish Vocabulary Top 5000"],
+    "decks": [],
+    "exclude_decks": [
+      "Archiv"
+    ],
     "cards": 200,
-    "minutes": 30,
+    "minutes": 20,
     "min_answer_ms": 1000
   },
   "leetcode": {
-    "username": "DarkCreeper03"
+    "username": "dein-leetcode-name"
   },
   "reading": {
     "minutes": 20,
     "min_note_chars": 20
   },
   "joker": {
-    "per_week": 1
+    "per_week": 1,
+    "scope": "day"
   },
-  "custom_tasks": [],
-  "reminders": ["19:00", "21:30"],
+  "custom_tasks": [
+    {
+      "id": "pruefung",
+      "title": "Prüfungssimulation mit Claude",
+      "type": "timer",
+      "minutes": 30,
+      "min_note_chars": 40,
+      "prompt": "Was wurde abgefragt, und wo warst du unsicher?"
+    },
+    {
+      "id": "tippen",
+      "title": "10-Finger-Schreiben",
+      "type": "check",
+      "prompt": "10 Minuten edclub geübt? Was hast du gemacht?"
+    },
+    {
+      "id": "paper",
+      "title": "Paper lesen",
+      "type": "papers",
+      "file": "papers.example.json",
+      "min_summary_chars": 150,
+      "min_takeaway_chars": 60
+    },
+    {
+      "id": "wiederholen",
+      "title": "Paper wiederholen",
+      "type": "paper_review",
+      "intervals": [
+        7,
+        30,
+        90
+      ],
+      "min_recall_chars": 80
+    },
+    {
+      "id": "log",
+      "title": "Forschungslog",
+      "type": "log",
+      "min_done_chars": 40,
+      "min_other_chars": 10
+    }
+  ],
+  "reminders": [
+    "19:00",
+    "21:30"
+  ],
   "blocked_processes": [
     "LeagueClient.exe",
     "LeagueClientUx.exe",
@@ -26,5 +75,6 @@
     "LeagueCrashHandler64.exe",
     "League of Legends.exe"
   ],
-  "game_process": "League of Legends.exe"
+  "game_process": "League of Legends.exe",
+  "termine_file": "termine.json"
 }

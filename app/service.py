@@ -5,23 +5,19 @@ import os
 import re
 import threading
 import time
+from urllib.parse import urlsplit
 
 from . import checks, history
+from .chats import CHATS, read_sessions, status as chat_status
+from .study import STUDY_TYPES, StudyMixin, study_task
 
 LEETCODE_TTL_SECONDS = 120
 GITHUB_TTL_SECONDS = 300
 REMOTE_MIN_REFRESH_SECONDS = 5
+REMOTE_ERROR_RETRY_SECONDS = 30
 JOKER_MIN_REASON_CHARS = 3
-TYPING_MAX_REPORT_SECONDS = 60
-TYPING_LINK = "https://www.edclub.com/"
-PAPERS_LINK = "http://127.0.0.1:47615/papers"
-LOG_LINK = "http://127.0.0.1:47615/log"
-REVIEW_RATINGS = ("sitzt", "teilweise", "vergessen")
-LOG_FIELDS = {"done": "Gemacht", "result": "Ergebnis", "next": "Als Nächstes"}
-LOG_MARKER = "<!-- productivity-lock:forschungslog -->"
-WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-TERMIN_KINDS = {"meilenstein": "Meilenstein", "frist": "Frist", "pruefung": "Prüfung",
-                "treffen": "Treffen", "cluster": "Cluster"}
+# The extension beats once a minute; a second beat within this time (other tab, other browser) adds nothing.
+HEARTBEAT_MIN_SECONDS = 50
 TASK_ID = re.compile(r"^[a-z0-9_-]+$")
 
 
@@ -29,95 +25,265 @@ def _calendar_week(day):
     return dt.date.fromisoformat(day).isocalendar()[:2]
 
 
+# Types a task in custom_tasks or in a phase may have; the built-in tasks have their own.
+CUSTOM_TYPES = ("timer", "check", "github", "anki", "browser_time", *STUDY_TYPES)
+ANKI_KEYS = ("profile", "decks", "exclude_decks", "cards", "minutes", "min_answer_ms")
+ANKI_HINT = "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."
+PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
+WEEKDAY_NAMES = ("mo", "di", "mi", "do", "fr", "sa", "so")
+# Days a task with per_week remembers; more than a week is never needed.
+COMPLETED_KEEP_DAYS = 14
+
+
 def _custom_task(custom):
     base = {"id": custom["id"], "title": custom["title"]}
     kind = custom["type"]
     if kind == "github":
-        return {**base, "kind": "remote", "username": custom["username"], "ttl": GITHUB_TTL_SECONDS}
-    if kind == "typing":
-        return {**base, "kind": "typing", "minutes": custom["minutes"],
-                "link": custom.get("link", TYPING_LINK), "link_text": custom.get("link_text", "Zu edclub")}
-    if kind == "papers":
-        return {**base, "kind": "papers", "file": custom["file"], "path": custom.get("path"),
-                "project": custom.get("project"),
-                "min_summary_chars": custom.get("min_summary_chars", 150),
-                "min_takeaway_chars": custom.get("min_takeaway_chars", 60),
-                "link": PAPERS_LINK, "link_text": "Zum Lesepfad"}
-    if kind == "paper_review":
-        return {**base, "kind": "paper_review", "intervals": custom.get("intervals", [7, 30, 90]),
-                "min_recall_chars": custom.get("min_recall_chars", 80),
-                "link": PAPERS_LINK, "link_text": "Zum Wiederholen"}
-    if kind == "log":
-        return {**base, "kind": "log", "file": custom.get("file"), "project": custom.get("project"),
-                "min_done_chars": custom.get("min_done_chars", 40),
-                "min_other_chars": custom.get("min_other_chars", 10),
-                "link": LOG_LINK, "link_text": "Zum Forschungslog"}
+        return {**base, "kind": "remote", "username": custom["username"], "ttl": GITHUB_TTL_SECONDS,
+                "ignore_repos": list(custom.get("ignore_repos", [])),
+                "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen"}
+    if kind in STUDY_TYPES:
+        return study_task(custom)
     if kind not in ("timer", "check"):
         raise ValueError(f"Unbekannter Aufgabentyp: {kind}")
     return {
         **base,
         "kind": "timer",
         "minutes": custom["minutes"] if kind == "timer" else 0,
-        "min_note_chars": custom.get("min_note_chars", 3),
-        "prompt": custom.get("prompt", "Was hast du gemacht?"),
+        "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen",
+        **_note_rules(custom),
     }
 
 
-def build_tasks(config):
+def _note_rules(custom):
+    """What the note after a timer must hold; note_pattern is a regular expression it has to contain."""
+    prompt = custom.get("prompt", "Was hast du gemacht?")
+    rules = {"min_note_chars": custom.get("min_note_chars", 3), "prompt": prompt}
+    pattern = custom.get("note_pattern")
+    if pattern is not None:
+        try:
+            re.compile(pattern)
+        except (re.error, TypeError):
+            raise ValueError(f"note_pattern von {custom['id']} ist kein gültiger regulärer Ausdruck") from None
+        rules["note_pattern"] = pattern
+        rules["note_pattern_error"] = custom.get("note_pattern_error") or f"Die Notiz passt noch nicht. {prompt}"
+    return rules
+
+
+def _anki_task(definition, config):
+    """The built-in task takes everything from config["anki"]; others only profile and min_answer_ms."""
+    defaults = config["anki"]
+    if not definition.get("builtin"):
+        defaults = {key: defaults[key] for key in ("profile", "min_answer_ms") if key in defaults}
+    settings = {**defaults, **{key: definition[key] for key in ANKI_KEYS if key in definition}}
+    # Without decks every deck counts; that has to be meant, so it needs exclude_decks.
+    if not settings.get("decks") and "exclude_decks" not in settings:
+        raise ValueError(f"Anki-Aufgabe {definition['id']} braucht mindestens ein Deck in decks")
+    if settings.get("cards") is None and settings.get("minutes") is None:
+        raise ValueError(f"Anki-Aufgabe {definition['id']} braucht cards oder minutes")
+    settings.setdefault("min_answer_ms", 1000)
+    return {"id": definition["id"], "title": definition["title"], "kind": "anki",
+            "settings": settings, "hint": ANKI_HINT}
+
+
+def _exclude_shared_decks(tasks):
+    """A deck counts for one Anki task only: a deck that sits under another task's deck leaves that task."""
+    anki = [task for task in tasks if task["kind"] == "anki"]
+    for task in anki:
+        own = task["settings"].get("decks") or []
+        exclude = []
+        for other in anki:
+            if other is task or other["settings"].get("profile") != task["settings"].get("profile"):
+                continue
+            for deck in other["settings"].get("decks") or []:
+                if deck in own:
+                    raise ValueError(f"Das Deck {deck} zählt für zwei Anki-Aufgaben")
+                if not own or any(deck.startswith(prefix + "::") for prefix in own):
+                    exclude.append(deck)
+        task["settings"]["exclude"] = exclude
+
+
+def _site(entry):
+    """A learning site as (host, path prefix); "ntnu.edu/now" also covers www.ntnu.edu/now/... ."""
+    entry = str(entry).strip().lower().removeprefix("https://").removeprefix("http://")
+    host, slash, path = entry.partition("/")
+    if not host:
+        raise ValueError(f"Ungültige Domain: {entry}")
+    return host, slash + path
+
+
+def site_matches(sites, url):
+    parts = urlsplit(url or "")
+    if parts.scheme not in ("http", "https"):
+        return False
+    host = (parts.hostname or "").lower()
+    path = parts.path or "/"
+    return any((host == site_host or host.endswith("." + site_host)) and path.startswith(site_path)
+               for site_host, site_path in sites)
+
+
+def _browser_task(definition):
+    domains = definition.get("domains") or []
+    if not domains or not definition.get("minutes"):
+        raise ValueError(f"Aufgabe {definition['id']} braucht domains und minutes")
+    sites = [_site(domain) for domain in domains]
+    shown = sites[0][0] + sites[0][1].rstrip("/")
+    return {
+        "id": definition["id"], "title": definition["title"], "kind": "browser_time",
+        "minutes": definition["minutes"], "sites": sites,
+        "hint": definition.get("hint") or f"Zählt am PC, solange {shown} im Vordergrund offen ist.",
+        "link": definition.get("link"), "link_text": definition.get("link_text") or "Öffnen",
+        **_note_rules(definition),
+    }
+
+
+def _schedule(definition, task):
+    """per_week: due only once the days left just reach the goal. weekdays: only on these days, like ["so"]."""
+    per_week = definition.get("per_week")
+    if per_week is not None and definition["type"] not in ("leetcode", "chat"):
+        if not isinstance(per_week, int) or not 1 <= per_week <= 7:
+            raise ValueError(f"per_week von {definition['id']} muss eine Zahl von 1 bis 7 sein")
+        task["per_week"] = per_week
+    weekdays = definition.get("weekdays")
+    if weekdays is not None:
+        if not weekdays or not set(weekdays) <= set(WEEKDAY_NAMES):
+            raise ValueError(f"weekdays von {definition['id']} sind Tage aus {', '.join(WEEKDAY_NAMES)}")
+        task["weekdays"] = [WEEKDAY_NAMES.index(name) for name in weekdays]
+    if definition.get("suggestions"):
+        task["suggestions"] = list(definition["suggestions"])
+    return task
+
+
+def _builtin_task(definition, config):
+    task_id, title = definition["id"], definition["title"]
+    kind = definition["type"]
+    if kind == "anki":
+        return _anki_task(definition, config)
+    if kind == "browser_time":
+        return _browser_task(definition)
+    if kind == "leetcode":
+        return {"id": task_id, "title": title, "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
+                "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"}
+    if kind == "chat":
+        skill = CHATS[task_id]["skill"]
+        settings = {key: value for key, value in definition.items() if key not in ("id", "title", "type", "builtin")}
+        return {"id": task_id, "title": title, "kind": "chat", "settings": settings,
+                "hint": f"Der Knopf öffnet Claude Code mit {skill}.",
+                "action_path": f"/chats/{task_id}/start", "action_text": f"{title} starten"}
+    return _custom_task(definition)
+
+
+def _base_definitions(config):
+    """The tasks without any phase, as definitions a phase can switch off or change."""
     reading = config["reading"]
-    tasks = [
-        {"id": "anki", "title": "Anki", "kind": "anki",
-         "hint": "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."},
-        {"id": "leetcode", "title": "LeetCode", "kind": "remote", "ttl": LEETCODE_TTL_SECONDS,
-         "link": "https://leetcode.com/problemset/", "link_text": "Aufgabe aussuchen"},
-        {"id": "reading", "title": "Lesen", "kind": "timer", "minutes": reading["minutes"],
+    definitions = [
+        {"id": "anki", "title": "Anki", "type": "anki"},
+        {"id": "leetcode", "title": "LeetCode", "type": "leetcode"},
+        {"id": "reading", "title": "Lesen", "type": "timer", "minutes": reading["minutes"],
          "min_note_chars": reading["min_note_chars"], "prompt": "Was hast du gelesen?"},
     ]
-    tasks += [_custom_task(custom) for custom in config.get("custom_tasks", [])]
+    for chat_id, chat in CHATS.items():
+        # Its settings travel with the task, so a phase can change them; "paused": true switches it off.
+        settings = config.get(chat_id)
+        if settings and not settings.get("paused"):
+            definitions.append({**settings, "id": chat_id, "title": chat["title"], "type": "chat"})
+    return [{**definition, "builtin": True} for definition in definitions]
+
+
+def phase_for(config, day):
+    """The phase that holds on a learning day: the last one whose start has been reached, or None."""
+    chosen = None
+    for phase in sorted(config.get("phases", []), key=lambda phase: phase["from"]):
+        if dt.date.fromisoformat(phase["from"]) <= day:
+            chosen = phase
+    return chosen
+
+
+def _apply_phase(definitions, phase):
+    where = f"Phase ab {phase['from']}"
+    unknown_keys = set(phase) - PHASE_KEYS
+    if unknown_keys:
+        raise ValueError(f"{where}: unbekannter Schlüssel {', '.join(sorted(unknown_keys))}")
+    known = {definition["id"] for definition in definitions}
+    disabled = set(phase.get("disable", []))
+    for task_id in disabled - known:
+        raise ValueError(f"{where}: unbekannte Aufgabe {task_id} in disable")
+    definitions = [definition for definition in definitions if definition["id"] not in disabled]
+    definitions += [dict(task) for task in phase.get("tasks", [])]
+    overrides = phase.get("override", {})
+    by_id = {definition["id"]: definition for definition in definitions}
+    for task_id, values in overrides.items():
+        if task_id not in by_id:
+            raise ValueError(f"{where}: unbekannte oder abgeschaltete Aufgabe {task_id} in override")
+        if {"id", "type", "builtin"} & set(values):
+            raise ValueError(f"{where}: override darf id und type nicht ändern")
+        by_id[task_id].update(values)
+    return definitions
+
+
+def build_tasks(config, day=None):
+    """The tasks of a learning day; without a day (or without phases) the tasks without any phase."""
+    definitions = _base_definitions(config) + [dict(custom) for custom in config.get("custom_tasks", [])]
+    phase = phase_for(config, day) if day else None
+    if phase:
+        definitions = _apply_phase(definitions, phase)
+    tasks = []
+    for definition in definitions:
+        if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
+            raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
+        task = _schedule(definition, _builtin_task(definition, config))
+        if day and "weekdays" in task and day.weekday() not in task["weekdays"]:
+            continue
+        tasks.append(task)
+    _exclude_shared_decks(tasks)
     ids = [task["id"] for task in tasks]
     if len(ids) != len(set(ids)) or not all(TASK_ID.match(task_id) for task_id in ids):
         raise ValueError("Aufgaben-IDs müssen eindeutig sein und dürfen nur a-z, 0-9, _ und - enthalten")
     return tasks
 
 
-class LockService:
+def chat_settings(config, chat_id, day):
+    """The settings a chat has on a learning day, after its phase; None when it is paused or switched off."""
+    return next((task["settings"] for task in build_tasks(config, day) if task["id"] == chat_id), None)
+
+
+def validate_config(config):
+    """Builds every phase once, so a broken phase fails at start and not weeks later at 4 a.m."""
+    if config["joker"].get("scope", "task") not in ("task", "day"):
+        raise ValueError("joker.scope ist task (ein Joker je Aufgabe) oder day (ein Joker für den ganzen Tag)")
+    build_tasks(config)
+    for phase in config.get("phases", []):
+        try:
+            start = dt.date.fromisoformat(phase["from"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Jede Phase braucht ein Startdatum in from, etwa 2026-12-07") from None
+        build_tasks(config, start)
+
+
+class LockService(StudyMixin):
     def __init__(self, config, data_dir, clock=time.time, anki_check=None, leetcode_check=None):
         self.config = config
         self.clock = clock
         self.state_path = os.path.join(data_dir, "state.json")
         self.log_path = os.path.join(data_dir, "notes_log.jsonl")
-        self.papers_path = os.path.join(data_dir, "papers_progress.json")
+        self.chat_paths = {chat_id: os.path.join(data_dir, f"{chat_id}.jsonl") for chat_id in CHATS}
         self.anki_check = anki_check or self._read_anki
-        self.leetcode_check = leetcode_check or checks.check_leetcode
-        self.tasks = build_tasks(config)
+        per_week = config["leetcode"].get("per_week")
+        self.leetcode_check = leetcode_check or (
+            lambda username, start: checks.check_leetcode(username, start, per_week))
+        validate_config(config)
+        self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
+        self.tasks = build_tasks(config, dt.date.fromisoformat(self.tasks_day))
         self.lock = threading.RLock()
-        self.anki_cache = (None, None)
+        self.anki_cache = {}
         self.remote_cache = {}
         self.remote_checked_at = {}
         os.makedirs(data_dir, exist_ok=True)
         self.state = self._load_state()
-        self.paper_progress = self._load_json(self.papers_path)
-        self.research_log_path = os.path.join(data_dir, "research_log.json")
-        self.research_log = self._load_json(self.research_log_path)
-        self.termine_path = config.get("termine_file")
+        self._init_study(config, data_dir)
 
     def _now(self):
         return dt.datetime.fromtimestamp(self.clock())
-
-    @staticmethod
-    def _load_json(path):
-        try:
-            with open(path, encoding="utf-8") as file:
-                return json.load(file)
-        except (OSError, ValueError):
-            return {}
-
-    @staticmethod
-    def _save_json(path, data):
-        temp = path + ".tmp"
-        with open(temp, "w", encoding="utf-8") as file:
-            json.dump(data, file, ensure_ascii=False, indent=2)
-        os.replace(temp, path)
 
     def _load_state(self):
         return self._load_json(self.state_path)
@@ -129,46 +295,89 @@ class LockService:
         """Today's record; starting a new day resets everything but the long-term records."""
         day = checks.logical_date(self._now(), self.config["day_rollover_hour"]).isoformat()
         if self.state.get("day") != day:
+            self._remember_completed(self.state)
             self.state = {
                 "day": day,
                 "done": {},
                 "timers": {},
+                "browser": {},
                 "jokers": self.state.get("jokers", []),
+                "completed": self.state.get("completed", {}),
                 "history": self.state.get("history", {}),
+                "task_jokers": self.state.get("task_jokers", {"earned": {}, "spent": {}}),
             }
-            self.anki_cache = (None, None)
+            self.anki_cache = {}
             self.remote_cache = {}
             self.remote_checked_at = {}
             self._save_state()
+        if self.tasks_day != day:
+            # A phase may start today: the tasks hold per learning day, without a restart.
+            self.tasks = build_tasks(self.config, dt.date.fromisoformat(day))
+            self.tasks_day = day
         return self.state
 
-    def _read_anki(self, now):
-        settings = self.config["anki"]
-        rollover = self.config["day_rollover_hour"]
-        path = checks.anki_db_path(settings["profile"])
-        signature = checks.anki_signature(path)
-        if signature and self.anki_cache[0] == signature:
-            return self.anki_cache[1]
-        result = checks.check_anki(path, settings, now, rollover)
-        self.anki_cache = (signature, result)
-        return result
+    def _remember_completed(self, state):
+        """A weekly task done on the day now ending counts, even if no status was asked after it."""
+        if "day" not in state:
+            return
+        completed = state.setdefault("completed", {})
+        for task in self.tasks:
+            if not task.get("per_week"):
+                continue
+            done = task["id"] in state.get("done", {}) or state.get("timers", {}).get(task["id"], {}).get("note")
+            days = completed.setdefault(task["id"], [])
+            if done and state["day"] not in days:
+                days.append(state["day"])
 
-    def _anki_status(self, today):
-        if "anki" in today["done"]:
-            return {"done": True, "detail": today["done"]["anki"], "error": None}
+    def _current_tasks(self):
+        with self.lock:
+            self._today()
+            return list(self.tasks)
+
+    def _read_anki(self, now, task):
+        # All Anki tasks on one collection are read from the same copy, and only when Anki has written since.
+        profile = task["settings"]["profile"]
+        path = checks.anki_db_path(profile)
+        signature = checks.anki_signature(path)
+        cached_signature, results = self.anki_cache.get(path, (None, {}))
+        if signature and cached_signature == signature and task["id"] in results:
+            return results[task["id"]]
+        group = [other for other in self.tasks
+                 if other["kind"] == "anki" and other["settings"]["profile"] == profile]
+        found = checks.check_anki_many(path, [other["settings"] for other in group], now,
+                                       self.config["day_rollover_hour"])
+        results = {other["id"]: result for other, result in zip(group, found)}
+        self.anki_cache[path] = (signature, results)
+        return results[task["id"]]
+
+    def _anki_status(self, task, today):
+        task_id = task["id"]
+        if task_id in today["done"]:
+            return {"done": True, "detail": today["done"][task_id], "error": None}
         try:
-            result = self.anki_check(self._now())
+            result = self.anki_check(self._now(), task)
         except Exception as error:
             return {"done": False, "detail": "Anki konnte nicht gelesen werden", "error": str(error)}
         if result["done"]:
-            today["done"]["anki"] = result["detail"]
+            today["done"][task_id] = result["detail"]
             self._save_state()
         return result
+
+    def _chat_status(self, task, today):
+        chat_id = task["id"]
+        if chat_id in today["done"]:
+            return {"done": True, "detail": today["done"][chat_id], "error": None}
+        sessions = read_sessions(self.chat_paths[chat_id], self.config["day_rollover_hour"])
+        result = chat_status(sessions, dt.date.fromisoformat(today["day"]), task["settings"], task["title"])
+        if result.get("keep"):
+            today["done"][chat_id] = result["detail"]
+            self._save_state()
+        return {"done": result["done"], "detail": result["detail"], "error": None}
 
     def _run_remote(self, task, start):
         if task["id"] == "leetcode":
             return self.leetcode_check(self.config["leetcode"]["username"], start)
-        return checks.check_github(task["username"], start)
+        return checks.check_github(task["username"], start, task.get("ignore_repos", ()))
 
     def _refresh_remote(self, task, refresh):
         # Runs outside the state lock so a slow network never stalls the enforcer.
@@ -186,6 +395,8 @@ class LockService:
             result = self._run_remote(task, start)
         except Exception as error:
             result = {"done": False, "detail": f"{task['title']} nicht erreichbar", "error": str(error)}
+            # Mostly a network that is not up yet (after waking the PC): ask again soon, not after the full ttl.
+            self.remote_checked_at[task_id] -= max(0, task["ttl"] - REMOTE_ERROR_RETRY_SECONDS)
         with self.lock:
             self.remote_cache[task_id] = result
             today = self._today()
@@ -213,350 +424,108 @@ class LockService:
                 "state": "running" if remaining else "note",
                 "detail": "Timer läuft" if remaining else task["prompt"]}
 
-    def _typing_status(self, task, today):
-        seconds = today.get("typing", {}).get(task["id"], {}).get("seconds", 0)
-        return {"done": seconds >= task["minutes"] * 60, "error": None,
-                "detail": f"{seconds // 60}/{task['minutes']} Min getippt"}
-
-    @staticmethod
-    def _reading_plan(task):
-        """All reading paths with full paper entries. Read on every call, so edits need no restart.
-
-        The file holds either one path (top-level "papers" list) or several under "paths", whose items
-        take title, source and link from the shared "papers" catalogue by id.
-        """
-        with open(task["file"], encoding="utf-8") as file:
-            raw = json.load(file)
-        if "paths" not in raw:
-            raw = {"paths": [{**raw, "id": "main", "title": raw.get("title", "Lesepfad"), "items": raw["papers"]}]}
-        catalogue = raw.get("papers", {}) if isinstance(raw.get("papers"), dict) else {}
-        paths = []
-        for path in raw["paths"]:
-            papers = [{**catalogue.get(item["id"], {}), **item} for item in path["items"]]
-            for paper in papers:
-                paper.setdefault("short", paper["id"])
-                paper.setdefault("related", [])
-            paths.append({key: value for key, value in path.items() if key != "items"} | {"papers": papers})
-        if not paths:
-            raise ValueError("Keine Lesepfade in der Datei")
-        wanted = task.get("path")
-        default = next((path["id"] for path in paths if path["id"] == wanted), paths[0]["id"])
-        return {"paths": paths, "default": default}
-
-    @staticmethod
-    def _all_papers(plan):
-        papers = {}
-        for path in plan["paths"]:
-            for paper in path["papers"]:
-                papers.setdefault(paper["id"], paper)
-        return papers
-
-    def _papers_status(self, task, today):
-        try:
-            plan = self._reading_plan(task)
-            papers = self._all_papers(plan)
-            path = next(path for path in plan["paths"] if path["id"] == plan["default"])
-        except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-            return {"done": False, "detail": "Leseliste konnte nicht gelesen werden", "error": str(error)}
-        read_today = [pid for pid, entry in self.paper_progress.items()
-                      if entry.get("read_on") == today["day"] and pid in papers]
-        if read_today:
-            return {"done": True, "detail": f"Heute gelesen: {papers[read_today[0]]['short']}", "error": None}
-        unread = [paper for paper in path["papers"] if paper["id"] not in self.paper_progress]
-        if not unread:
-            # Fall back to the other paths before giving up, and never lock forever on a finished list.
-            unread = [paper for paper in papers.values() if paper["id"] not in self.paper_progress]
-        if not unread:
-            return {"done": True, "detail": "Leseliste komplett. Neue Paper in papers.json eintragen", "error": None}
-        return {"done": False, "detail": f"Als Nächstes: {unread[0]['short']}", "error": None}
-
-    def _papers_task(self):
-        for task in self.tasks:
-            if task["kind"] == "papers":
-                return task
-        raise ValueError("Keine Paper-Aufgabe eingerichtet")
-
-    def papers(self):
-        """The reading plan with progress, for the reading path page."""
-        task = self._papers_task()
-        with self.lock:
-            today = self._today()
-            review_task = self._find_task("paper_review")
-            review = None
-            if review_task:
-                schedule = {pid: self._next_review(review_task, entry) for pid, entry in self.paper_progress.items()}
-                review = {
-                    "due": sorted((pid for pid, day in schedule.items() if day and day <= today["day"]),
-                                  key=lambda pid: schedule[pid]),
-                    "next": schedule,
-                    "min_recall_chars": review_task["min_recall_chars"],
-                    "ratings": list(REVIEW_RATINGS),
-                }
-            return {
-                "plan": self._reading_plan(task),
-                "progress": self.paper_progress,
-                "today": today["day"],
-                "min_summary_chars": task["min_summary_chars"],
-                "min_takeaway_chars": task["min_takeaway_chars"],
-                "project": task.get("project"),
-                "review": review,
-            }
-
-    def read_paper(self, paper_id, summary, takeaway):
-        """Marks a paper as read with notes in the reader's own words; later calls only edit the notes."""
-        task = self._papers_task()
-        summary = " ".join((summary or "").split())
-        takeaway = " ".join((takeaway or "").split())
-        if paper_id not in self._all_papers(self._reading_plan(task)):
-            raise ValueError("Unbekanntes Paper")
-        if len(summary) < task["min_summary_chars"]:
-            raise ValueError(f"Die Kernaussage braucht mindestens {task['min_summary_chars']} Zeichen")
-        if len(takeaway) < task["min_takeaway_chars"]:
-            raise ValueError(f"Der Projektbezug braucht mindestens {task['min_takeaway_chars']} Zeichen")
-        with self.lock:
-            today = self._today()
-            entry = self.paper_progress.setdefault(paper_id, {"read_on": today["day"]})
-            entry.update({"summary": summary, "takeaway": takeaway})
-            self._save_json(self.papers_path, self.paper_progress)
-        return self.papers()
-
-    def _find_task(self, kind):
-        return next((task for task in self.tasks if task["kind"] == kind), None)
-
-    @staticmethod
-    def _next_review(task, entry):
-        """Day the paper is due again, or None once every interval is passed.
-
-        "sitzt" moves to the next interval, "teilweise" repeats it, "vergessen" starts over.
-        """
-        level, base = 0, entry.get("read_on")
-        if not base:
-            return None
-        for review in entry.get("reviews", []):
-            base = review["on"]
-            if review["rating"] == "sitzt":
-                level += 1
-            elif review["rating"] == "vergessen":
-                level = 0
-        intervals = task["intervals"]
-        if level >= len(intervals):
-            return None
-        return (dt.date.fromisoformat(base) + dt.timedelta(days=intervals[level])).isoformat()
-
-    def _review_status(self, task, today):
-        papers_task = self._find_task("papers")
-        try:
-            papers = self._all_papers(self._reading_plan(papers_task)) if papers_task else {}
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            return {"done": False, "detail": "Leseliste konnte nicht gelesen werden", "error": str(error)}
-
-        def short(pid):
-            return papers.get(pid, {}).get("short", pid)
-
-        day = today["day"]
-        reviewed = [pid for pid, entry in self.paper_progress.items()
-                    if any(review["on"] == day for review in entry.get("reviews", []))]
-        if reviewed:
-            return {"done": True, "detail": f"Heute wiederholt: {short(reviewed[0])}", "error": None}
-        schedule = {pid: self._next_review(task, entry) for pid, entry in self.paper_progress.items()}
-        due = sorted((when, pid) for pid, when in schedule.items() if when and when <= day)
-        if due:
-            more = f" (+{len(due) - 1} weitere)" if len(due) > 1 else ""
-            return {"done": False, "detail": f"Fällig: {short(due[0][1])}{more}", "error": None}
-        upcoming = sorted(when for when in schedule.values() if when)
-        detail = "Nichts fällig"
-        if upcoming:
-            detail += f" · nächste am {dt.date.fromisoformat(upcoming[0]).strftime('%d.%m.')}"
-        return {"done": True, "detail": detail, "error": None}
-
-    def review_paper(self, paper_id, recall, rating):
-        """Records a recall from memory and how well it matched the old notes."""
-        task = self._find_task("paper_review")
-        if not task:
-            raise ValueError("Keine Wiederhol-Aufgabe eingerichtet")
-        recall = " ".join((recall or "").split())
-        if rating not in REVIEW_RATINGS:
-            raise ValueError("Ungültige Bewertung")
-        with self.lock:
-            today = self._today()
-            entry = self.paper_progress.get(paper_id)
-            if not entry:
-                raise ValueError("Dieses Paper ist noch nicht gelesen")
-            due = self._next_review(task, entry)
-            if not due or due > today["day"]:
-                raise ValueError("Dieses Paper ist heute nicht zum Wiederholen fällig")
-            if len(recall) < task["min_recall_chars"]:
-                raise ValueError(f"Schreib mindestens {task['min_recall_chars']} Zeichen aus dem Kopf")
-            entry.setdefault("reviews", []).append({"on": today["day"], "recall": recall, "rating": rating})
-            self._save_json(self.papers_path, self.paper_progress)
-        return self.papers()
-
-    # --- Research log ---------------------------------------------------------------------------
-
-    def _log_status(self, task, today):
-        entry = self.research_log.get(today["day"])
-        if not entry:
-            return {"done": False, "detail": "Zwei, drei Sätze: gemacht, Ergebnis, als Nächstes", "error": None}
-        text = entry["done"]
-        return {"done": True, "detail": text if len(text) <= 90 else text[:88] + " …", "error": None}
-
-    def log_data(self):
-        task = self._find_task("log")
-        if not task:
-            raise ValueError("Kein Forschungslog eingerichtet")
-        with self.lock:
-            today = self._today()
-            entries = [{"day": day, **entry} for day, entry in sorted(self.research_log.items(), reverse=True)]
-            return {"today": today["day"], "entries": entries, "fields": LOG_FIELDS, "file": task["file"],
-                    "project": task.get("project"),
-                    "min_done_chars": task["min_done_chars"], "min_other_chars": task["min_other_chars"]}
-
-    def write_log(self, fields):
-        """Saves today's log entry (editable all day) and rewrites the Markdown file."""
-        task = self._find_task("log")
-        if not task:
-            raise ValueError("Kein Forschungslog eingerichtet")
-        entry = {key: " ".join(str((fields or {}).get(key) or "").split()) for key in LOG_FIELDS}
-        if len(entry["done"]) < task["min_done_chars"]:
-            raise ValueError(f"„Gemacht“ braucht mindestens {task['min_done_chars']} Zeichen")
-        for key in ("result", "next"):
-            if len(entry[key]) < task["min_other_chars"]:
-                raise ValueError(f"„{LOG_FIELDS[key]}“ braucht mindestens {task['min_other_chars']} Zeichen")
-        with self.lock:
-            today = self._today()
-            self.research_log[today["day"]] = entry
-            self._save_json(self.research_log_path, self.research_log)
-            if task["file"]:
-                self._write_log_markdown(task["file"], task.get("project"))
-        return self.log_data()
-
-    def _write_log_markdown(self, target, project=None):
-        # Never overwrite a file someone else wrote.
-        if os.path.exists(target):
-            with open(target, encoding="utf-8") as file:
-                if LOG_MARKER not in file.read(2000):
-                    raise ValueError(f"{target} gibt es schon und stammt nicht vom Lock; Eintrag nur im Lock gespeichert")
-        lines = [
-            f"# Forschungslog {project}" if project else "# Forschungslog", "",
-            LOG_MARKER,
-            "*Wird vom Productivity Lock geschrieben (http://127.0.0.1:47615/log), neueste Einträge oben. "
-            "Änderungen direkt in dieser Datei werden beim nächsten Eintrag überschrieben.*", "",
-        ]
-        for day, entry in sorted(self.research_log.items(), reverse=True):
-            date = dt.date.fromisoformat(day)
-            lines += [f"## {WEEKDAYS[date.weekday()]} {date.strftime('%d.%m.%Y')}", ""]
-            lines += [f"- **{label}:** {entry[key]}" for key, label in LOG_FIELDS.items()]
-            lines.append("")
-        temp = target + ".tmp"
-        with open(temp, "w", encoding="utf-8") as file:
-            file.write("\n".join(lines))
-        os.replace(temp, target)
-
-    # --- Deadlines ------------------------------------------------------------------------------
-
-    def _load_termine(self):
-        if not self.termine_path or not os.path.exists(self.termine_path):
-            return []
-        with open(self.termine_path, encoding="utf-8") as file:
-            events = json.load(file)
-        if not isinstance(events, list):
-            raise ValueError("termine.json muss eine Liste sein")
-        return events
-
-    def _calendar_today(self):
-        # Countdowns use the real date, not the 4 o'clock lock day.
-        return self._now().date()
-
-    def _with_countdown(self, event, today):
-        start = dt.date.fromisoformat(event["date"])
-        end = dt.date.fromisoformat(event.get("end") or event["date"])
-        state = "past" if end < today else ("running" if start <= today else "upcoming")
-        return {**event, "days": (start - today).days, "end_days": (end - today).days, "state": state}
-
-    def termine(self):
-        with self.lock:
-            today = self._calendar_today()
-            events = sorted(self._load_termine(), key=lambda event: (event["date"], event.get("end") or ""))
-            return {"today": today.isoformat(), "kinds": TERMIN_KINDS,
-                    "events": [self._with_countdown(event, today) for event in events]}
-
-    def _upcoming_termine(self, limit=3):
-        try:
-            events = self.termine()["events"]
-        except (OSError, ValueError, KeyError, TypeError):
-            return []
-        return [event for event in events if event["state"] != "past"][:limit]
-
-    def add_termin(self, body):
-        body = body or {}
-        title = " ".join(str(body.get("title") or "").split())
-        note = " ".join(str(body.get("note") or "").split())
-        kind = body.get("kind") or "frist"
-        try:
-            start = dt.date.fromisoformat(str(body.get("date")))
-            end = dt.date.fromisoformat(str(body["end"])) if body.get("end") else None
-        except ValueError:
-            raise ValueError("Ungültiges Datum") from None
-        if end and end < start:
-            raise ValueError("Das Ende liegt vor dem Anfang")
-        if not 3 <= len(title) <= 120:
-            raise ValueError("Der Titel braucht 3 bis 120 Zeichen")
-        if kind not in TERMIN_KINDS:
-            raise ValueError("Unbekannte Art")
-        if not self.termine_path:
-            raise ValueError("Keine Termin-Datei eingerichtet")
-        event = {"id": os.urandom(4).hex(), "date": start.isoformat(), "title": title, "kind": kind}
-        if end and end != start:
-            event["end"] = end.isoformat()
+    def _browser_status(self, task, today):
+        """Minutes the extension saw the site in front; then a sentence, like after a timer."""
+        minutes = task["minutes"]
+        counted = today.get("browser", {}).get(task["id"], {}).get("minutes", 0)
+        note = today.get("timers", {}).get(task["id"], {}).get("note")
+        base = {"error": None, "minutes": minutes, "counted_minutes": counted, "prompt": task["prompt"],
+                "remaining_seconds": max(0, minutes - counted) * 60}
         if note:
-            event["note"] = note[:300]
-        with self.lock:
-            events = self._load_termine()
-            events.append(event)
-            self._save_json(self.termine_path, events)
-        return self.termine()
+            return {**base, "done": True, "detail": note, "state": "done"}
+        if counted >= minutes:
+            return {**base, "done": False, "detail": task["prompt"], "state": "note"}
+        return {**base, "done": False, "detail": f"{counted}/{minutes} Min im Browser", "state": "counting"}
 
-    def delete_termin(self, termin_id):
+    def heartbeat(self, url):
+        """One beat from the extension: at most one minute per task, however many tabs or browsers beat."""
+        counted = []
         with self.lock:
-            events = self._load_termine()
-            kept = [event for event in events if event.get("id") != termin_id]
-            if len(kept) == len(events):
-                raise ValueError("Unbekannter Termin")
-            self._save_json(self.termine_path, kept)
-        return self.termine()
+            today = self._today()
+            for task in self.tasks:
+                if task["kind"] != "browser_time" or not site_matches(task["sites"], url):
+                    continue
+                if today.get("timers", {}).get(task["id"], {}).get("note"):
+                    continue
+                entry = today.setdefault("browser", {}).setdefault(task["id"], {"minutes": 0, "last": None})
+                if entry["last"] is not None and self.clock() - entry["last"] < HEARTBEAT_MIN_SECONDS:
+                    continue
+                entry["minutes"] += 1
+                entry["last"] = self.clock()
+                counted.append(task["id"])
+            if counted:
+                self._save_state()
+        return {"counted": counted}
 
     def _task_status(self, task, today):
         if task["kind"] == "anki":
-            result = self._anki_status(today)
+            result = self._anki_status(task, today)
         elif task["kind"] == "remote":
             result = self._remote_status(task, today)
-        elif task["kind"] == "typing":
-            result = self._typing_status(task, today)
-        elif task["kind"] == "papers":
-            result = self._papers_status(task, today)
-        elif task["kind"] == "paper_review":
-            result = self._review_status(task, today)
-        elif task["kind"] == "log":
-            result = self._log_status(task, today)
+        elif task["kind"] == "chat":
+            result = self._chat_status(task, today)
+        elif task["kind"] == "browser_time":
+            result = self._browser_status(task, today)
         else:
-            result = self._timer_status(task, today)
+            result = self._study_status(task, today) or self._timer_status(task, today)
         credit = today.get("credited", {}).get(task["id"])
         if credit and not result["done"]:
             # Manual one-day credit written into state.json; it disappears with the next day.
             result = {"done": True, "detail": f"Gutgeschrieben: {credit}", "error": None}
+        if task.get("per_week"):
+            result = self._weekly_status(task, today, result)
+        joker = self._joker_status(task["id"], today)
+        excused = not result["done"] and joker["active"]
+        if excused:
+            result = {**result, "done": True, "detail": f"Joker: {joker['reason']}"}
         return {
             **result,
             "title": task["title"],
             "kind": task["kind"],
-            "hint": task.get("hint"),
             "link": task.get("link"),
             "link_text": task.get("link_text"),
+            "action_path": task.get("action_path"),
+            "action_text": task.get("action_text"),
+            "hint": self._hint(task, today),
+            "joker": joker,
+            "joker_used": excused,
         }
 
-    def _joker_status(self, today):
-        allowed = self.config["joker"]["per_week"]
+    def _hint(self, task, today):
+        """A task with suggestions shows one a day, in turn, so there is always an idea to start from."""
+        suggestions = task.get("suggestions")
+        if not suggestions:
+            return task.get("hint")
+        pick = suggestions[dt.date.fromisoformat(today["day"]).toordinal() % len(suggestions)]
+        return f"Idee für heute: {pick}"
+
+    def _weekly_status(self, task, today, result):
+        """Like the chats: free on the early days of the week, required once the days left just reach the goal."""
+        day = dt.date.fromisoformat(today["day"])
+        completed = today.setdefault("completed", {})
+        days = completed.get(task["id"], [])
+        if result["done"] and today["day"] not in days:
+            oldest = (day - dt.timedelta(days=COMPLETED_KEEP_DAYS)).isoformat()
+            days = completed[task["id"]] = [d for d in days if d >= oldest] + [today["day"]]
+            self._save_state()
+        monday = (day - dt.timedelta(days=day.weekday())).isoformat()
+        count = len([d for d in days if monday <= d <= today["day"]])
+        per_week = task["per_week"]
+        progress = f"{count}/{per_week} diese Woche"
+        if result["done"]:
+            return {**result, "detail": f"{result['detail']} ({progress})"}
+        needed = per_week - count
+        if needed <= 0:
+            return {**result, "done": True, "optional": True, "detail": f"Wochenziel geschafft ({progress})"}
+        if needed < 7 - day.weekday():
+            return {**result, "done": True, "optional": True, "detail": f"Heute frei ({progress})"}
+        return {**result, "detail": f"{progress}: heute dran. {result['detail']}"}
+
+    def _joker_status(self, task_id, today):
+        """One joker per task and calendar week; it excuses that task for the day it is set."""
+        allowed = 0 if self._joker_for_day() else self.config["joker"]["per_week"]
         week = _calendar_week(today["day"])
-        used = [j for j in today.get("jokers", []) if _calendar_week(j["day"]) == week]
+        used = [j for j in today.get("jokers", []) if j.get("task") == task_id and _calendar_week(j["day"]) == week]
         current = next((j for j in used if j["day"] == today["day"]), None)
         return {
             "active": current is not None,
@@ -565,17 +534,63 @@ class LockService:
             "per_week": allowed,
         }
 
-    def _record_history(self, today, items, joker):
+    def _joker_for_day(self):
+        return self.config["joker"].get("scope", "task") == "day"
+
+    def _day_joker_status(self, today):
+        """joker.scope "day": one joker a week that frees the whole day, instead of one per task."""
+        allowed = self.config["joker"]["per_week"] if self._joker_for_day() else 0
+        week = _calendar_week(today["day"])
+        used = [j for j in today.get("jokers", []) if not j.get("task") and _calendar_week(j["day"]) == week]
+        current = next((j for j in used if j["day"] == today["day"]), None) if allowed else None
+        return {
+            "active": current is not None,
+            "reason": current["reason"] if current else None,
+            "left": max(0, allowed - len(used)),
+            "per_week": allowed,
+        }
+
+    def _rule_status(self, today, items):
+        """Skip rule: all tasks but `skippable` unlock the day. Every task done beyond that earns a
+        single-task joker, which lowers the requirement by one on another day."""
+        total = len(items)
         finished = sum(item["done"] for item in items.values())
-        if finished == len(items):
-            result = "done"
+        base = max(0, total - self.config.get("skippable", 0))
+        record = today.setdefault("task_jokers", {"earned": {}, "spent": {}})
+        earned_today = max(0, finished - base)
+        if record["earned"].get(today["day"], 0) != earned_today:
+            if earned_today:
+                record["earned"][today["day"]] = earned_today
+            else:
+                record["earned"].pop(today["day"], None)
+            self._save_state()
+        spent_today = record["spent"].get(today["day"], 0)
+        balance = sum(record["earned"].values()) - sum(record["spent"].values())
+        return {
+            "required": max(0, base - spent_today),
+            "base": base,
+            "finished": finished,
+            "total": total,
+            "spent_today": spent_today,
+            "earned_today": earned_today,
+            "left": max(0, balance),
+        }
+
+    def _record_history(self, today, items, joker, rule):
+        finished = rule["finished"]
+        jokers = [item["title"] for item in items.values() if item["joker_used"]]
+        if finished >= rule["required"]:
+            result = "joker" if jokers and len(jokers) == len(items) else "done"
         elif joker["active"]:
             result = "joker"
+            jokers = ["ganzer Tag"]
         elif finished:
             result = "partial"
         else:
             return
-        entry = {"result": result, "done": finished, "total": len(items)}
+        entry = {"result": result, "done": finished, "total": len(items), "jokers": jokers}
+        if rule["required"] < len(items):
+            entry["required"] = rule["required"]
         days = today.setdefault("history", {})
         if days.get(today["day"]) != entry:
             days[today["day"]] = entry
@@ -583,26 +598,31 @@ class LockService:
 
     def status(self, refresh=False, network=True):
         if network:
-            for task in self.tasks:
+            for task in self._current_tasks():
                 if task["kind"] == "remote":
                     self._refresh_remote(task, refresh)
         with self.lock:
             today = self._today()
             items = {task["id"]: self._task_status(task, today) for task in self.tasks}
-            joker = self._joker_status(today)
-            self._record_history(today, items, joker)
+            joker = self._day_joker_status(today)
+            rule = self._rule_status(today, items)
+            self._record_history(today, items, joker, rule)
             return {
                 "day": today["day"],
-                "unlocked": joker["active"] or all(item["done"] for item in items.values()),
+                "unlocked": joker["active"] or rule["finished"] >= rule["required"],
                 "checks": items,
                 "joker": joker,
+                "rule": rule,
                 "history": history.summarize(today.get("history", {}), today["day"]),
                 "termine": self._upcoming_termine(),
+                "news": self._news_teaser(),
             }
 
-    def use_joker(self, reason):
+    def use_day_joker(self, reason):
         reason = " ".join((reason or "").split())
         with self.lock:
+            if not self._joker_for_day():
+                raise ValueError("Hier gilt ein Joker je Aufgabe")
             status = self.status(network=False)
             joker = status["joker"]
             if joker["active"]:
@@ -616,32 +636,55 @@ class LockService:
             today = self._today()
             today.setdefault("jokers", []).append({"day": today["day"], "reason": reason})
             self._save_state()
-            return self._joker_status(today)
+            return self._day_joker_status(today)
 
-    def add_typing(self, seconds):
-        """Credits seconds of real typing, as counted by the extension, to every typing task."""
-        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds <= 0:
-            raise ValueError("Ungültige Tippzeit")
+    def use_task_joker(self):
+        """Spends one earned single-task joker: today one task fewer is needed."""
         with self.lock:
-            today = self._today()
-            now = self.clock()
-            typing = today.setdefault("typing", {})
-            for task in self.tasks:
-                if task["kind"] != "typing":
-                    continue
-                entry = typing.setdefault(task["id"], {"seconds": 0})
-                # Never more than the time since the last report, so several tabs cannot add up.
-                elapsed = now - entry.get("reported_at", now - TYPING_MAX_REPORT_SECONDS)
-                entry["seconds"] += int(max(0, min(seconds, elapsed, TYPING_MAX_REPORT_SECONDS)))
-                entry["reported_at"] = now
+            status = self.status(network=False)
+            if status["unlocked"]:
+                raise ValueError("Heute ist schon freigeschaltet")
+            if status["rule"]["left"] == 0:
+                raise ValueError("Du hast gerade keinen Einzel-Joker")
+            spent = self._today()["task_jokers"]["spent"]
+            spent[status["day"]] = spent.get(status["day"], 0) + 1
             self._save_state()
-            return {task_id: entry["seconds"] for task_id, entry in typing.items()}
+            return self.status(network=False)
 
-    def _timer_task(self, task_id):
-        for task in self.tasks:
-            if task["id"] == task_id and task["kind"] == "timer":
+    def use_joker(self, task_id, reason):
+        reason = " ".join((reason or "").split())
+        with self.lock:
+            status = self.status(network=False)
+            item = status["checks"].get(task_id)
+            if item is None:
+                raise ValueError("Unbekannte Aufgabe")
+            joker = item["joker"]
+            if joker["active"]:
+                return joker
+            if item["done"]:
+                raise ValueError("Diese Aufgabe ist heute schon erledigt")
+            if joker["left"] == 0:
+                raise ValueError("Der Joker dieser Aufgabe ist für diese Woche schon verbraucht")
+            if len(reason) < JOKER_MIN_REASON_CHARS:
+                raise ValueError("Schreib bitte kurz dazu, warum du den Joker brauchst")
+            today = self._today()
+            today.setdefault("jokers", []).append({"day": today["day"], "task": task_id, "reason": reason})
+            self._save_state()
+            return self._joker_status(task_id, today)
+
+    def _timer_task(self, task_id, kinds=("timer",)):
+        for task in self._current_tasks():
+            if task["id"] == task_id and task["kind"] in kinds:
                 return task
         raise ValueError("Unbekannte Aufgabe")
+
+    def task_kind(self, task_id):
+        return next((task["kind"] for task in self._current_tasks() if task["id"] == task_id), None)
+
+    def _note_status(self, task, today):
+        if task["kind"] == "browser_time":
+            return self._browser_status(task, today)
+        return self._timer_status(task, today)
 
     def start_task(self, task_id):
         task = self._timer_task(task_id)
@@ -652,21 +695,25 @@ class LockService:
             return self._timer_status(task, today)
 
     def finish_task(self, task_id, note):
-        task = self._timer_task(task_id)
+        task = self._timer_task(task_id, kinds=("timer", "browser_time"))
         note = " ".join((note or "").split())
         with self.lock:
             today = self._today()
-            state = self._timer_status(task, today)["state"]
+            state = self._note_status(task, today)["state"]
             if state == "done":
-                return self._timer_status(task, today)
+                return self._note_status(task, today)
+            if state == "counting":
+                raise ValueError(f"Die {task['minutes']} Minuten sind noch nicht erreicht")
             if state != "note":
                 raise ValueError("Der Timer ist noch nicht abgelaufen")
             required = task["min_note_chars"]
             if len(note) < required:
                 raise ValueError(f"Schreib bitte mindestens {required} Zeichen dazu")
-            today["timers"].setdefault(task_id, {})["note"] = note
+            if task.get("note_pattern") and not re.search(task["note_pattern"], note):
+                raise ValueError(task["note_pattern_error"])
+            today.setdefault("timers", {}).setdefault(task_id, {})["note"] = note
             self._save_state()
             entry = {"day": today["day"], "task": task_id, "note": note}
             with open(self.log_path, "a", encoding="utf-8") as file:
                 file.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            return self._timer_status(task, today)
+            return self._note_status(task, today)

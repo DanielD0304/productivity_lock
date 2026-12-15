@@ -1,4 +1,4 @@
-const API = "http://127.0.0.1:47615";
+const API = PLOCK.api;
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const $ = (id) => document.getElementById(id);
 const KEYS = ["done", "result", "next"];
@@ -26,8 +26,9 @@ function updateCount(key) {
 
 function render() {
   const todayEntry = data.entries.find((entry) => entry.day === data.today);
-  const file = data.file ? ` · Datei: ${data.file}` : "";
+  const file = data.file ? ` · → ${data.file.split(/[\\/]/).pop()}` : "";
   $("summary").textContent = `${data.entries.length} Einträge · Heute: ${todayEntry ? "✓ geschrieben" : "noch offen"}${file}`;
+  $("summary").title = data.file || "";
   $("form-title").textContent = `Heute, ${germanDate(data.today)}`;
   $("submit").textContent = todayEntry ? "Eintrag aktualisieren" : "Eintrag speichern";
   $("empty").hidden = data.entries.length > 0;
@@ -117,7 +118,7 @@ $("copy").addEventListener("click", async () => {
     return;
   }
   try {
-    await navigator.clipboard.writeText(text);
+    await PLOCK.copyText(text);
     $("copied").textContent = "Kopiert.";
   } catch {
     $("copied").textContent = "Kopieren ging nicht.";

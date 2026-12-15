@@ -1,0 +1,75 @@
+{
+  "papers": {
+    "attention": {
+      "short": "Transformer",
+      "title": "Attention Is All You Need",
+      "source": "Vaswani et al., NeurIPS 2017",
+      "url": "https://arxiv.org/abs/1706.03762"
+    },
+    "bert": {
+      "short": "BERT",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "source": "Devlin et al., NAACL 2019",
+      "url": "https://arxiv.org/abs/1810.04805"
+    },
+    "leandojo": {
+      "short": "LeanDojo",
+      "title": "LeanDojo: Theorem Proving with Retrieval-Augmented Language Models",
+      "source": "Yang et al., NeurIPS 2023",
+      "url": "https://arxiv.org/abs/2306.15626"
+    }
+  },
+  "paths": [
+    {
+      "id": "start",
+      "title": "Beispielpfad",
+      "stages": {
+        "1": "Stufe 1: Grundlagen",
+        "2": "Stufe 2: Anwendung"
+      },
+      "lanes": [
+        {
+          "id": "modelle",
+          "title": "Modelle"
+        },
+        {
+          "id": "beweise",
+          "title": "Formale Beweise"
+        }
+      ],
+      "items": [
+        {
+          "id": "attention",
+          "stage": 1,
+          "lane": "modelle",
+          "why": "Grundlage fast aller heutigen Sprachmodelle.",
+          "related": []
+        },
+        {
+          "id": "bert",
+          "stage": 1,
+          "lane": "modelle",
+          "why": "Zeigt, was Vortraining bringt.",
+          "related": [
+            {
+              "id": "attention",
+              "why": "baut auf dem Encoder auf"
+            }
+          ]
+        },
+        {
+          "id": "leandojo",
+          "stage": 2,
+          "lane": "beweise",
+          "why": "Verbindet Sprachmodelle mit einem Beweisassistenten.",
+          "related": [
+            {
+              "id": "attention",
+              "why": "nutzt ein Transformer-Modell"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

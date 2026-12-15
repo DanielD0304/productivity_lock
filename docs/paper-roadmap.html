@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper-Roadmap</title>
+<meta name="claude:search" content="Eine Leseliste wissenschaftlicher Paper, gezeichnet wie ein U-Bahn-Plan: jede Linie ist ein Themengebiet, jede Haltestelle ein Paper in sinnvoller Reihenfolge. Man wählt eine Linie, sieht das nächste ungelesene Paper mit Link und Begründung und hakt gelesene ab. Themen sind Machine Learning, Sprachmodelle, Poker-KI, Märkte und Prognosen, Sampling, Lernforschung und EEG.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+/* VOICE everyday, calm and exact like transit signage
+   IDEA a metro network map: each research area is a line, each paper a station, read stations filled
+   PICTURE the line map itself, every station clickable, with the next paper panel beside it
+   COLOUR white ground, near-black ink, one signal colour per line; night #0f1218
+   TYPE Overpass (highway signage) for everything, 800 for titles
+   LAYOUT laptop: map left, sticky paper panel right; phone: title, paper panel, map as vertical lines */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1218);--ink:light-dark(#121417,#eef1f5);--soft:light-dark(#5b6270,#a4acba);--rule:light-dark(#e3e6eb,#262c36);--panel:light-dark(#f5f6f8,#171b23);--dot:light-dark(#ffffff,#0f1218)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+.lede{margin:8px 0 0;color:var(--soft);max-width:60ch}
+.tally{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.tally b{font-size:40px;font-weight:800;line-height:1}
+.tally span{color:var(--soft)}
+main .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:32px;align-items:start}
+.lines{display:grid;gap:26px}
+.line{--c:#888}
+.lhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pill{background:var(--c);color:#fff;font-weight:800;border-radius:999px;padding:3px 12px 1px;font-size:14px;border:0;cursor:pointer;min-height:30px}
+.pill[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c)}
+.lhead small{color:var(--soft);font-size:13px}
+.track{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));list-style:none;margin:0;padding:0}
+.track::before{content:"";position:absolute;left:calc(50%/var(--n));right:calc(50%/var(--n));top:12px;height:6px;border-radius:3px;background:var(--c)}
+.st{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0 4px 4px;color:inherit;font:inherit;cursor:pointer;text-align:center;width:100%;min-height:44px}
+.st i{width:30px;height:30px;border-radius:50%;background:var(--dot);border:5px solid var(--c);display:block;transition:transform .15s}
+.st.read i{background:var(--c)}
+.st[aria-current=true] i{transform:scale(1.25);box-shadow:0 0 0 4px var(--bg),0 0 0 6px var(--ink)}
+.st span{font-size:13px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.st em{font-style:normal;font-size:13px;color:var(--soft)}
+.st:hover i{transform:scale(1.15)}
+.st:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:8px}
+aside{position:sticky;top:20px;background:var(--panel);border-radius:14px;padding:22px;border-top:8px solid var(--c,#888)}
+.kicker{font-size:14px;color:var(--soft);margin:0 0 6px}
+aside h2{font-size:24px;line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+.meta{color:var(--soft);margin:0 0 14px;font-size:15px}
+.why{margin:0 0 14px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin:0 0 18px}
+.facts b{color:var(--ink);font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px 6px;border-radius:10px;font:600 16px Overpass,system-ui,sans-serif;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.go{background:var(--ink);color:var(--bg)}
+.btn:focus-visible{outline:3px solid var(--c,#888);outline-offset:2px}
+.btn[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.note{font-size:13px;color:var(--soft);margin:16px 0 0}
+footer{color:var(--soft);font-size:13px}
+@media(max-width:900px){
+main .wrap{grid-template-columns:minmax(0,1fr)}
+aside{position:static;order:-1}
+.track{grid-template-columns:minmax(0,1fr);gap:2px}
+.track::before{left:12px;right:auto;top:15px;bottom:15px;width:6px;height:auto}
+.st{flex-direction:row;text-align:start;gap:12px;padding:3px 0}
+.st i{flex:none}
+.st span{flex:1}
+}
+@media(prefers-reduced-motion:reduce){.st i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Paper-Roadmap</h1>
+      <p class="lede">Sieben Linien, jede ein Themengebiet. Die Haltestellen bauen aufeinander auf. Wähl eine Linie, lies das nächste ungelesene Paper und hak es ab.</p>
+    </div>
+    <p class="tally" aria-live="polite"><b id="count">0</b><span id="of">von 0 gelesen</span></p>
+  </div>
+</header>
+<main class="band" style="padding-top:0">
+  <div class="wrap">
+    <div class="lines" id="lines"></div>
+    <aside id="panel" aria-live="polite">
+      <p class="kicker" id="kicker">Nächstes Paper</p>
+      <h2 id="ptitle">Paper wird geladen</h2>
+      <p class="meta" id="pmeta"></p>
+      <p class="why" id="pwhy"></p>
+      <p class="facts" id="pfacts"></p>
+      <div class="btns">
+        <a class="btn go" id="open" href="https://arxiv.org" target="_blank" rel="noopener">Paper öffnen</a>
+        <button class="btn" id="mark" type="button" aria-pressed="false">Gelesen</button>
+        <button class="btn" id="skip" type="button">Nächstes auf der Linie</button>
+      </div>
+      <p class="note" id="sync">Dein Lesestand wird auf diesem Gerät gespeichert.</p>
+    </aside>
+  </div>
+</main>
+<footer class="band" style="padding-top:0"><div class="wrap">Links ohne arXiv-Nummer führen zur Google-Scholar-Suche nach dem Titel, dort liegt meist ein PDF. Nach dem Lesen trägst du auf der Checkliste ein, welches Paper es war.</div></footer>
+<script>
+{
+const AX = id => "https://arxiv.org/abs/" + id;
+const SC = t => "https://scholar.google.com/scholar?q=" + encodeURIComponent('"' + t + '"');
+const LEVEL = ["", "Einstieg", "Mittel", "Anspruchsvoll"];
+const LINES = [
+  {id:"ml", name:"Fundament", c:"#0a6fd6", papers:[
+    ["adam","Adam","Adam: A Method for Stochastic Optimization","Kingma, Ba",2014,AX("1412.6980"),1,"Der Optimierer hinter fast jedem Netz, kurz und gut lesbar. Gute Übung, ein ML-Paper vollständig zu verstehen."],
+    ["resnet","ResNet","Deep Residual Learning for Image Recognition","He, Zhang, Ren, Sun",2015,AX("1512.03385"),1,"Residual-Verbindungen stecken auch in jedem Transformer. Klarer Aufbau: Problem, Idee, Experimente."],
+    ["xgboost","XGBoost","XGBoost: A Scalable Tree Boosting System","Chen, Guestrin",2016,AX("1603.02754"),2,"Dein Live-Modell im Tennis-Projekt ist gbdt. Hier steht, was Gradient Boosting im Inneren tut."],
+    ["calib","Kalibrierung","On Calibration of Modern Neural Networks","Guo, Pleiss, Sun, Weinberger",2017,AX("1706.04599"),2,"Gegen einen Markt zählt nicht Genauigkeit, sondern ob 60 % auch 60 % heißen. Temperature Scaling in einer Seite."],
+    ["transformer","Transformer","Attention Is All You Need","Vaswani et al.",2017,AX("1706.03762"),2,"Der Ursprung der Architektur, die dein Tennis-Transformer und jedes LLM nutzt. Umsteigen zur Linie Sprachmodelle."],
+    ["tabular","Bäume vs. Netze","Why do tree-based models still outperform deep learning on tabular data?","Grinsztajn, Oyallon, Varoquaux",2022,AX("2207.08815"),2,"Erklärt, warum der Transformer im Tennis-Projekt Legacy wurde und Bäume auf Tabellen gewinnen."]]},
+  {id:"llm", name:"Sprachmodelle", c:"#7b3fe4", papers:[
+    ["bert","BERT","BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding","Devlin, Chang, Lee, Toutanova",2018,AX("1810.04805"),1,"Pretraining und Fine-Tuning als Idee. Am besten nach dem Transformer-Paper lesen."],
+    ["gpt3","GPT-3","Language Models are Few-Shot Learners","Brown et al.",2020,AX("2005.14165"),1,"Lang, aber Abschnitt 1 bis 3 reichen: warum In-Context-Learning mit der Größe auftaucht."],
+    ["scaling","Scaling Laws","Scaling Laws for Neural Language Models","Kaplan et al.",2020,AX("2001.08361"),2,"Wie Verlust mit Parametern, Daten und Rechenzeit fällt. Die Grafiken auf Seite 2 sind das Wichtigste."],
+    ["chinchilla","Chinchilla","Training Compute-Optimal Large Language Models","Hoffmann et al.",2022,AX("2203.15556"),2,"Korrigiert Scaling Laws: mehr Daten statt mehr Parameter. Schön zum Vergleichen mit dem vorigen Paper."],
+    ["cot","Chain of Thought","Chain-of-Thought Prompting Elicits Reasoning in Large Language Models","Wei et al.",2022,AX("2201.11903"),1,"Warum Zwischenschritte Modelle besser rechnen lassen. Kurz, viele Beispiele."],
+    ["instructgpt","InstructGPT","Training language models to follow instructions with human feedback","Ouyang et al.",2022,AX("2203.02155"),2,"RLHF Schritt für Schritt: so wird aus einem Textvervollständiger ein Assistent."],
+    ["flash","FlashAttention","FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness","Dao, Fu, Ermon, Rudra, Ré",2022,AX("2205.14135"),3,"Attention schneller durch Rücksicht auf den Speicher der GPU. Passt zu deinem Blick in llama.cpp."],
+    ["gptq","GPTQ","GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers","Frantar, Ashkboos, Hoefler, Alistarh",2022,AX("2210.17323"),3,"Wie man Gewichte auf 4 Bit drückt, ohne viel zu verlieren. Die Grundlage quantisierter Modelle, wie llama.cpp sie lädt."]]},
+  {id:"poker", name:"Poker-KI", c:"#d7263d", papers:[
+    ["cfr","CFR","Regret Minimization in Games with Incomplete Information","Zinkevich, Johanson, Bowling, Piccione",2007,SC("Regret Minimization in Games with Incomplete Information"),2,"Counterfactual Regret Minimization, der Kern jedes Poker-Solvers. Pflicht für die Analyse in der Pokerschule."],
+    ["cepheus","Limit gelöst","Heads-up limit hold'em poker is solved","Bowling, Burch, Johanson, Tammelin",2015,SC("Heads-up limit hold'em poker is solved"),1,"Kurzer Science-Artikel: wie CFR+ ein ganzes Pokerspiel praktisch löst."],
+    ["dcfr","Discounted CFR","Solving Imperfect-Information Games via Discounted Regret Minimization","Brown, Sandholm",2019,AX("1809.04040"),2,"Kleine Änderungen an CFR, große Beschleunigung. Direkt nützlich für einen eigenen Solver."],
+    ["deepstack","DeepStack","DeepStack: Expert-Level Artificial Intelligence in No-Limit Poker","Moravčík et al.",2017,AX("1701.01724"),2,"Suche während des Spiels plus ein Netz als Intuition. Erster Sieg gegen Profis im No-Limit."],
+    ["libratus","Libratus","Superhuman AI for heads-up no-limit poker: Libratus beats top professionals","Brown, Sandholm",2018,SC("Superhuman AI for heads-up no-limit poker: Libratus beats top professionals"),2,"Abstraktion, Subgame Solving und Selbstverbesserung über Nacht. Gut lesbar."],
+    ["pluribus","Pluribus","Superhuman AI for multiplayer poker","Brown, Sandholm",2019,SC("Superhuman AI for multiplayer poker"),2,"Sechs Spieler am Tisch, wie in deiner 6-max-Roadmap. Erstaunlich wenig Rechenaufwand."],
+    ["deepcfr","Deep CFR","Deep Counterfactual Regret Minimization","Brown, Lerer, Gross, Sandholm",2019,AX("1811.00164"),3,"CFR ohne handgebaute Abstraktion, mit Netzen statt Tabellen."],
+    ["rebel","ReBeL","Combining Deep Reinforcement Learning and Search for Imperfect-Information Games","Brown, Bakhtin, Lerer, Gong",2020,AX("2007.13544"),3,"AlphaZero-Ideen für Spiele mit verdeckter Information. Die Endhaltestelle der Linie."]]},
+  {id:"markt", name:"Märkte und Prognosen", c:"#e08a00", papers:[
+    ["fama","Effiziente Märkte","Efficient Capital Markets: A Review of Theory and Empirical Work","Fama",1970,SC("Efficient Capital Markets: A Review of Theory and Empirical Work"),1,"Die Hypothese, gegen die dein Tennis-Projekt antritt. Schwache, halbstarke und starke Form."],
+    ["parimutuel","Wettmärkte","Anomalies: Parimutuel Betting Markets: Racetracks and Lotteries","Thaler, Ziemba",1988,SC("Anomalies: Parimutuel Betting Markets: Racetracks and Lotteries"),1,"Kurz und unterhaltsam: wo Wettmärkte systematisch danebenliegen."],
+    ["predmarkets","Prediction Markets","Prediction Markets","Wolfers, Zitzewitz",2004,SC("Prediction Markets Wolfers Zitzewitz 2004"),1,"Warum Marktpreise oft gute Wahrscheinlichkeiten sind. Passt zu Polymarket und Kalshi im Projekt."],
+    ["longshot","Longshot-Bias","Explaining the Favorite-Long Shot Bias: Is it Risk-Love or Misperceptions?","Snowberg, Wolfers",2010,SC("Explaining the Favorite-Long Shot Bias: Is it Risk-Love or Misperceptions?"),2,"Die bekannteste Verzerrung in Wettquoten und woher sie kommt."],
+    ["scoring","Scoring Rules","Strictly Proper Scoring Rules, Prediction, and Estimation","Gneiting, Raftery",2007,SC("Strictly Proper Scoring Rules, Prediction, and Estimation"),3,"Warum Log-Loss und Brier ehrlich messen. Theorie hinter deinem Gap zum Markt."],
+    ["goat","Tennis-Prognose","Searching for the GOAT of tennis win prediction","Kovalchik",2016,SC("Searching for the GOAT of tennis win prediction"),1,"Vergleicht Elo, Punkt- und Regressionsmodelle für Tennis. Direkt dein Thema."],
+    ["overfit","Backtest-Overfitting","The Probability of Backtest Overfitting","Bailey, Borwein, López de Prado, Zhu",2017,SC("The Probability of Backtest Overfitting"),3,"Wie wahrscheinlich ein guter Backtest nur Glück ist. Die Begründung für deinen Holdout 2025 bis 2026."]]},
+  {id:"sampling", name:"Sampling", c:"#00a19a", papers:[
+    ["metropolis","Metropolis","Equation of State Calculations by Fast Computing Machines","Metropolis, Rosenbluth, Rosenbluth, Teller, Teller",1953,SC("Equation of State Calculations by Fast Computing Machines"),2,"Der Ursprung von MCMC. Historisch, kurz, und Stoff deiner Sampling-Prüfung."],
+    ["hmcintro","HMC verstehen","A Conceptual Introduction to Hamiltonian Monte Carlo","Betancourt",2017,AX("1701.02434"),2,"Die anschaulichste Erklärung, warum HMC in hohen Dimensionen funktioniert."],
+    ["hmc","HMC","MCMC using Hamiltonian dynamics","Neal",2011,AX("1206.1901"),3,"Das Standardkapitel zu HMC mit allen Details zum Leapfrog-Integrator."],
+    ["nuts","NUTS","The No-U-Turn Sampler: Adaptively Setting Path Lengths in Hamiltonian Monte Carlo","Hoffman, Gelman",2014,AX("1111.4246"),3,"Der Sampler, den Stan und PyMC standardmäßig nutzen."],
+    ["vae","VAE","Auto-Encoding Variational Bayes","Kingma, Welling",2013,AX("1312.6114"),2,"Variationsinferenz statt Sampling, mit dem Reparametrisierungstrick."],
+    ["ddpm","Diffusion","Denoising Diffusion Probabilistic Models","Ho, Jain, Abbeel",2020,AX("2006.11239"),2,"Bildgeneratoren als schrittweises Entrauschen. Verbindet Sampling mit Deep Learning."],
+    ["sde","Score-SDE","Score-Based Generative Modeling through Stochastic Differential Equations","Song et al.",2021,AX("2011.13456"),3,"Diffusion als stochastische Differentialgleichung, mit Langevin-Sampling."]]},
+  {id:"lernen", name:"Lernen und Gewohnheit", c:"#2e9e44", papers:[
+    ["habits","Gewohnheiten","How are habits formed: Modelling habit formation in the real world","Lally, van Jaarsveld, Potts, Wardle",2010,SC("How are habits formed: Modelling habit formation in the real world"),1,"Wie lange es wirklich dauert, bis etwas automatisch läuft. Die Studie hinter deiner Checkliste."],
+    ["testing","Testeffekt","Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention","Roediger, Karpicke",2006,SC("Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention"),1,"Abfragen schlägt Wiederlesen. Der Grund, warum Anki und die Quizrunden funktionieren."],
+    ["spacing","Spacing","Distributed practice in verbal recall tasks: A review and quantitative synthesis","Cepeda, Pashler, Vul, Wixted, Rohrer",2006,SC("Distributed practice in verbal recall tasks: A review and quantitative synthesis"),2,"Metaanalyse zum Verteilten Lernen: wie groß die Abstände sein sollten."],
+    ["techniques","Lerntechniken","Improving Students' Learning With Effective Learning Techniques","Dunlosky, Rawson, Marsh, Nathan, Willingham",2013,SC("Improving Students' Learning With Effective Learning Techniques"),1,"Zehn Lerntechniken bewertet, von Markieren bis Selbsttest. Praktisch fürs Semester."],
+    ["hlr","Duolingo-Modell","A Trainable Spaced Repetition Model for Language Learning","Settles, Meeder",2016,SC("A Trainable Spaced Repetition Model for Language Learning"),2,"Half-Life Regression: Vergessen vorhersagen aus Lerndaten. ML trifft Sprachenlernen."],
+    ["fsrs","FSRS","A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling","Ye, Su, Cao",2022,SC("A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling"),3,"Die Grundlage des FSRS-Planers, den Anki heute anbietet."]]},
+  {id:"eeg", name:"EEG und Gehirn", c:"#d43f8d", papers:[
+    ["eegnet","EEGNet","EEGNet: A Compact Convolutional Neural Network for EEG-based Brain-Computer Interfaces","Lawhern et al.",2018,AX("1611.08024"),2,"Das Standard-Netz für EEG-Klassifikation, klein genug zum Nachbauen. Passt zu EEG-Mindreading."],
+    ["deepconv","Deep ConvNets","Deep learning with convolutional neural networks for EEG decoding and visualization","Schirrmeister et al.",2017,AX("1703.05051"),2,"Was tiefe Netze aus rohem EEG lernen und wie man es sichtbar macht."],
+    ["speech","Sprache dekodieren","Decoding speech perception from non-invasive brain recordings","Défossez, Caucheteux, Rapin, Kabeli, King",2023,AX("2208.12266"),3,"Welche Sätze jemand hört, aus EEG und MEG. Der Stand der Technik ohne Implantat."]]}
+];
+const ALL = [];
+for (const line of LINES) line.papers = line.papers.map(([id, short, title, authors, year, url, level, why]) => {
+  const p = {id, short, title, authors, year, url, level, why, line};
+  ALL.push(p);
+  return p;
+});
+const byId = Object.fromEntries(ALL.map(p => [p.id, p]));
+const KEY = "paper-roadmap-read", LKEY = "paper-roadmap-line";
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let read = new Set(JSON.parse(store.get(KEY) || "[]").filter(id => byId[id]));
+let lineId = LINES.some(l => l.id === store.get(LKEY)) ? store.get(LKEY) : "poker";
+let current = null, pinned = false;
+let col = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function nextOn(line, after) {
+  const list = line.papers;
+  const start = after ? list.indexOf(after) + 1 : 0;
+  return [...list.slice(start), ...list.slice(0, start)].find(p => !read.has(p.id)) || null;
+}
+
+function renderLines() {
+  $("lines").innerHTML = LINES.map(line => {
+    const done = line.papers.filter(p => read.has(p.id)).length;
+    return `<section class="line" style="--c:${line.c}">
+      <div class="lhead"><button class="pill" type="button" data-line="${line.id}" aria-pressed="${line.id === lineId}">${esc(line.name)}</button>
+      <small>${done} von ${line.papers.length}</small></div>
+      <ol class="track" style="--n:${line.papers.length}">${line.papers.map(p => `<li><button class="st${read.has(p.id) ? " read" : ""}" type="button" data-id="${p.id}" aria-current="${current === p}" aria-label="${esc(p.title)}"><i></i><span>${esc(p.short)}</span><em>${p.year}</em></button></li>`).join("")}</ol>
+    </section>`;
+  }).join("");
+  $("count").textContent = read.size;
+  $("of").textContent = `von ${ALL.length} gelesen`;
+}
+
+function renderPanel() {
+  const line = LINES.find(l => l.id === lineId);
+  const p = current;
+  $("panel").style.setProperty("--c", (p ? p.line : line).c);
+  if (!p) {
+    $("kicker").textContent = line.name;
+    $("ptitle").textContent = "Linie komplett gelesen";
+    $("pmeta").textContent = "Wähl eine andere Linie oben links.";
+    $("pwhy").textContent = $("pfacts").textContent = "";
+    for (const id of ["open", "mark", "skip"]) $(id).hidden = true;
+    return;
+  }
+  for (const id of ["open", "mark", "skip"]) $(id).hidden = false;
+  $("kicker").textContent = pinned ? `${p.line.name}, Haltestelle ${p.line.papers.indexOf(p) + 1}` : `Nächstes Paper auf ${p.line.name}`;
+  $("ptitle").textContent = p.title;
+  $("pmeta").textContent = `${p.authors} · ${p.year}`;
+  $("pwhy").textContent = p.why;
+  $("pfacts").innerHTML = `<span>Niveau <b>${LEVEL[p.level]}</b></span><span>Quelle <b>${p.url.includes("arxiv") ? "arXiv" : "Scholar-Suche"}</b></span>`;
+  $("open").href = p.url;
+  const isRead = read.has(p.id);
+  $("mark").setAttribute("aria-pressed", isRead);
+  $("mark").textContent = isRead ? "Gelesen ✓" : "Als gelesen markieren";
+}
+
+function render() { renderLines(); renderPanel(); }
+
+function pickNext() {
+  current = nextOn(LINES.find(l => l.id === lineId));
+  pinned = false;
+}
+
+async function toggle(p) {
+  const now = !read.has(p.id);
+  now ? read.add(p.id) : read.delete(p.id);
+  store.set(KEY, JSON.stringify([...read]));
+  if (now && !pinned) pickNext();
+  render();
+  if (!col) return;
+  try {
+    if (now) await col.doc(p.id).set({read: true, at: Date.now()});
+    else await col.doc(p.id).delete();
+  } catch { $("sync").textContent = "Speichern im Konto fehlgeschlagen, auf diesem Gerät ist es gemerkt."; }
+}
+
+$("lines").addEventListener("click", e => {
+  const pill = e.target.closest("[data-line]");
+  const st = e.target.closest("[data-id]");
+  if (pill) { lineId = pill.dataset.line; store.set(LKEY, lineId); pickNext(); render(); }
+  if (st) { current = byId[st.dataset.id]; lineId = current.line.id; pinned = true; render(); }
+});
+$("mark").addEventListener("click", () => current && toggle(current));
+$("skip").addEventListener("click", () => {
+  if (!current) return;
+  current = nextOn(current.line, current) || current;
+  pinned = true;
+  render();
+});
+
+pickNext();
+render();
+
+(async () => {
+  try {
+    const db = await window.claude?.use?.("db");
+    const user = await window.claude?.use?.("user");
+    if (!db || !user) return;
+    const uid = await user.id();
+    col = db.collection("data/users/" + uid);
+    col.onSnapshot(snap => {
+      if (snap.metadata?.fromCache && !snap.docs.length) return;
+      const saved = new Set(snap.docs.filter(d => d.data()?.read).map(d => d.id).filter(id => byId[id]));
+      const local = [...read].filter(id => !saved.has(id));
+      read = new Set([...saved, ...local]);
+      store.set(KEY, JSON.stringify([...read]));
+      for (const id of local) col.doc(id).set({read: true, at: Date.now()}).catch(() => {});
+      if (!pinned) pickNext();
+      $("sync").textContent = "Dein Lesestand ist in deinem Konto gespeichert und auf jedem Gerät gleich.";
+      render();
+    }, () => {});
+  } catch {}
+})();
+}
+</script>
+</body>
+</html>

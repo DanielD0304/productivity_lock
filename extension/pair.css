@@ -1,0 +1,21 @@
+/* Setup page for iPhone and iPad. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
+main { max-width: 620px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+h1 { margin: 0; font-size: 28px; font-weight: 650; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
+h2 { margin: 0 0 8px; font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+p { margin: 0 0 12px; }
+.lede, .note { color: var(--ink-2); }
+.lede { margin: 10px 0 24px; }
+.note { margin: 14px 0 0; font-size: 14px; }
+section { margin-bottom: 16px; padding: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+ol { margin: 0; padding-left: 22px; }
+li + li { margin-top: 10px; }
+li .btn { margin-top: 8px; }
+code { padding: 1px 6px; border-radius: 6px; background: var(--fill); font: 0.88em ui-monospace, monospace; overflow-wrap: anywhere; }
+#status-url { display: block; margin-top: 8px; padding: 10px 12px; -webkit-user-select: all; user-select: all; }
+.btn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px;
+  background: var(--ink); color: var(--on-ink); font: 600 15px var(--font); text-decoration: none; cursor: pointer;
+}
+.btn.quiet { background: var(--fill); color: var(--ink); }

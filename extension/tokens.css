@@ -1,0 +1,109 @@
+/* Fonts and colours of Daniel's design, used by every page. Moved here from locked.css unchanged. */
+@font-face {
+  font-family: "Host Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/host-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/host-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Light is the base; dark comes from the system unless the switch pinned light, or from the switch itself. */
+:root {
+  color-scheme: light;
+  --ground: #f5f5f7;
+  --surface: #ffffff;
+  --fill: rgb(118 118 128 / 0.1);
+  --fill-strong: rgb(118 118 128 / 0.18);
+  --track: rgb(118 118 128 / 0.14);
+  --ink: #1d1d1f;
+  --ink-2: #6e6e73;
+  --ink-3: #8e8e93;
+  --hair: rgb(60 60 67 / 0.12);
+  --on-ink: #ffffff;
+  --danger: #c4161c;
+  --go: #248a3d;
+  --on-go: #ffffff;
+  --stop: #c4161c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -8px rgb(0 0 0 / 0.08);
+
+  --t-indigo: #5754d0;
+  --t-amber: #b26a00;
+  --t-green: #2f8a4f;
+  --t-violet: #8a4fbf;
+  --t-rose: #c63a5d;
+  --t-blue: #2b6fd6;
+  --t-sand: #94744a;
+  --t-graphite: #636366;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Host Grotesk", "Segoe UI Variable Text", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #161618;
+    --surface: #232326;
+    --fill: rgb(118 118 128 / 0.2);
+    --fill-strong: rgb(118 118 128 / 0.32);
+    --track: rgb(118 118 128 / 0.26);
+    --ink: #ececef;
+    --ink-2: #a1a1a6;
+    --ink-3: #7c7c80;
+    --hair: rgb(84 84 88 / 0.45);
+    --on-ink: #161618;
+    --danger: #ff6b63;
+    --go: #4fb873;
+    --on-go: #161618;
+    --stop: #ff6b63;
+    --shadow: none;
+
+    --t-indigo: #8f8cf5;
+    --t-amber: #e7a542;
+    --t-green: #5ec27f;
+    --t-violet: #bb8deb;
+    --t-rose: #f27792;
+    --t-blue: #69a3fa;
+    --t-sand: #c9a678;
+    --t-graphite: #98989d;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #161618;
+  --surface: #232326;
+  --fill: rgb(118 118 128 / 0.2);
+  --fill-strong: rgb(118 118 128 / 0.32);
+  --track: rgb(118 118 128 / 0.26);
+  --ink: #ececef;
+  --ink-2: #a1a1a6;
+  --ink-3: #7c7c80;
+  --hair: rgb(84 84 88 / 0.45);
+  --on-ink: #161618;
+  --danger: #ff6b63;
+  --go: #4fb873;
+  --on-go: #161618;
+  --stop: #ff6b63;
+  --shadow: none;
+
+  --t-indigo: #8f8cf5;
+  --t-amber: #e7a542;
+  --t-green: #5ec27f;
+  --t-violet: #bb8deb;
+  --t-rose: #f27792;
+  --t-blue: #69a3fa;
+  --t-sand: #c9a678;
+  --t-graphite: #98989d;
+}

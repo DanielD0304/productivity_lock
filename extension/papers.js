@@ -1,13 +1,43 @@
-const API = "http://127.0.0.1:47615";
+const API = PLOCK.api;
 const SVG_NS = "http://www.w3.org/2000/svg";
-const WIDTH = 540;
-const LANE_X0 = 40;
-const LANE_GAP = 36;
-const LABEL_X = 228;
+const WIDE = { width: 540, laneX0: 40, laneGap: 36, labelGap: 28, nodeR: 12 };
 const ROW_H = 50;
 const STAGE_H = 40;
-const NODE_R = 12;
 const LANE_COLORS = 5;
+const SINGLE_COLUMN = window.matchMedia("(max-width: 860px)");
+
+// Below 540 px the graph would be scaled down until the text is unreadable.
+// There it is drawn at its real width instead, with tighter lanes.
+let G = { ...WIDE, labelX: 228 };
+function updateGeometry(inPath) {
+  const available = Math.floor($("track").clientWidth);
+  const lanes = Math.max(1, inPath.lanes.length);
+  if (!available || available >= WIDE.width) {
+    G = { ...WIDE, labelX: WIDE.laneX0 + (lanes - 1) * WIDE.laneGap + WIDE.nodeR + WIDE.labelGap };
+    G.labelX = Math.max(G.labelX, 228);
+    return;
+  }
+  const laneGap = 20;
+  const laneX0 = 22;
+  const nodeR = 10;
+  G = { width: available, laneX0, laneGap, nodeR, labelX: laneX0 + (lanes - 1) * laneGap + nodeR + 14 };
+}
+
+// Shortens an SVG text node with … until it fits before the right edge.
+function fitText(node, text) {
+  node.textContent = text;
+  const max = G.width - G.labelX - 12;
+  if (node.getComputedTextLength() <= max) return;
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    node.textContent = `${text.slice(0, middle).trimEnd()}…`;
+    if (node.getComputedTextLength() <= max) low = middle;
+    else high = middle - 1;
+  }
+  node.textContent = `${text.slice(0, low).trimEnd()}…`;
+}
 const $ = (id) => document.getElementById(id);
 
 let data = null;
@@ -59,7 +89,7 @@ function openPaper(id) {
     if (index >= 0) goTo(index);
   }
   select(id);
-  $("panel").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("panel").scrollIntoView({ block: SINGLE_COLUMN.matches ? "start" : "nearest", behavior: "smooth" });
 }
 
 function renderReviewBox() {
@@ -93,7 +123,7 @@ function relationsOf(inPath, id) {
 
 // Rows in reading order, with a header row before each stage.
 function layout(inPath) {
-  const lanes = Object.fromEntries(inPath.lanes.map((lane, index) => [lane.id, LANE_X0 + index * LANE_GAP]));
+  const lanes = Object.fromEntries(inPath.lanes.map((lane, index) => [lane.id, G.laneX0 + index * G.laneGap]));
   const positions = {};
   const stages = [];
   let y = 8;
@@ -104,20 +134,21 @@ function layout(inPath) {
       stages.push({ stage, top: y });
       y += STAGE_H;
     }
-    positions[paper.id] = { x: lanes[paper.lane] ?? LANE_X0, y: y + ROW_H / 2, index };
+    positions[paper.id] = { x: lanes[paper.lane] ?? G.laneX0, y: y + ROW_H / 2, index };
     y += ROW_H;
   });
   return { lanes, positions, stages, height: y + 8 };
 }
 
 function drawGraph(inPath, graph) {
+  updateGeometry(inPath);
   const { lanes, positions, stages, height } = layout(inPath);
   graph.replaceChildren();
-  graph.setAttribute("viewBox", `0 0 ${WIDTH} ${height}`);
+  graph.setAttribute("viewBox", `0 0 ${G.width} ${height}`);
   svg("title", {}, graph).textContent = `Lesepfad „${inPath.title}“ mit Bezügen zwischen den Papern`;
 
   for (const entry of stages) {
-    svg("rect", { class: "stage-band", x: 0, y: entry.top, width: WIDTH, height: STAGE_H - 6 }, graph);
+    svg("rect", { class: "stage-band", x: 0, y: entry.top, width: G.width, height: STAGE_H - 6 }, graph);
   }
   for (const x of Object.values(lanes)) {
     svg("line", { class: "lane-guide", x1: x, x2: x, y1: stages[0].top + STAGE_H, y2: height - 8 }, graph);
@@ -154,29 +185,29 @@ function drawGraph(inPath, graph) {
     const color = laneColor(inPath, paper.lane);
     const row = svg("g", { class: `row${read ? " read" : ""}${selected === paper.id ? " selected" : ""}`, tabindex: 0, role: "button" }, graph);
     row.setAttribute("aria-label", `${index + 1}. ${paper.short}${read ? ", gelesen" : ""}`);
-    svg("rect", { class: "row-hit", x: 0, y: y - ROW_H / 2 + 2, width: WIDTH, height: ROW_H - 4, rx: 6 }, row);
-    if (next && next.id === paper.id) svg("circle", { class: "node-next", cx: x, cy: y, r: NODE_R + 6 }, row);
-    const ring = svg("circle", { class: "node-ring", cx: x, cy: y, r: NODE_R }, row);
+    svg("rect", { class: "row-hit", x: 0, y: y - ROW_H / 2 + 2, width: G.width, height: ROW_H - 4, rx: 6 }, row);
+    if (next && next.id === paper.id) svg("circle", { class: "node-next", cx: x, cy: y, r: G.nodeR + 6 }, row);
+    const ring = svg("circle", { class: "node-ring", cx: x, cy: y, r: G.nodeR }, row);
     ring.style.stroke = color;
     if (read) {
       ring.style.fill = color;
       svg("path", { class: "node-check", d: `M ${x - 5} ${y} l 3.5 3.5 l 6.5 -7` }, row);
     }
-    const title = svg("text", { class: "row-title", x: LABEL_X, y: y - 3 }, row);
-    title.textContent = `${index + 1}. ${paper.short}`;
-    const sub = svg("text", { class: "row-sub", x: LABEL_X, y: y + 14 }, row);
+    const title = svg("text", { class: "row-title", x: G.labelX, y: y - 3 }, row);
+    fitText(title, `${index + 1}. ${paper.short}`);
+    const sub = svg("text", { class: "row-sub", x: G.labelX, y: y + 14 }, row);
     const due = read && isDue(paper.id);
-    sub.textContent = due ? `↻ heute wiederholen · ${paper.source}`
-      : read ? `✓ gelesen am ${germanDate(read.read_on)} · ${paper.source}` : paper.source;
     if (due) sub.classList.add("due");
+    fitText(sub, due ? `↻ heute wiederholen · ${paper.source}`
+      : read ? `✓ gelesen am ${germanDate(read.read_on)} · ${paper.source}` : paper.source);
     const tip = svg("title", {}, row);
     // No peeking at the notes while a review is due.
     tip.textContent = read && !due ? `${paper.short}\n\n${read.summary}` : `${paper.short}: ${paper.why}`;
-    row.addEventListener("click", () => select(paper.id));
+    row.addEventListener("click", () => pick(paper.id));
     row.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        select(paper.id);
+        pick(paper.id);
       }
     });
   });
@@ -299,6 +330,13 @@ function select(id) {
   renderPanel();
 }
 
+// A choice made by the user. In the single-column layout the panel sits below
+// the whole graph, so bring it into view or the tap seems to do nothing.
+function pick(id) {
+  select(id);
+  if (SINGLE_COLUMN.matches) $("panel").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
 function renderSummary() {
   const inPath = path();
   const total = inPath.papers.length;
@@ -382,7 +420,19 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowLeft") goTo(current - 1);
   if (event.key === "ArrowRight") goTo(current + 1);
 });
-window.addEventListener("resize", () => { if (data) $("track").scrollLeft = current * $("track").clientWidth; });
+let resizeTimer = null;
+let drawnWidth = 0;
+window.addEventListener("resize", () => {
+  if (!data) return;
+  $("track").scrollLeft = current * $("track").clientWidth;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const width = $("track").clientWidth;
+    if (width === drawnWidth) return;
+    drawnWidth = width;
+    drawAll();
+  }, 120);
+});
 
 $("p-summary-input").addEventListener("input", (event) => updateCount(event.target, "p-summary-count", data.min_summary_chars));
 $("p-takeaway-input").addEventListener("input", (event) => updateCount(event.target, "p-takeaway-count", data.min_takeaway_chars));
@@ -455,3 +505,5 @@ for (const button of document.querySelectorAll(".ratings button")) {
 }
 
 load();
+// Row titles are cut to their measured width, so measure again once the real font is there.
+document.fonts.ready.then(() => { if (data) drawAll(); });

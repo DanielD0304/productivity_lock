@@ -2,85 +2,209 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
   <title>Productivity Lock</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="locked.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="today.css">
 </head>
 <body>
-  <main>
-    <p class="eyebrow" id="progress">Wird geprüft …</p>
-    <h1 id="title">Erst lernen, dann der Rest.</h1>
-
-    <p class="banner" id="offline" hidden>
-      Der Lock-Dienst läuft nicht, deshalb bleibt alles gesperrt. Starte den PC neu oder führe
-      <code>install_autostart.ps1</code> aus.
-    </p>
-
-    <section class="termine" id="termine" hidden>
-      <ul class="termine-list" id="termine-list"></ul>
-      <a class="termine-link" href="http://127.0.0.1:47615/termine" target="_blank" rel="noreferrer">Alle Termine →</a>
-    </section>
-
-    <ul class="tasks" id="tasks"></ul>
-
-    <template id="task-template">
-      <li class="task">
-        <span class="mark" aria-hidden="true"></span>
-        <div class="grow">
-          <h2 class="task-title"></h2>
-          <p class="detail"></p>
-          <p class="error check-error" hidden></p>
-          <p class="hint hint-text" hidden></p>
-          <a class="hint hint-link" target="_blank" rel="noreferrer" hidden></a>
-          <p class="timer" hidden></p>
-          <button class="start" type="button" hidden>Timer starten</button>
-          <form class="note-form" hidden>
-            <label class="note-label"></label>
-            <textarea class="note" rows="2" maxlength="1000"></textarea>
-            <p class="error note-error" hidden></p>
-            <button type="submit">Abschließen</button>
-          </form>
-        </div>
-      </li>
-    </template>
-
-    <div class="links" id="links" hidden>
-      <a class="primary" href="https://www.youtube.com/">YouTube öffnen</a>
-      <a class="primary" href="https://www.netflix.com/">Netflix öffnen</a>
-      <a class="primary" href="https://www.instagram.com/">Instagram öffnen</a>
-    </div>
-
-    <button class="quiet" id="refresh" type="button">Jetzt prüfen</button>
-
-    <section class="joker" id="joker" hidden>
-      <p id="joker-info"></p>
-      <button class="quiet" id="joker-open" type="button" hidden>Joker einsetzen</button>
-      <form id="joker-form" hidden>
-        <label for="joker-reason">Warum brauchst du heute den Joker?</label>
-        <input id="joker-reason" type="text" maxlength="200" autocomplete="off">
-        <p class="error" id="joker-error" hidden></p>
-        <button type="submit">Heute freigeben</button>
-        <button class="quiet" id="joker-cancel" type="button">Abbrechen</button>
-      </form>
-    </section>
-
-    <section class="history" id="history" hidden>
-      <h2>Verlauf</h2>
-      <p class="stats"><strong id="streak"></strong> <span id="best"></span></p>
-      <p class="week" id="week"></p>
-      <div class="month-nav">
-        <button class="nav" id="month-prev" type="button" aria-label="Voriger Monat">‹</button>
-        <span id="month-label"></span>
-        <button class="nav" id="month-next" type="button" aria-label="Nächster Monat">›</button>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+        <span class="brand-name">Productivity Lock</span>
+        <span class="state" id="state">Gesperrt</span>
       </div>
-      <div class="calendar" id="calendar"></div>
-      <ul class="legend">
-        <li><span class="swatch done"></span>Geschafft</li>
-        <li><span class="swatch joker-day"></span>Joker</li>
-        <li><span class="swatch partial"></span>Teilweise</li>
-      </ul>
-    </section>
-  </main>
+      <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+      <div class="topbar-end">
+        <span class="date" id="date"></span>
+        <div class="theme-switch" id="theme-switch" role="radiogroup" aria-label="Darstellung">
+          <button type="button" role="radio" data-theme-choice="system" aria-label="Wie das System" title="Wie das System">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15a7.5 7.5 0 0 0 0-15z" class="fill"/></svg>
+          </button>
+          <button type="button" role="radio" data-theme-choice="light" aria-label="Hell" title="Hell">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.75"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/></svg>
+          </button>
+          <button type="button" role="radio" data-theme-choice="dark" aria-label="Dunkel" title="Dunkel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z"/></svg>
+          </button>
+        </div>
+        <button class="icon-btn" id="refresh" type="button" aria-label="Aktualisieren" title="Aktualisieren">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.75h-4.75"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="today" aria-labelledby="title">
+        <div class="hero">
+          <div class="ring-wrap">
+            <svg class="ring" id="ring" viewBox="0 0 200 200" aria-hidden="true"></svg>
+            <p class="ring-count" aria-live="polite"><strong id="count-done">–</strong><span id="count-total"></span></p>
+          </div>
+          <div class="hero-text">
+            <h1 id="title">Erst lernen, dann der Rest.</h1>
+            <p class="lede" id="progress">Wird geprüft …</p>
+          </div>
+        </div>
+
+        <p class="notice" id="offline" hidden>
+          Der Lock-Dienst antwortet nicht, deshalb bleibt alles gesperrt. Starte den PC neu oder führe
+          <code>install_autostart.ps1</code> aus.
+        </p>
+
+        <div class="open-sites" id="links" hidden>
+          <p>Die Seiten sind wieder offen.</p>
+          <div class="site-links">
+            <a href="https://www.youtube.com/">YouTube</a>
+            <a href="https://www.netflix.com/">Netflix</a>
+            <a href="https://www.instagram.com/">Instagram</a>
+            <a href="https://www.linkedin.com/">LinkedIn</a>
+            <a href="https://www.chess.com/">Chess.com</a>
+          </div>
+        </div>
+
+        <h2 class="section-title">Heute</h2>
+        <ul class="tasks" id="tasks"></ul>
+
+        <div class="jokers">
+          <div id="day-joker" hidden>
+            <div class="line">
+              <span id="day-joker-info"></span>
+              <button class="btn btn-quiet" id="day-joker-open" type="button" hidden>Tages-Joker einsetzen</button>
+            </div>
+            <form class="joker-form" id="day-joker-form" hidden>
+              <label class="field-label" for="day-joker-reason">Warum brauchst du heute den Joker?</label>
+              <input class="field" id="day-joker-reason" type="text" maxlength="200" autocomplete="off" placeholder="Kurz begründen">
+              <div class="actions">
+                <button class="btn btn-primary" type="submit">Heute freigeben</button>
+                <button class="btn btn-quiet" id="day-joker-cancel" type="button">Abbrechen</button>
+              </div>
+            </form>
+          </div>
+          <div class="line" id="single-joker" hidden>
+            <span id="single-joker-info"></span>
+            <button class="btn btn-quiet" id="single-joker-use" type="button" hidden>Eine Aufgabe weniger</button>
+          </div>
+          <p class="error" id="joker-error" hidden></p>
+        </div>
+
+        <template id="task-template">
+          <li class="task">
+            <div class="row">
+              <span class="icon" aria-hidden="true"></span>
+              <div class="text">
+                <h3 class="task-title"></h3>
+                <p class="detail"></p>
+              </div>
+              <span class="timer" hidden></span>
+              <span class="mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M7.5 12.5l3 3 6-6.5"/></svg>
+              </span>
+            </div>
+            <div class="body">
+              <p class="error check-error" hidden></p>
+              <p class="hint hint-text" hidden></p>
+              <a class="hint-link" target="_blank" rel="noreferrer" hidden></a>
+              <div class="actions">
+                <button class="btn btn-primary action" type="button" hidden></button>
+                <button class="btn btn-primary start" type="button" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9.5-6z"/></svg>Timer starten
+                </button>
+                <button class="btn btn-quiet joker-open" type="button" hidden>Joker einsetzen</button>
+              </div>
+              <p class="error action-error" hidden></p>
+              <form class="joker-form" hidden>
+                <label class="field-label joker-label">Warum brauchst du heute den Joker?</label>
+                <input class="field joker-reason" type="text" maxlength="200" autocomplete="off" placeholder="Kurz begründen">
+                <p class="error joker-error" hidden></p>
+                <div class="actions">
+                  <button class="btn btn-primary" type="submit">Aufgabe erlassen</button>
+                  <button class="btn btn-quiet joker-cancel" type="button">Abbrechen</button>
+                </div>
+              </form>
+              <form class="note-form" hidden>
+                <label class="field-label note-label"></label>
+                <textarea class="field note" rows="3" maxlength="1000" placeholder="Ein, zwei Sätze"></textarea>
+                <p class="error note-error" hidden></p>
+                <div class="actions">
+                  <button class="btn btn-primary" type="submit">Abschließen</button>
+                </div>
+              </form>
+            </div>
+          </li>
+        </template>
+      </section>
+
+      <aside class="side">
+        <section class="panel" id="termine" aria-labelledby="termine-title" hidden>
+          <div class="panel-head">
+            <h2 class="section-title" id="termine-title">Termine</h2>
+            <a class="panel-link" data-page="/termine" href="/termine">Alle</a>
+          </div>
+          <ul class="termine-list" id="termine-list"></ul>
+        </section>
+
+        <section class="panel" id="news" aria-labelledby="news-title" hidden>
+          <div class="panel-head">
+            <h2 class="section-title" id="news-title">AI News</h2>
+            <a class="panel-link" data-page="/news" href="/news">Lesen</a>
+          </div>
+          <p class="news-meta" id="news-meta"></p>
+          <ul class="news-points" id="news-points"></ul>
+        </section>
+
+        <section class="panel" id="history" aria-labelledby="streak-title" hidden>
+          <h2 class="section-title" id="streak-title">Verlauf</h2>
+          <dl class="stats">
+            <div class="stat">
+              <dt>Serie</dt>
+              <dd id="streak"></dd>
+            </div>
+            <div class="stat">
+              <dt>Rekord</dt>
+              <dd id="best"></dd>
+            </div>
+            <div class="stat">
+              <dt>Woche</dt>
+              <dd id="week-done"></dd>
+            </div>
+          </dl>
+          <p class="footnote" id="week"></p>
+
+          <div class="month-nav">
+            <h3 class="month-label" id="month-label"></h3>
+            <div class="month-buttons">
+              <button class="icon-btn small" id="month-prev" type="button" aria-label="Voriger Monat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
+              </button>
+              <button class="icon-btn small" id="month-next" type="button" aria-label="Nächster Monat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="calendar" id="calendar"></div>
+          <ul class="legend">
+            <li><span class="swatch lv4"></span>Alles</li>
+            <li><span class="swatch lv2"></span>Teilweise</li>
+            <li><span class="swatch lv0"></span>Nichts</li>
+            <li><span class="swatch joker"></span>Joker</li>
+          </ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script src="shell.js"></script>
+  <script src="today.js"></script>
   <script src="locked.js"></script>
 </body>
 </html>

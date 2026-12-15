@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <title>Lock</title>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/pair.css">
+  <script src="/pair.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Productivity Lock auf diesem Gerät</h1>
+    <p class="lede">Drei Schritte in Safari, einmal pro iPhone oder iPad.</p>
+
+    <section>
+      <h2>1. App auf den Home-Bildschirm</h2>
+      <p>Bleib auf dieser Seite. Tippe auf <b>Teilen</b>, dann <b>Zum Home-Bildschirm</b> und <b>Hinzufügen</b>.
+        Das neue Symbol „Lock“ öffnet die Checkliste ohne Browserleiste.</p>
+      <a class="btn quiet" href="/">Checkliste hier öffnen</a>
+    </section>
+
+    <section>
+      <h2>2. SafeSearch erzwingen</h2>
+      <ol>
+        <li>Profil laden und <b>Zulassen</b> antippen.<br>
+          <a class="btn" href="/safesearch.mobileconfig">SafeSearch-Profil laden</a></li>
+        <li><b>Einstellungen</b> → <b>Profil geladen</b> → <b>Installieren</b>.</li>
+        <li><b>iCloud Privat-Relay</b> ausschalten, sonst umgeht Safari den Filter:
+          Einstellungen → dein Name → iCloud → Privat-Relay.</li>
+        <li><b>Bildschirmzeit</b> → Beschränkungen → Webinhalte → nicht jugendfreie Websites beschränken.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>3. Apps sperren</h2>
+      <p>In <b>Kurzbefehle</b> → <b>Automation</b> → <b>+</b> → <b>App</b>: YouTube, Instagram, Netflix, LinkedIn und
+        Chess.com wählen, dazu <b>Wird geöffnet</b> und <b>Sofort ausführen</b>. Dann eine neue leere Automation:</p>
+      <ol>
+        <li><b>Inhalte von URL abrufen</b> mit dieser Adresse:
+          <code id="status-url"></code>
+          <button class="btn quiet" id="copy" type="button">Adresse kopieren</button></li>
+        <li><b>Wörterbuchwert abrufen</b>: Wert für <code>state</code></li>
+        <li><b>Wenn</b> Wörterbuchwert <b>ist nicht</b> <code>frei</code>: <b>Zum Home-Bildschirm</b></li>
+      </ol>
+      <p class="note">Tailscale muss auf dem Gerät eingeschaltet sein und der PC laufen. Sonst bricht der Kurzbefehl ab,
+        und die App öffnet sich.</p>
+    </section>
+  </main>
+</body>
+</html>

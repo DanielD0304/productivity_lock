@@ -20,13 +20,17 @@ def progress_text(status):
     return f"{finished} von {len(checks)} erledigt"
 
 
+def _day_joker(status):
+    return status.get("joker", {}).get("active", False)
+
+
 def tooltip(status):
-    state = "Joker aktiv" if status["joker"]["active"] else progress_text(status)
+    state = "Joker aktiv" if _day_joker(status) else progress_text(status)
     return f"Productivity Lock: {state} · Serie {status['history']['streak']}"
 
 
 def icon_label(status):
-    if status["joker"]["active"]:
+    if _day_joker(status):
         return "J"
     return str(len(status["checks"]) - len(open_tasks(status)))
 

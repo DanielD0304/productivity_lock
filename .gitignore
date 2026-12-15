@@ -3,3 +3,18 @@ data/
 __pycache__/
 *.pyc
 extension/_metadata/
+
+# Android-Build
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Persoenliche Lern-Skills, nur lokal
+.claude/skills/lernchat/
+.claude/skills/sprachchat/
+
+# Persönliche Einstellungen, Leseliste und Termine (config.local.json geht vor config.json)
+config.local.json
+papers.json
+termine.json

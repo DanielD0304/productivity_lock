@@ -1,33 +1,35 @@
 """Local HTTP API for the browser extension, plus the lock page itself."""
+import hmac
 import json
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .study_routes import STUDY_FILES, StudyRoutes
+
 PORT = 47615
 BASE_URL = f"http://127.0.0.1:{PORT}"
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 SAME_ORIGINS = {f"http://{host}" for host in ALLOWED_HOSTS}
-EXTENSION_ORIGINS = ("chrome-extension://", "moz-extension://")
+# The extension's ID is fixed by the "key" in extension/manifest.json; other extensions are refused.
+EXTENSION_ORIGIN = "chrome-extension://iffidaehabffcfgopiclobadkcmlkeml"
+# Firefox gives every installation its own random ID, so only the scheme can be checked.
+FIREFOX_ORIGIN_PREFIX = "moz-extension://"
 MAX_BODY_BYTES = 10_000
-TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|finish)$")
-PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|review)$")
-TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
+PHONE_PORT = 47616
+TOKEN_COOKIE = "plock_token"
+TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|finish|joker)$")
+CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 STATIC_FILES = {
     "/": ("locked.html", "text/html; charset=utf-8"),
     "/locked.js": ("locked.js", "text/javascript; charset=utf-8"),
     "/locked.css": ("locked.css", "text/css; charset=utf-8"),
-    "/papers": ("papers.html", "text/html; charset=utf-8"),
-    "/papers.js": ("papers.js", "text/javascript; charset=utf-8"),
-    "/papers.css": ("papers.css", "text/css; charset=utf-8"),
-    "/log": ("log.html", "text/html; charset=utf-8"),
-    "/log.js": ("log.js", "text/javascript; charset=utf-8"),
-    "/termine": ("termine.html", "text/html; charset=utf-8"),
-    "/termine.js": ("termine.js", "text/javascript; charset=utf-8"),
-    "/pages.css": ("pages.css", "text/css; charset=utf-8"),
+    "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
+    "/fonts/host-grotesk-latin.woff2": ("fonts/host-grotesk-latin.woff2", "font/woff2"),
+    "/fonts/host-grotesk-latin-ext.woff2": ("fonts/host-grotesk-latin-ext.woff2", "font/woff2"),
+    **STUDY_FILES,
 }
-DATA_ROUTES = {"/papers/data": "papers", "/log/data": "log_data", "/termine/data": "termine"}
 
 
 class LockServer(ThreadingHTTPServer):
@@ -35,21 +37,44 @@ class LockServer(ThreadingHTTPServer):
     allow_reuse_address = False
     daemon_threads = True
 
-    def __init__(self, service, static_dir, port=PORT):
-        super().__init__(("127.0.0.1", port), Handler)
+    def __init__(self, service, static_dir, port=PORT, launchers=None, host="127.0.0.1", token=None,
+                 phone=None, apk_dir=None):
+        """With a token the server is the phone's access: any host, but every request needs the token."""
+        super().__init__((host, port), Handler)
         self.service = service
+        self.launchers = {} if token else (launchers or {})
         self.static_dir = static_dir
+        self.token = token
+        self.phone = phone or {}
+        self.apk_dir = apk_dir if token else None
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(StudyRoutes, BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
     def _origin_allowed(self):
         origin = self.headers.get("Origin")
-        return origin is None or origin in SAME_ORIGINS or origin.startswith(EXTENSION_ORIGINS)
+        return (origin is None or origin in SAME_ORIGINS or origin == EXTENSION_ORIGIN
+                or origin.startswith(FIREFOX_ORIGIN_PREFIX))
+
+    def _token_ok(self):
+        sent = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == TOKEN_COOKIE:
+                sent = sent or value
+        return bool(sent) and hmac.compare_digest(sent.encode(), self.server.token.encode())
 
     def _request_allowed(self):
+        if self.server.token:
+            # Phone access: the token proves the caller; pages from other origins must not ride along.
+            origin = self.headers.get("Origin")
+            own = {f"{scheme}://{self.headers.get('Host')}" for scheme in ("http", "https")}
+            if not self._token_ok() or (origin and origin not in own):
+                self._send_json(403, {"error": "Nicht erlaubt"})
+                return False
+            return True
         # Websites must not be able to drive the timer, directly or via DNS rebinding.
         if self.headers.get("Host") not in ALLOWED_HOSTS or not self._origin_allowed():
             self._send_json(403, {"error": "Nicht erlaubt"})
@@ -58,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors_headers(self):
         origin = self.headers.get("Origin")
-        if origin and self._origin_allowed():
+        if origin and self._origin_allowed() and not self.server.token:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
@@ -81,17 +106,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if not self._request_allowed():
-            return
         url = urlparse(self.path)
+        if self.server.token and self._phone_get(url, TOKEN_COOKIE):
+            return
+        if not self._request_allowed() or self._study_get(url):
+            return
         if url.path == "/status":
             refresh = parse_qs(url.query).get("refresh") == ["1"]
-            self._send_json(200, self.server.service.status(refresh=refresh))
-        elif url.path in DATA_ROUTES:
-            try:
-                self._send_json(200, getattr(self.server.service, DATA_ROUTES[url.path])())
-            except (OSError, ValueError) as error:
-                self._send_json(404, {"error": str(error)})
+            status = self.server.service.status(refresh=refresh)
+            for chat_id, launcher in self.server.launchers.items():
+                check = status["checks"].get(chat_id)
+                if check and launcher.running():
+                    check.update(action_path=f"/chats/{chat_id}/stop", action_text=f"{check['title']} beenden")
+            if self.server.token:
+                self._phone_status(status)
+            self._send_json(200, status)
+        elif url.path in ("/app/version", "/app/latest.apk") and self.server.apk_dir:
+            self._send_app(url.path)
         elif url.path in STATIC_FILES:
             name, content_type = STATIC_FILES[url.path]
             with open(os.path.join(self.server.static_dir, name), "rb") as file:
@@ -105,8 +136,61 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send_json(404, {"error": "Nicht gefunden"})
 
+    def _latest_apk(self):
+        """The APK Gradle built last, with the version it carries; None when there is none."""
+        try:
+            with open(os.path.join(self.server.apk_dir, "output-metadata.json"), encoding="utf-8") as file:
+                element = json.load(file)["elements"][0]
+            path = os.path.join(self.server.apk_dir, os.path.basename(element["outputFile"]))
+            if os.path.isfile(path):
+                return {"versionCode": element["versionCode"], "versionName": element["versionName"]}, path
+        except (OSError, ValueError, KeyError, IndexError):
+            pass
+        return None, None
+
+    def _send_app(self, path):
+        # Phone access only: the app updates itself from the PC instead of a file sent around by hand.
+        info, apk = self._latest_apk()
+        if info is None:
+            self._send_json(404, {"error": "Keine App gebaut"})
+        elif path == "/app/version":
+            self._send_json(200, info)
+        else:
+            with open(apk, "rb") as file:
+                body = file.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.android.package-archive")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+    def _phone_status(self, status):
+        # Chats open on the PC, so the phone shows them without a button.
+        for check in status["checks"].values():
+            # Links to our own pages point to the PC's 127.0.0.1; on the phone they stay on this server.
+            check["link"] = (check.get("link") or "").removeprefix(BASE_URL) or None
+            if (check.get("action_path") or "").startswith("/chats/"):
+                check.pop("action_path")
+                check.pop("action_text", None)
+                check["hint"] = "Den Chat startest du am PC."
+            if check.get("kind") == "browser_time" and not check["done"]:
+                # The extension counts the minutes; the phone only shows how far it got.
+                check["hint"] = "Zählt nur am PC im Browser."
+                if check.get("state") == "note":
+                    check["state"] = "counting"
+                    check["detail"] = f"{check['counted_minutes']}/{check['minutes']} Min, den Satz schreibst du am PC"
+        status["rollover_hour"] = self.server.service.config["day_rollover_hour"]
+        status["phone"] = self.server.phone
+
     def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:
+            self._send_json(400, {"error": "Ungültige Länge"})
+            return
         # Read the body even before refusing: unread data makes Windows reset the connection.
         raw = self.rfile.read(length) if length <= MAX_BODY_BYTES else b""
         if not self._request_allowed():
@@ -116,35 +200,34 @@ class Handler(BaseHTTPRequestHandler):
             return
         service = self.server.service
         task_route = TASK_ROUTE.match(self.path)
-        paper_route = PAPER_ROUTE.match(self.path)
-        delete_route = TERMIN_DELETE_ROUTE.match(self.path)
+        chat_route = CHAT_ROUTE.match(self.path)
         try:
             body = json.loads(raw or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("Ungültige Anfrage")
-            if paper_route and paper_route[2] == "read":
-                self._send_json(200, service.read_paper(paper_route[1], body.get("summary"), body.get("takeaway")))
-                return
-            if paper_route:
-                self._send_json(200, service.review_paper(paper_route[1], body.get("recall"), body.get("rating")))
-                return
-            if self.path == "/log":
-                self._send_json(200, service.write_log(body))
-                return
-            if self.path == "/termine":
-                self._send_json(200, service.add_termin(body))
-                return
-            if delete_route:
-                self._send_json(200, service.delete_termin(delete_route[1]))
-                return
             if task_route and task_route[2] == "start":
                 self._send_json(200, service.start_task(task_route[1]))
+            elif (task_route and task_route[2] == "finish" and self.server.token
+                  and service.task_kind(task_route[1]) == "browser_time"):
+                raise ValueError("Diese Aufgabe zählt nur am PC")
+            elif task_route and task_route[2] == "joker":
+                self._send_json(200, service.use_joker(task_route[1], body.get("reason")))
             elif task_route:
-                self._send_json(200, service.finish_task(task_route[1], json.loads(raw or b"{}").get("note")))
-            elif self.path == "/typing":
-                self._send_json(200, service.add_typing(json.loads(raw or b"{}").get("seconds")))
-            elif self.path == "/joker":
-                self._send_json(200, service.use_joker(json.loads(raw or b"{}").get("reason")))
+                self._send_json(200, service.finish_task(task_route[1], body.get("note")))
+            elif self.path == "/heartbeat" and not self.server.token:
+                url = body.get("url")
+                if not isinstance(url, str):
+                    raise ValueError("Ungültige Anfrage")
+                self._send_json(200, service.heartbeat(url))
+            elif chat_route and chat_route[1] in self.server.launchers:
+                launcher = self.server.launchers[chat_route[1]]
+                if chat_route[2] == "start":
+                    launcher.start()
+                else:
+                    launcher.stop()
+                self._send_json(200, {"ok": True})
+            elif self._study_post(self.path, body):
+                pass
             else:
                 self._send_json(404, {"error": "Nicht gefunden"})
         except ValueError as error:

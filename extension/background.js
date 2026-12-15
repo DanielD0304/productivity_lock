@@ -1,5 +1,10 @@
 const STATUS_URL = "http://127.0.0.1:47615/status";
 const TYPING_URL = "http://127.0.0.1:47615/typing";
+const HEARTBEAT_URL = "http://127.0.0.1:47615/heartbeat";
+const IDLE_SECONDS = 120;
+// Learning sites whose time counts; also in host_permissions, so only their tabs show their address.
+// Empty: no task of type browser_time is set up. A new site also needs the permission "idle" in manifest.json.
+const LEARNING_TABS = [];
 const RULESET = "block";
 const BLOCKED_TABS = [
   "*://*.youtube.com/*",
@@ -7,6 +12,10 @@ const BLOCKED_TABS = [
   "*://*.youtube-nocookie.com/*",
   "*://*.netflix.com/*",
   "*://*.instagram.com/*",
+  "*://*.linkedin.com/*",
+  "*://*.chess.com/*",
+  "*://*.wowtv.de/*",
+  "*://*.wow.com/*",
 ];
 
 // Stays locked when the service is unreachable, so stopping it opens nothing.
@@ -33,6 +42,27 @@ async function sync() {
   return unlocked;
 }
 
+// Once a minute: is a learning site in front, in the focused window, and is someone there?
+// Watching NRK means no typing, so a tab that plays sound counts as attended, unless the screen is locked.
+async function heartbeat() {
+  try {
+    const idle = await chrome.idle.queryState(IDLE_SECONDS);
+    if (idle === "locked") return;
+    const window = await chrome.windows.getLastFocused();
+    if (!window.focused || window.state === "minimized") return;
+    const [tab] = await chrome.tabs.query({ active: true, windowId: window.id, url: LEARNING_TABS });
+    if (!tab?.url || (idle !== "active" && !tab.audible)) return;
+    await fetch(HEARTBEAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: tab.url }),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch {
+    // Service down or window gone: this minute simply does not count.
+  }
+}
+
 // Content scripts cannot reach the service themselves: it only accepts the extension's origin.
 async function reportTyping(seconds) {
   try {
@@ -49,7 +79,8 @@ async function reportTyping(seconds) {
 }
 
 chrome.alarms.create("sync", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(sync);
+if (LEARNING_TABS.length) chrome.alarms.create("heartbeat", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((alarm) => (alarm.name === "heartbeat" ? heartbeat() : sync()));
 chrome.runtime.onInstalled.addListener(sync);
 chrome.runtime.onStartup.addListener(sync);
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
