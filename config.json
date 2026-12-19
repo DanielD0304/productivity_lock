@@ -18,6 +18,12 @@
   "joker": {
     "per_week": 1
   },
+  "pages": {
+    "papers_file": "papers.json",
+    "paper_review_days": [7, 30, 90],
+    "min_summary_chars": 60,
+    "news_dir": "data/news"
+  },
   "chat_app": "desktop",
   "chat_model": "sonnet",
   "lernchat": {
@@ -55,7 +61,7 @@
     {
       "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 3,
       "min_note_chars": 20, "prompt": "Welches Paper, und was nimmst du mit?",
-      "link": "https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV", "link_text": "Paper-Roadmap öffnen"
+      "link": "/papers", "link_text": "Lesepfad öffnen"
     },
     {
       "id": "selbststudium", "title": "Selbststudium", "type": "timer", "minutes": 120, "per_week": 1,

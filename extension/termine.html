@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Termine</title>
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <div class="page">
+    <header>
+      <div>
+        <h1>Termine</h1>
+        <p class="summary" id="summary">Wird geladen …</p>
+        <p class="error" id="load-error" hidden></p>
+      </div>
+      <button id="add" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+        Neuer Termin
+      </button>
+    </header>
+
+    <main id="content" class="termine-grid" hidden>
+      <section class="planner" aria-label="Kalender">
+        <div class="month-nav">
+          <h2 id="month" aria-live="polite"></h2>
+          <button type="button" class="secondary" id="today">Heute</button>
+          <button type="button" id="prev" aria-label="Voriger Monat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <button type="button" id="next" aria-label="Nächster Monat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="calendar" role="group" aria-labelledby="month" id="calendar"></div>
+      </section>
+      <section class="strip-card">
+        <h2>Die nächsten 12 Wochen</h2>
+        <div class="strip" id="strip" role="group" aria-label="Zeitstrahl der nächsten 12 Wochen"></div>
+        <p class="strip-caption" id="strip-caption" aria-live="polite"></p>
+      </section>
+
+      <section class="agenda" id="agenda">
+        <div class="agenda-head">
+          <h2 id="agenda-title">Anstehend</h2>
+          <button type="button" id="reset-day" class="quiet" hidden>Alle anzeigen</button>
+        </div>
+        <p id="empty" class="muted" hidden></p>
+        <ul class="events" id="upcoming"></ul>
+        <button type="button" id="add-day" class="secondary" hidden>Termin für diesen Tag</button>
+        <details id="past-box" hidden>
+          <summary id="past-summary"></summary>
+          <ul class="events" id="past"></ul>
+        </details>
+      </section>
+
+      <dialog id="editor" aria-labelledby="form-title">
+        <h2 id="form-title">Termin hinzufügen</h2>
+        <form id="form" class="form-grid">
+          <div class="wide">
+            <label for="t-title">Titel</label>
+            <input id="t-title" maxlength="120" required autofocus autocomplete="off" placeholder="z. B. Mündliche Prüfung CS4030">
+          </div>
+          <div>
+            <label for="t-date">Datum</label>
+            <input id="t-date" type="date" required>
+          </div>
+          <div>
+            <label for="t-time">Uhrzeit (optional)</label>
+            <input id="t-time" type="time">
+          </div>
+          <div>
+            <label for="t-end">Enddatum (optional)</label>
+            <input id="t-end" type="date">
+          </div>
+          <div>
+            <label for="t-kind">Art</label>
+            <select id="t-kind"></select>
+          </div>
+          <div class="wide">
+            <label for="t-note">Notiz (optional)</label>
+            <input id="t-note" maxlength="300" autocomplete="off">
+          </div>
+          <div class="wide">
+            <p class="error" id="form-error" hidden></p>
+            <div class="form-actions">
+              <button type="button" id="cancel" class="secondary">Abbrechen</button>
+              <button type="submit">Hinzufügen</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </div>
+  <script src="shell.js"></script>
+  <script src="termine.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+/* The checklist's side column: deadlines, the week's plans, AI news, then the history (locked.css). */
+.side { display: grid; min-width: 0; gap: var(--section-gap); --tint: var(--ink); }
+.side-panels { display: grid; min-width: 0; gap: var(--section-gap); }
+.panel { min-width: 0; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.panel-link { color: var(--ink-2); font-size: 13px; font-weight: 550; text-decoration: none; white-space: nowrap; }
+.panel-link:hover { color: var(--ink); }
+.panel-link::after { content: " →"; }
+.panel-note { color: var(--ink-3); font-size: 12.5px; text-align: right; }
+.panel-empty { margin: 0 0 4px; color: var(--ink-2); font-size: 14px; }
+.side .error { margin: 8px 0 0; font-size: 13.5px; }
+
+/* Short calendar dates keep the event titles aligned, even for long countdowns. */
+.termine-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 16px; }
+.termin {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 14px;
+  font-size: 14px; line-height: 1.4;
+}
+.termin-when { display: grid; justify-items: center; color: var(--ink-2); font-size: 12px; }
+.termin-when strong { color: var(--ink); font-size: 19px; font-weight: 600; line-height: 1.1; }
+.termin-text { display: grid; gap: 2px; min-width: 0; }
+.termin-title { overflow-wrap: anywhere; font-weight: 550; }
+.termin-meta { color: var(--ink-2); font-size: 13px; }
+.termin-meta::before {
+  content: ""; display: inline-block; vertical-align: 1px; margin-right: 6px;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--kind);
+}
+.termin.soon .termin-meta { color: var(--ink); font-weight: 600; }
+.add-open { margin: 14px 0 -8px -10px; font-size: 13px; }
+.add-form { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.add-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; }
+.add-form .actions { margin-top: 4px; }
+.side select.field { appearance: auto; }
+
+/* The week's plans */
+.todo-list { margin: 0; padding: 0; list-style: none; }
+.todo { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start; padding: 10px 0; font-size: 14px; line-height: 1.4; }
+.todo + .todo { border-top: 1px solid var(--hair); }
+.todo-text { padding-top: 3px; overflow-wrap: anywhere; transition: color 150ms ease; }
+.todo-check {
+  display: grid; place-items: center; width: 21px; height: 21px; margin-top: 3px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent);
+  color: transparent; cursor: pointer; transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+.todo-check::after { content: ""; position: absolute; width: 40px; height: 40px; } /* larger tap target */
+.todo-check { position: relative; }
+.todo-check svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.todo-check:hover { box-shadow: inset 0 0 0 1.75px var(--ink-2); color: var(--ink-3); }
+.todo.done .todo-check { background: var(--go); box-shadow: none; color: var(--on-go); }
+.todo.done .todo-text { color: var(--ink-3); text-decoration: line-through; }
+.todo-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: 12px; position: relative; }
+.todo-add .field { grid-column: 1 / -1; padding-right: 48px; font-size: 14px; min-height: 44px; }
+.todo-add .btn { position: absolute; right: 6px; justify-content: center; width: 32px; min-height: 32px; padding: 0; }
+.todo-add .btn::after { content: ""; position: absolute; inset: -6px; }
+.todo-add:has(input:placeholder-shown) .btn { background: transparent; color: var(--ink-2); }
+.todo-add .btn svg { width: 16px; height: 16px; margin: 0; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+
+.papers-due {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding: 0 0 12px; border-bottom: 1px solid var(--hair);
+  color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none;
+}
+.papers-due:hover { text-decoration: underline; text-underline-offset: 3px; }
+.papers-due svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--t-sand); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* AI news headlines */
+.news-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; }
+.news-points li { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.news-points li + li { padding-top: 10px; border-top: 1px solid var(--hair); }
+.news-meta { margin: -8px 0 12px; color: var(--ink-2); font-size: 13px; }
+
+@media (min-width: 641px) and (max-width: 920px) {
+  /* Tablet upright: the panels side by side, history below. */
+  .side-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}

@@ -418,7 +418,14 @@ class LockService:
         if minutes and started is None:
             return {**base, "done": False, "detail": f"{minutes} Minuten, dann ein Satz dazu",
                     "state": "idle", "remaining_seconds": minutes * 60}
-        remaining = max(0, round(started + minutes * 60 - self.clock())) if minutes else 0
+        # A pause pushes the end back by its length; while paused, time stands still at paused_at.
+        remaining = 0
+        if minutes:
+            now = timer.get("paused_at", self.clock())
+            remaining = max(0, round(started + minutes * 60 + timer.get("paused_seconds", 0) - now))
+        if remaining and "paused_at" in timer:
+            return {**base, "done": False, "remaining_seconds": remaining, "state": "paused",
+                    "detail": "Pausiert"}
         return {**base, "done": False, "remaining_seconds": remaining,
                 "state": "running" if remaining else "note",
                 "detail": "Timer läuft" if remaining else task["prompt"]}
@@ -600,6 +607,27 @@ class LockService:
         with self.lock:
             today = self._today()
             today.setdefault("timers", {}).setdefault(task_id, {}).setdefault("started_at", self.clock())
+            self._save_state()
+            return self._timer_status(task, today)
+
+    def pause_task(self, task_id):
+        task = self._timer_task(task_id)
+        with self.lock:
+            today = self._today()
+            if self._timer_status(task, today)["state"] != "running":
+                raise ValueError("Der Timer läuft gerade nicht")
+            today["timers"][task_id]["paused_at"] = self.clock()
+            self._save_state()
+            return self._timer_status(task, today)
+
+    def resume_task(self, task_id):
+        task = self._timer_task(task_id)
+        with self.lock:
+            today = self._today()
+            if self._timer_status(task, today)["state"] != "paused":
+                raise ValueError("Der Timer ist nicht pausiert")
+            timer = today["timers"][task_id]
+            timer["paused_seconds"] = timer.get("paused_seconds", 0) + self.clock() - timer.pop("paused_at")
             self._save_state()
             return self._timer_status(task, today)
 

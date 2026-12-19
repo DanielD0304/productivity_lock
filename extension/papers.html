@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Lesepfad</title>
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="papers.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <div class="page">
+    <header class="atlas">
+      <div>
+        <h1>Lesepfad</h1>
+        <p class="summary" id="summary">Wird geladen …</p>
+        <p class="error" id="load-error" hidden></p>
+      </div>
+      <div class="sky" id="sky">
+        <svg id="ribbon" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="stars" role="group" aria-label="Paper direkt auswählen"></div>
+        <span id="sky-caption"></span>
+      </div>
+      <section class="review-box" id="review-box" hidden>
+        <div>
+          <h2>Heute wiederholen</h2>
+
+        </div>
+        <ul class="review-list" id="review-list"></ul>
+      </section>
+    </header>
+
+    <main>
+      <nav class="library" aria-label="Themen">
+        <h2>Themen</h2>
+        <div class="lines" id="lines"></div>
+      </nav>
+      <section class="path" id="path" aria-label="Lesepfade, zum Wechseln wischen">
+        <nav class="switcher">
+          <button class="arrow" id="prev" type="button" aria-label="Vorherige Linie">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
+          </button>
+          <div class="switch-title">
+            <select id="topic" aria-label="Thema wählen"></select>
+            <strong id="path-title"></strong>
+            <span class="path-source" id="path-source"></span>
+          </div>
+          <button class="arrow" id="next" type="button" aria-label="Nächste Linie">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>
+          </button>
+        </nav>
+        <div class="track" id="track"></div>
+      </section>
+
+      <aside class="panel" id="panel" hidden>
+        <button id="back-path" type="button" class="quiet back-path">Zurück zur Auswahl</button>
+        <div class="paper-cover">
+          <div class="panel-band">
+            <span class="station-no" id="p-no" aria-hidden="true"></span>
+            <p class="meta" id="p-meta"></p>
+            <svg id="orbit" viewBox="-80 -50 160 100" aria-hidden="true"></svg>
+          </div>
+          <h2 id="p-title"></h2>
+          <p class="source"><span id="p-source"></span></p>
+          <a class="open-paper" id="p-link" target="_blank" rel="noreferrer">
+            Paper öffnen
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L16 8M9.5 8H16v6.5"/></svg>
+          </a>
+          <button type="button" id="write-mode" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+            <span>Schreibmodus</span>
+          </button>
+        </div>
+        <div id="paper-context">
+          <p class="meta" id="p-elsewhere" hidden></p>
+
+          <h3>Warum lesen</h3>
+          <p id="p-why"></p>
+
+          <div id="p-related-box">
+            <h3>Bezüge</h3>
+            <ul class="related" id="p-related"></ul>
+          </div>
+        </div>
+
+        <div class="notes" id="p-notes" hidden>
+          <h3 id="p-read-on"></h3>
+          <h4>Kernaussage</h4>
+          <p id="p-summary"></p>
+          <h4 id="p-takeaway-head">Mitgenommen</h4>
+          <p id="p-takeaway"></p>
+          <p class="meta reviews" id="p-reviews" hidden></p>
+          <button class="quiet" id="p-edit" type="button">Notizen bearbeiten</button>
+          <button class="quiet" id="p-unread" type="button">Haken entfernen</button>
+        </div>
+
+        <form id="r-form" hidden>
+          <h3>Wiederholen</h3>
+          <p class="hint" id="r-hint">Deine Notizen bleiben verdeckt. Was war die Kernaussage, und was nimmst du daraus mit?</p>
+          <div class="writing-head">
+            <label for="r-recall">Aus dem Kopf</label>
+            <p class="count" id="r-count"></p>
+          </div>
+          <textarea id="r-recall" placeholder="Was ist dir im Gedächtnis geblieben?" aria-describedby="r-count" rows="5" maxlength="3000"></textarea>
+          <button id="r-compare" type="submit">Mit meiner Notiz vergleichen</button>
+          <div id="r-result" hidden>
+            <h4>Deine Notiz damals</h4>
+            <p id="r-old-summary"></p>
+            <p class="meta" id="r-old-takeaway"></p>
+            <h4>Wie gut saß es?</h4>
+            <div class="ratings">
+              <button type="button" data-rating="sitzt">Sitzt</button>
+              <button type="button" data-rating="teilweise">Teilweise</button>
+              <button type="button" data-rating="vergessen">Vergessen</button>
+            </div>
+          </div>
+          <p class="error" id="r-error" hidden></p>
+        </form>
+
+        <form id="p-form" hidden>
+          <h3>Eigene Notizen</h3>
+          <p class="hint">Fasse das Paper aus dem Gedächtnis zusammen.</p>
+          <div class="writing-head">
+            <label for="p-summary-input">Kernaussage</label>
+            <p class="count" id="p-summary-count"></p>
+          </div>
+          <textarea id="p-summary-input" placeholder="Die wichtigste Idee in deinen Worten …" aria-describedby="p-summary-count" rows="5" maxlength="3000"></textarea>
+          <div class="writing-head">
+            <label for="p-takeaway-input" id="p-takeaway-label">Was nimmst du mit?</label>
+            <p class="count" id="p-takeaway-count"></p>
+          </div>
+          <textarea id="p-takeaway-input" placeholder="Ein Gedanke für die Uni, ein Projekt oder dich …" aria-describedby="p-takeaway-count" rows="3" maxlength="3000"></textarea>
+          <p class="error" id="p-error" hidden></p>
+          <button id="p-submit" type="submit">Als gelesen abhaken</button>
+          <button class="quiet" id="p-cancel" type="button" hidden>Abbrechen</button>
+        </form>
+      </aside>
+    </main>
+  </div>
+  <script src="shell.js"></script>
+  <script src="papers.js"></script>
+</body>
+</html>

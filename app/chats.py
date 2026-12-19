@@ -12,6 +12,8 @@ import urllib.parse
 from . import checks
 
 WEEK_DAYS = 7
+# Plans added or ticked on the checklist (app/pages.py) share the Wochenreview's log but are no review.
+NOT_A_SESSION = "todo"
 # id -> checklist title, Claude Code skill the button opens, and the modes a session can have.
 CHATS = {
     "lernchat": {"title": "Lernchat", "skill": "/lernchat", "modes": ("lernen", "quiz", "feynman", "simulation")},
@@ -162,6 +164,8 @@ def read_sessions(path, rollover_hour):
     for line in lines:
         try:
             entry = json.loads(line)
+            if entry.get("mode") == NOT_A_SESSION:
+                continue
             moment = dt.datetime.fromisoformat(entry["at"])
             sessions.append({
                 "day": checks.logical_date(moment, rollover_hour),
@@ -295,7 +299,8 @@ class Launcher:
             return False
         for line in lines:
             try:
-                if float(json.loads(line)["score"]) >= self.min_score:
+                entry = json.loads(line)
+                if entry.get("mode") != NOT_A_SESSION and float(entry["score"]) >= self.min_score:
                     return True
             except (ValueError, KeyError, TypeError):
                 continue

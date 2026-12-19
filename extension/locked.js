@@ -1,5 +1,5 @@
-// Served by the service (PC or phone) the page asks its own origin; inside the extension it asks the PC.
-const API = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:47615";
+// Where the service is (PC, phone or the extension's own copy) comes from shell.js.
+const API = PLOCK.api;
 const POLL_MS = 3000;
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -21,7 +21,6 @@ const TASK_STYLE = {
 };
 const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
 const FALLBACK_TINTS = ["var(--t-blue)", "var(--t-sand)", "var(--t-green)", "var(--t-amber)", "var(--t-violet)", "var(--t-graphite)"];
-const THEME_KEY = "plock-theme";
 const ICONS = {
   cards: '<rect x="4" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A2.5 2.5 0 0 1 20 6.5V16"/>',
   code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/>',
@@ -84,7 +83,7 @@ function createRow(id, check, index) {
     row.querySelector(".joker-error").hidden = true;
     row.querySelector(".joker-open").hidden = open;
     jokerForm.hidden = !open;
-    if (open) row.querySelector(".joker-reason").focus();
+    row.querySelector(open ? ".joker-reason" : ".joker-open").focus();
   };
   row.querySelector(".joker-open").addEventListener("click", () => setJokerOpen(true));
   row.querySelector(".joker-cancel").addEventListener("click", () => setJokerOpen(false));
@@ -103,10 +102,19 @@ function createRow(id, check, index) {
       error.hidden = false;
     }
   });
-  row.querySelector(".start").addEventListener("click", async () => {
-    await post(`/tasks/${id}/start`);
-    await refresh();
-  });
+  for (const step of ["start", "pause", "resume"]) {
+    row.querySelector(`.${step}`).addEventListener("click", async () => {
+      const error = row.querySelector(".action-error");
+      error.hidden = true;
+      try {
+        await post(`/tasks/${id}/${step}`);
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+      await refresh();
+    });
+  }
   row.querySelector(".note-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const error = row.querySelector(".note-error");
@@ -126,6 +134,7 @@ function createRow(id, check, index) {
 function renderTask(id, check, index) {
   const row = $(`task-${id}`) || createRow(id, check, index);
   row.classList.toggle("done", check.done);
+  row.classList.toggle("optional", !check.done && Boolean(check.optional));
   row.querySelector(".task-title").textContent = check.title;
   const detail = row.querySelector(".detail");
   detail.textContent = check.detail;
@@ -144,7 +153,12 @@ function renderTask(id, check, index) {
   const link = row.querySelector(".hint-link");
   link.hidden = !check.link || finished;
   link.textContent = check.link_text || "";
-  if (check.link) link.href = check.link;
+  if (check.link) {
+    // "/papers" and the like are the service's own pages: same window, on the PC or the phone.
+    const own = check.link.startsWith("/");
+    link.href = own ? API + check.link : check.link;
+    link.target = own ? "" : "_blank";
+  }
 
   const action = row.querySelector(".action");
   action.hidden = !check.action_path;
@@ -152,7 +166,7 @@ function renderTask(id, check, index) {
   action.dataset.path = check.action_path || "";
 
   const jokerNote = check.joker.left > 0 ? "Joker frei diese Woche" : "Joker diese Woche verbraucht";
-  const canJoker = !check.done && check.joker.left > 0 && check.joker.per_week > 0;
+  const canJoker = !check.done && !check.optional && check.joker.left > 0 && check.joker.per_week > 0;
   const jokerOpen = canJoker && row.dataset.jokerOpen === "1";
   row.classList.toggle("excused", check.joker_used);
   row.querySelector(".joker-open").hidden = !canJoker || jokerOpen;
@@ -162,11 +176,16 @@ function renderTask(id, check, index) {
   row.querySelector(".start").hidden = check.state !== "idle";
   row.querySelector(".note-form").hidden = check.state !== "note";
   row.querySelector(".note-label").textContent = check.prompt || "";
-  row.querySelector(".timer").hidden = check.state !== "running";
+  row.querySelector(".pause").hidden = check.state !== "running";
+  row.querySelector(".resume").hidden = check.state !== "paused";
+  row.classList.toggle("paused", check.state === "paused");
+  const timer = row.querySelector(".timer");
+  timer.hidden = check.state !== "running" && check.state !== "paused";
   if (check.state === "running") {
     timerEnds.set(id, Date.now() + check.remaining_seconds * 1000);
   } else {
     timerEnds.delete(id);
+    if (check.state === "paused") timer.textContent = formatTime(check.remaining_seconds);
   }
 }
 
@@ -186,7 +205,7 @@ function renderRing(ids, checks) {
     ring.replaceChildren();
     const radius = 90;
     const circumference = 2 * Math.PI * radius;
-    const gap = ids.length > 1 ? 24 : 0; // Covers the round caps plus a visible gap.
+    const gap = ids.length > 1 ? 20 : 0; // Covers the round caps plus a visible gap.
     const length = Math.max(1, circumference / ids.length - gap);
     ids.forEach((id, index) => {
       const tint = $(`task-${id}`).dataset.tint;
@@ -314,7 +333,9 @@ function renderDate() {
 
 async function render(status) {
   const ids = Object.keys(status.checks);
-  const checks = Object.values(status.checks);
+  // Optional tasks (free today) count only once they are done: never ticked by themselves, never blocking.
+  const counted = ids.filter((id) => status.checks[id].done || !status.checks[id].optional);
+  const checks = counted.map((id) => status.checks[id]);
   const finished = checks.filter((check) => check.done).length;
   const allDone = finished === checks.length;
   $("offline").hidden = true;
@@ -323,10 +344,15 @@ async function render(status) {
   $("progress").textContent = lede(checks.length - finished);
   $("state").textContent = status.unlocked ? "Frei" : "Gesperrt";
   $("title").textContent = title(allDone);
-  document.body.classList.toggle("unlocked", allDone);
+  document.body.classList.toggle("unlocked", status.unlocked);
+  // A task can leave the list during the day (the Wochenreview once done this week).
+  for (const row of $("tasks").querySelectorAll(".task")) {
+    if (!(row.id.slice("task-".length) in status.checks)) row.remove();
+  }
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
-  renderRing(ids, status.checks);
+  renderRing(counted, status.checks);
   renderHistory(status.history, status.day);
+  PLOCK_SIDE.render(status.side);
   renderDate();
   tickTimers();
   if (status.unlocked && !wasUnlocked && inExtension) {
@@ -375,37 +401,8 @@ $("refresh").addEventListener("click", async () => {
   setTimeout(() => button.classList.remove("spin"), 500);
 });
 $("month-prev").addEventListener("click", () => moveMonth(-1));
+PLOCK_SIDE.wire(post, refresh);
 
-// Light, dark or whatever the system says; the choice is remembered on this device.
-function applyTheme(choice) {
-  if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
-  else delete document.documentElement.dataset.theme;
-  for (const button of document.querySelectorAll("[data-theme-choice]")) {
-    button.setAttribute("aria-checked", String(button.dataset.themeChoice === (choice || "system")));
-  }
-}
-
-function storedTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) || "system";
-  } catch {
-    return "system";
-  }
-}
-
-for (const button of document.querySelectorAll("[data-theme-choice]")) {
-  button.addEventListener("click", () => {
-    const choice = button.dataset.themeChoice;
-    try {
-      if (choice === "system") localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, choice);
-    } catch {
-      // Storage blocked: the choice holds until the page reloads.
-    }
-    applyTheme(choice);
-  });
-}
-applyTheme(storedTheme());
 $("month-next").addEventListener("click", () => moveMonth(1));
 
 renderDate();
