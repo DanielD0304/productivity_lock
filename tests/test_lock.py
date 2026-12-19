@@ -269,6 +269,28 @@ class ServiceTest(ServiceBase):
         self.clock.advance(600)
         self.assertEqual(self.make_service().status()["checks"]["reading"]["remaining_seconds"], 600)
 
+    def test_pause_stops_the_timer_until_resumed(self):
+        self.service.start_task("reading")
+        self.clock.advance(300)
+        self.assertEqual(self.service.pause_task("reading")["state"], "paused")
+        self.clock.advance(3600)
+        check = self.make_service().status()["checks"]["reading"]
+        self.assertEqual((check["state"], check["remaining_seconds"]), ("paused", 900))
+        self.assertEqual(self.service.resume_task("reading")["remaining_seconds"], 900)
+        self.service.pause_task("reading")
+        self.clock.advance(60)
+        self.service.resume_task("reading")
+        self.clock.advance(899)
+        self.assertEqual(self.service.status()["checks"]["reading"]["remaining_seconds"], 1)
+        self.clock.advance(1)
+        self.assertEqual(self.service.status()["checks"]["reading"]["state"], "note")
+
+    def test_pause_only_while_running(self):
+        with self.assertRaisesRegex(ValueError, "läuft"):
+            self.service.pause_task("reading")
+        with self.assertRaisesRegex(ValueError, "pausiert"):
+            self.service.resume_task("reading")
+
     def test_note_must_be_real(self):
         self.service.start_task("reading")
         self.clock.advance(20 * 60)

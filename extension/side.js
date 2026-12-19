@@ -1,0 +1,165 @@
+// The side column of the checklist: next deadlines, the week's plans from the Wochenreview, the AI news headlines.
+// locked.js hands over status.side on every poll; lists are only rebuilt when their content changed, so a field
+// being typed in keeps its focus and text.
+const PLOCK_SIDE = (() => {
+  const $ = (id) => document.getElementById(id);
+  const keys = {};
+  let post = null;
+  let refresh = null;
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function changed(name, value) {
+    const key = JSON.stringify(value ?? null);
+    if (keys[name] === key) return false;
+    keys[name] = key;
+    return true;
+  }
+
+  function countdown(event) {
+    if (event.state === "running") {
+      if (!event.end) return "heute";
+      if (event.end_days === 0) return "endet heute";
+      return `noch ${event.end_days} ${event.end_days === 1 ? "Tag" : "Tage"}`;
+    }
+    return event.days === 1 ? "morgen" : `in ${event.days} Tagen`;
+  }
+
+  const monthLabel = new Intl.DateTimeFormat("de-DE", { month: "short" });
+
+  function renderTermine(events) {
+    if (!changed("termine", events)) return;
+    const list = events || [];
+    $("termine-empty").hidden = list.length > 0;
+    $("termine-list").replaceChildren(...list.map((event) => {
+      const item = element("li", "termin");
+      item.style.setProperty("--kind", `var(--kind-${event.kind}, var(--ink-3))`);
+      item.classList.toggle("soon", event.state === "running" || event.days <= 7);
+      const start = new Date(event.date + "T12:00:00");
+      const when = element("time", "termin-when");
+      when.dateTime = event.date;
+      when.append(element("strong", "", start.getDate()), monthLabel.format(start).replace(".", ""));
+      const text = element("span", "termin-text");
+      text.append(element("span", "termin-title", event.title));
+      const meta = [countdown(event)];
+      if (event.time) meta.push(event.time + " Uhr");
+      if (event.end) {
+        const end = new Date(event.end + "T12:00:00");
+        meta.push("bis " + end.toLocaleDateString("de-DE", { day: "numeric", month: "short" }));
+      }
+      text.append(element("span", "termin-meta", meta.join(" · ")));
+      item.append(when, text);
+      return item;
+    }));
+  }
+
+  function renderTodos(todos, due) {
+    if (changed("papers_due", due)) {
+      $("papers-due").hidden = !due;
+      $("papers-due-text").textContent = due === 1 ? "1 Paper ist zum Wiederholen fällig" : `${due} Paper sind zum Wiederholen fällig`;
+    }
+    if (!changed("todos", todos)) return;
+    const list = todos || [];
+    $("todo-empty").hidden = list.length > 0;
+    $("todo-list").replaceChildren(...list.map((todo) => {
+      const item = element("li", "todo");
+      const check = element("button", "todo-check");
+      check.type = "button";
+      check.setAttribute("aria-label", `Erledigt: ${todo.text}`);
+      check.title = "Erledigt";
+      check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
+      check.addEventListener("click", () => finishTodo(item, todo.text));
+      item.append(check, element("span", "todo-text", todo.text));
+      return item;
+    }));
+  }
+
+  function renderNews(news) {
+    if (!changed("news", news)) return;
+    $("news").hidden = !news || !news.points.length;
+    if ($("news").hidden) return;
+    const [, month, day] = news.day.split("-").map(Number);
+    $("news-meta").textContent = `${news.today ? "Heute" : `Vom ${day}.${month}.`}${news.read ? " · gelesen" : ""}`;
+    $("news-points").replaceChildren(...news.points.map((point) => element("li", "", point)));
+  }
+
+  async function finishTodo(item, text) {
+    $("todo-error").hidden = true;
+    item.classList.add("done");
+    try {
+      await post("/todos/done", { text });
+      await refresh();
+    } catch (failure) {
+      item.classList.remove("done");
+      $("todo-error").textContent = failure.message;
+      $("todo-error").hidden = false;
+    }
+  }
+
+  function render(side) {
+    if (!side) return;
+    $("side-panels").hidden = false;
+    renderTermine(side.termine);
+    renderTodos(side.todos, side.papers_due);
+    renderNews(side.news);
+  }
+
+  function setTerminOpen(open) {
+    $("termin-form").hidden = !open;
+    $("termin-open").hidden = open;
+    $("termin-error").hidden = true;
+    if (!open) $("termin-open").focus();
+    if (open) {
+      if (!$("termin-date").value) $("termin-date").value = new Date().toLocaleDateString("sv-SE");
+      $("termin-title").focus();
+    }
+  }
+
+  function wire(postFn, refreshFn) {
+    post = postFn;
+    refresh = refreshFn;
+    // The checklist can also be the extension's own copy; the pages only exist on the service.
+    for (const link of document.querySelectorAll("a[data-page]")) link.href = PLOCK.api + link.dataset.page;
+
+    $("todo-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      $("todo-error").hidden = true;
+      try {
+        await post("/todos", { text: $("todo-text").value });
+        $("todo-text").value = "";
+        await refresh();
+      } catch (failure) {
+        $("todo-error").textContent = failure.message;
+        $("todo-error").hidden = false;
+      }
+    });
+
+    $("termin-open").addEventListener("click", () => setTerminOpen(true));
+    $("termin-cancel").addEventListener("click", () => setTerminOpen(false));
+    $("termin-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      $("termin-error").hidden = true;
+      try {
+        await post("/termine", {
+          title: $("termin-title").value,
+          date: $("termin-date").value,
+          time: $("termin-time").value,
+          kind: $("termin-kind").value,
+        });
+        $("termin-form").reset();
+        setTerminOpen(false);
+        await refresh();
+      } catch (failure) {
+        $("termin-error").textContent = failure.message;
+        $("termin-error").hidden = false;
+      }
+    });
+  }
+
+  return { render, wire };
+})();

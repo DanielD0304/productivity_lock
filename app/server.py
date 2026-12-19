@@ -15,13 +15,18 @@ EXTENSION_ORIGIN = "chrome-extension://iffidaehabffcfgopiclobadkcmlkeml"
 MAX_BODY_BYTES = 10_000
 PHONE_PORT = 47616
 TOKEN_COOKIE = "plock_token"
-TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|finish|joker)$")
+TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker)$")
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
+PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|unread|review)$")
+TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
+NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HTML, SCRIPT, STYLE = "text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/css; charset=utf-8"
 STATIC_FILES = {
-    "/": ("locked.html", "text/html; charset=utf-8"),
-    "/locked.js": ("locked.js", "text/javascript; charset=utf-8"),
-    "/locked.css": ("locked.css", "text/css; charset=utf-8"),
-    "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
+    "/": ("locked.html", HTML),
+    **{f"/{page}": (f"{page}.html", HTML) for page in ("papers", "termine", "news")},
+    **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("locked", "theme", "shell", "side", "papers", "termine", "news")},
+    **{f"/{name}.css": (f"{name}.css", STYLE)
+       for name in ("locked", "tokens", "theme", "shell", "side", "pages", "papers", "news")},
     "/fonts/host-grotesk-latin.woff2": ("fonts/host-grotesk-latin.woff2", "font/woff2"),
     "/fonts/host-grotesk-latin-ext.woff2": ("fonts/host-grotesk-latin-ext.woff2", "font/woff2"),
 }
@@ -33,7 +38,7 @@ class LockServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, service, static_dir, port=PORT, launchers=None, host="127.0.0.1", token=None,
-                 phone=None, apk_dir=None):
+                 phone=None, apk_dir=None, pages=None):
         """With a token the server is the phone's access: any host, but every request needs the token."""
         super().__init__((host, port), Handler)
         self.service = service
@@ -42,6 +47,7 @@ class LockServer(ThreadingHTTPServer):
         self.token = token
         self.phone = phone or {}
         self.apk_dir = apk_dir if token else None
+        self.pages = pages
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -109,9 +115,13 @@ class Handler(BaseHTTPRequestHandler):
                 check = status["checks"].get(chat_id)
                 if check and launcher.running():
                     check.update(action_path=f"/chats/{chat_id}/stop", action_text=f"{check['title']} beenden")
+            if self.server.pages:
+                status["side"] = self.server.pages.side()
             if self.server.token:
                 self._phone_status(status)
             self._send_json(200, status)
+        elif url.path in ("/papers/data", "/termine/data", "/news/data") and self.server.pages:
+            self._pages_get(url)
         elif url.path in ("/app/version", "/app/latest.apk") and self.server.apk_dir:
             self._send_app(url.path)
         elif url.path in STATIC_FILES:
@@ -126,6 +136,51 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         else:
             self._send_json(404, {"error": "Nicht gefunden"})
+
+    def _pages_get(self, url):
+        pages = self.server.pages
+        try:
+            if url.path == "/news/data":
+                day = parse_qs(url.query).get("day", [None])[0]
+                if day is not None and not NEWS_DAY.match(day):
+                    raise ValueError("Ungültiges Datum")
+                payload = pages.news(day)
+            else:
+                payload = pages.papers() if url.path == "/papers/data" else pages.termine()
+            self._send_json(200, payload)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self._send_json(404, {"error": str(error)})
+
+    def _pages_post(self, body):
+        """Answers the pages' routes; False for every other path."""
+        pages = self.server.pages
+        if not pages:
+            return False
+        paper_route = PAPER_ROUTE.match(self.path)
+        delete_route = TERMIN_DELETE_ROUTE.match(self.path)
+        if paper_route and paper_route[2] == "read":
+            result = pages.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
+        elif paper_route and paper_route[2] == "unread":
+            result = pages.unread_paper(paper_route[1])
+        elif paper_route:
+            result = pages.review_paper(paper_route[1], body.get("recall"), body.get("rating"))
+        elif delete_route:
+            result = pages.delete_termin(delete_route[1])
+        elif self.path == "/termine":
+            result = pages.add_termin(body)
+        elif self.path == "/todos":
+            result = pages.add_todo(body.get("text"))
+        elif self.path == "/todos/done":
+            result = pages.finish_todo(body.get("text"))
+        elif self.path == "/news/read":
+            day = body.get("day")
+            if not isinstance(day, str) or not NEWS_DAY.match(day):
+                raise ValueError("Ungültiges Datum")
+            result = pages.mark_news_read(day)
+        else:
+            return False
+        self._send_json(200, result)
+        return True
 
     def _latest_apk(self):
         """The APK Gradle built last, with the version it carries; None when there is none."""
@@ -196,6 +251,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Ungültige Anfrage")
             if task_route and task_route[2] == "start":
                 self._send_json(200, service.start_task(task_route[1]))
+            elif task_route and task_route[2] == "pause":
+                self._send_json(200, service.pause_task(task_route[1]))
+            elif task_route and task_route[2] == "resume":
+                self._send_json(200, service.resume_task(task_route[1]))
             elif (task_route and task_route[2] == "finish" and self.server.token
                   and service.task_kind(task_route[1]) == "browser_time"):
                 raise ValueError("Diese Aufgabe zählt nur am PC")
@@ -215,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     launcher.stop()
                 self._send_json(200, {"ok": True})
-            else:
+            elif not self._pages_post(body):
                 self._send_json(404, {"error": "Nicht gefunden"})
         except ValueError as error:
             self._send_json(400, {"error": str(error)})

@@ -14,7 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from app import checks, chats  # noqa: E402
+from app.pages import Pages  # noqa: E402
 from app.service import chat_settings  # noqa: E402
+from scripts.termin import print_upcoming  # noqa: E402
 
 
 def split(text):
@@ -98,9 +100,6 @@ Schreib hier hinein, was gerade ansteht. Claude liest die Datei bei jedem Wochen
 ## Gerade los
 - 
 
-## Termine und Fristen
-- 
-
 ## Ziele für die nächsten Monate
 - 
 """
@@ -135,6 +134,12 @@ def print_week(config, today):
     print(f"== Kontext ({kontext})")
     with open(kontext, encoding="utf-8") as file:
         print(file.read().strip())
+
+    print("\n== Termine (data/termine.json, neue mit scripts/termin.py add)")
+    try:
+        print_upcoming(Pages(config, ROOT, data), limit=10)
+    except (OSError, ValueError) as error:
+        print(f"Termine konnten nicht gelesen werden: {error}")
 
     print(f"\n== Checkliste diese Woche (ab {monday.isoformat()})")
     try:

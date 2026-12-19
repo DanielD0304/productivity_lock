@@ -14,7 +14,8 @@ langen Listen vorlesen, die der Nutzer selbst sehen kann.
 
 `python scripts/chat.py wochenreview status` ausführen. Es zeigt:
 - die **offenen Vorhaben** aus früheren Reviews (alles, was noch nicht als erledigt eingetragen ist),
-- den **Kontext** aus `data/kontext.md`: was gerade ansteht, Termine, Ziele. Der Nutzer pflegt die Datei selbst,
+- den **Kontext** aus `data/kontext.md`: was gerade ansteht und Ziele. Der Nutzer pflegt die Datei selbst,
+- die **Termine** aus `data/termine.json` (die nächsten auch auf der Checkliste),
 - die **Checkliste der Woche** pro Tag mit Jokern, wie oft Wochenaufgaben (Projekt, Paper) gemacht wurden,
 - die **Notizen** der Woche (Lesen, Paper, Pimsleur …) und die **Chats**.
 
@@ -32,7 +33,9 @@ raus, Neues kommt dazu. Sag dem Nutzer, was du dort geändert hast.
 
 ## 3. Nächste Woche (5–10 Minuten)
 
-1. Frag nach den festen Terminen der nächsten Woche, sofern sie nicht im Kontext stehen.
+1. Frag nach den festen Terminen der nächsten Wochen, sofern sie nicht unter Termine stehen. Neue trägst du ein mit
+   `python scripts/termin.py add --date JJJJ-MM-TT --title "…" --kind frist|pruefung|treffen|reise|geburtstag|meilenstein`
+   (optional `--time 14:00`, `--end JJJJ-MM-TT`, `--note "…"`). Termine gehören nicht in `data/kontext.md`.
 2. Plane mit dem Nutzer **3 bis 5 Vorhaben**. Jedes ist konkret und am Ende der Woche eindeutig erledigt oder nicht
    („pokerschule: Lektion zu Pot Odds schreiben“, nicht „an Pokerschule arbeiten“). Mindestens eins aus den Projekten,
    wenn der Kontext nichts Dringenderes nennt.
@@ -50,4 +53,6 @@ python scripts/chat.py wochenreview log --subject woche --mode review --topic "K
 - `--weak` sind die **neuen Vorhaben** der nächsten Woche, getrennt mit `;`.
 - `--fixed` sind frühere Vorhaben, die jetzt **erledigt oder bewusst gestrichen** sind, wortgleich wie in `status`.
   Nur so verschwinden sie aus der Liste.
+- Die Vorhaben stehen auch auf der Checkliste unter „Vorhaben“. Dort kann der Nutzer sie unter der Woche abhaken und
+  neue ergänzen; `status` zeigt beides schon mit.
 - Der Score ist immer 1, es gibt nichts zu bestehen. Brich der Nutzer mitten im Review ab, trag nichts ein.

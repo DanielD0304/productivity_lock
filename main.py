@@ -10,6 +10,7 @@ import time
 
 from app.enforcer import Enforcer, run_loop
 from app.chats import CHATS, DesktopLauncher, Launcher
+from app.pages import Pages
 from app.phone import serve_phone
 from app.server import BASE_URL, LockServer
 from app.service import LockService
@@ -40,6 +41,7 @@ def main():
         config = json.load(file)
 
     service = LockService(config, args.data_dir)
+    pages = Pages(config, ROOT, args.data_dir)
     enforcer = Enforcer(config["blocked_processes"], config["game_process"])
 
     def make_launcher(chat_id, chat):
@@ -51,7 +53,7 @@ def main():
                         model=config.get("chat_model"))
 
     launchers = {chat_id: make_launcher(chat_id, chat) for chat_id, chat in CHATS.items() if config.get(chat_id)}
-    server = LockServer(service, os.path.join(ROOT, "extension"), launchers=launchers)
+    server = LockServer(service, os.path.join(ROOT, "extension"), launchers=launchers, pages=pages)
     threading.Thread(
         target=run_loop,
         args=(service, enforcer, BASE_URL + "/", args.dry_run, time.monotonic),
@@ -60,6 +62,7 @@ def main():
     threading.Thread(
         target=serve_phone,
         args=(service, os.path.join(ROOT, "extension"), config, args.data_dir),
+        kwargs={"pages": pages},
         daemon=True,
     ).start()
     if not args.dry_run:

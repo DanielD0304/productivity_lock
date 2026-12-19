@@ -1,0 +1,704 @@
+{
+  "default": "poker",
+  "papers": {
+    "adam": {
+      "short": "Adam",
+      "title": "Adam: A Method for Stochastic Optimization",
+      "source": "Kingma, Ba, 2014 · Einstieg",
+      "url": "https://arxiv.org/abs/1412.6980"
+    },
+    "resnet": {
+      "short": "ResNet",
+      "title": "Deep Residual Learning for Image Recognition",
+      "source": "He, Zhang, Ren, Sun, 2015 · Einstieg",
+      "url": "https://arxiv.org/abs/1512.03385"
+    },
+    "xgboost": {
+      "short": "XGBoost",
+      "title": "XGBoost: A Scalable Tree Boosting System",
+      "source": "Chen, Guestrin, 2016 · Mittel",
+      "url": "https://arxiv.org/abs/1603.02754"
+    },
+    "calib": {
+      "short": "Kalibrierung",
+      "title": "On Calibration of Modern Neural Networks",
+      "source": "Guo, Pleiss, Sun, Weinberger, 2017 · Mittel",
+      "url": "https://arxiv.org/abs/1706.04599"
+    },
+    "transformer": {
+      "short": "Transformer",
+      "title": "Attention Is All You Need",
+      "source": "Vaswani et al., 2017 · Mittel",
+      "url": "https://arxiv.org/abs/1706.03762"
+    },
+    "tabular": {
+      "short": "Bäume vs. Netze",
+      "title": "Why do tree-based models still outperform deep learning on tabular data?",
+      "source": "Grinsztajn, Oyallon, Varoquaux, 2022 · Mittel",
+      "url": "https://arxiv.org/abs/2207.08815"
+    },
+    "bert": {
+      "short": "BERT",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "source": "Devlin, Chang, Lee, Toutanova, 2018 · Einstieg",
+      "url": "https://arxiv.org/abs/1810.04805"
+    },
+    "gpt3": {
+      "short": "GPT-3",
+      "title": "Language Models are Few-Shot Learners",
+      "source": "Brown et al., 2020 · Einstieg",
+      "url": "https://arxiv.org/abs/2005.14165"
+    },
+    "scaling": {
+      "short": "Scaling Laws",
+      "title": "Scaling Laws for Neural Language Models",
+      "source": "Kaplan et al., 2020 · Mittel",
+      "url": "https://arxiv.org/abs/2001.08361"
+    },
+    "chinchilla": {
+      "short": "Chinchilla",
+      "title": "Training Compute-Optimal Large Language Models",
+      "source": "Hoffmann et al., 2022 · Mittel",
+      "url": "https://arxiv.org/abs/2203.15556"
+    },
+    "cot": {
+      "short": "Chain of Thought",
+      "title": "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",
+      "source": "Wei et al., 2022 · Einstieg",
+      "url": "https://arxiv.org/abs/2201.11903"
+    },
+    "instructgpt": {
+      "short": "InstructGPT",
+      "title": "Training language models to follow instructions with human feedback",
+      "source": "Ouyang et al., 2022 · Mittel",
+      "url": "https://arxiv.org/abs/2203.02155"
+    },
+    "flash": {
+      "short": "FlashAttention",
+      "title": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+      "source": "Dao, Fu, Ermon, Rudra, Ré, 2022 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/2205.14135"
+    },
+    "gptq": {
+      "short": "GPTQ",
+      "title": "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers",
+      "source": "Frantar, Ashkboos, Hoefler, Alistarh, 2022 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/2210.17323"
+    },
+    "cfr": {
+      "short": "CFR",
+      "title": "Regret Minimization in Games with Incomplete Information",
+      "source": "Zinkevich, Johanson, Bowling, Piccione, 2007 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Regret%20Minimization%20in%20Games%20with%20Incomplete%20Information%22"
+    },
+    "cepheus": {
+      "short": "Limit gelöst",
+      "title": "Heads-up limit hold'em poker is solved",
+      "source": "Bowling, Burch, Johanson, Tammelin, 2015 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Heads-up%20limit%20hold%27em%20poker%20is%20solved%22"
+    },
+    "dcfr": {
+      "short": "Discounted CFR",
+      "title": "Solving Imperfect-Information Games via Discounted Regret Minimization",
+      "source": "Brown, Sandholm, 2019 · Mittel",
+      "url": "https://arxiv.org/abs/1809.04040"
+    },
+    "deepstack": {
+      "short": "DeepStack",
+      "title": "DeepStack: Expert-Level Artificial Intelligence in No-Limit Poker",
+      "source": "Moravčík et al., 2017 · Mittel",
+      "url": "https://arxiv.org/abs/1701.01724"
+    },
+    "libratus": {
+      "short": "Libratus",
+      "title": "Superhuman AI for heads-up no-limit poker: Libratus beats top professionals",
+      "source": "Brown, Sandholm, 2018 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Superhuman%20AI%20for%20heads-up%20no-limit%20poker%3A%20Libratus%20beats%20top%20professionals%22"
+    },
+    "pluribus": {
+      "short": "Pluribus",
+      "title": "Superhuman AI for multiplayer poker",
+      "source": "Brown, Sandholm, 2019 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Superhuman%20AI%20for%20multiplayer%20poker%22"
+    },
+    "deepcfr": {
+      "short": "Deep CFR",
+      "title": "Deep Counterfactual Regret Minimization",
+      "source": "Brown, Lerer, Gross, Sandholm, 2019 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/1811.00164"
+    },
+    "rebel": {
+      "short": "ReBeL",
+      "title": "Combining Deep Reinforcement Learning and Search for Imperfect-Information Games",
+      "source": "Brown, Bakhtin, Lerer, Gong, 2020 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/2007.13544"
+    },
+    "fama": {
+      "short": "Effiziente Märkte",
+      "title": "Efficient Capital Markets: A Review of Theory and Empirical Work",
+      "source": "Fama, 1970 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Efficient%20Capital%20Markets%3A%20A%20Review%20of%20Theory%20and%20Empirical%20Work%22"
+    },
+    "parimutuel": {
+      "short": "Wettmärkte",
+      "title": "Anomalies: Parimutuel Betting Markets: Racetracks and Lotteries",
+      "source": "Thaler, Ziemba, 1988 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Anomalies%3A%20Parimutuel%20Betting%20Markets%3A%20Racetracks%20and%20Lotteries%22"
+    },
+    "predmarkets": {
+      "short": "Prediction Markets",
+      "title": "Prediction Markets",
+      "source": "Wolfers, Zitzewitz, 2004 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Prediction%20Markets%20Wolfers%20Zitzewitz%202004%22"
+    },
+    "longshot": {
+      "short": "Longshot-Bias",
+      "title": "Explaining the Favorite-Long Shot Bias: Is it Risk-Love or Misperceptions?",
+      "source": "Snowberg, Wolfers, 2010 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Explaining%20the%20Favorite-Long%20Shot%20Bias%3A%20Is%20it%20Risk-Love%20or%20Misperceptions%3F%22"
+    },
+    "scoring": {
+      "short": "Scoring Rules",
+      "title": "Strictly Proper Scoring Rules, Prediction, and Estimation",
+      "source": "Gneiting, Raftery, 2007 · Anspruchsvoll",
+      "url": "https://scholar.google.com/scholar?q=%22Strictly%20Proper%20Scoring%20Rules%2C%20Prediction%2C%20and%20Estimation%22"
+    },
+    "goat": {
+      "short": "Tennis-Prognose",
+      "title": "Searching for the GOAT of tennis win prediction",
+      "source": "Kovalchik, 2016 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Searching%20for%20the%20GOAT%20of%20tennis%20win%20prediction%22"
+    },
+    "overfit": {
+      "short": "Backtest-Overfitting",
+      "title": "The Probability of Backtest Overfitting",
+      "source": "Bailey, Borwein, López de Prado, Zhu, 2017 · Anspruchsvoll",
+      "url": "https://scholar.google.com/scholar?q=%22The%20Probability%20of%20Backtest%20Overfitting%22"
+    },
+    "metropolis": {
+      "short": "Metropolis",
+      "title": "Equation of State Calculations by Fast Computing Machines",
+      "source": "Metropolis, Rosenbluth, Rosenbluth, Teller, Teller, 1953 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Equation%20of%20State%20Calculations%20by%20Fast%20Computing%20Machines%22"
+    },
+    "hmcintro": {
+      "short": "HMC verstehen",
+      "title": "A Conceptual Introduction to Hamiltonian Monte Carlo",
+      "source": "Betancourt, 2017 · Mittel",
+      "url": "https://arxiv.org/abs/1701.02434"
+    },
+    "hmc": {
+      "short": "HMC",
+      "title": "MCMC using Hamiltonian dynamics",
+      "source": "Neal, 2011 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/1206.1901"
+    },
+    "nuts": {
+      "short": "NUTS",
+      "title": "The No-U-Turn Sampler: Adaptively Setting Path Lengths in Hamiltonian Monte Carlo",
+      "source": "Hoffman, Gelman, 2014 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/1111.4246"
+    },
+    "vae": {
+      "short": "VAE",
+      "title": "Auto-Encoding Variational Bayes",
+      "source": "Kingma, Welling, 2013 · Mittel",
+      "url": "https://arxiv.org/abs/1312.6114"
+    },
+    "ddpm": {
+      "short": "Diffusion",
+      "title": "Denoising Diffusion Probabilistic Models",
+      "source": "Ho, Jain, Abbeel, 2020 · Mittel",
+      "url": "https://arxiv.org/abs/2006.11239"
+    },
+    "sde": {
+      "short": "Score-SDE",
+      "title": "Score-Based Generative Modeling through Stochastic Differential Equations",
+      "source": "Song et al., 2021 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/2011.13456"
+    },
+    "habits": {
+      "short": "Gewohnheiten",
+      "title": "How are habits formed: Modelling habit formation in the real world",
+      "source": "Lally, van Jaarsveld, Potts, Wardle, 2010 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22How%20are%20habits%20formed%3A%20Modelling%20habit%20formation%20in%20the%20real%20world%22"
+    },
+    "testing": {
+      "short": "Testeffekt",
+      "title": "Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention",
+      "source": "Roediger, Karpicke, 2006 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Test-Enhanced%20Learning%3A%20Taking%20Memory%20Tests%20Improves%20Long-Term%20Retention%22"
+    },
+    "spacing": {
+      "short": "Spacing",
+      "title": "Distributed practice in verbal recall tasks: A review and quantitative synthesis",
+      "source": "Cepeda, Pashler, Vul, Wixted, Rohrer, 2006 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22Distributed%20practice%20in%20verbal%20recall%20tasks%3A%20A%20review%20and%20quantitative%20synthesis%22"
+    },
+    "techniques": {
+      "short": "Lerntechniken",
+      "title": "Improving Students' Learning With Effective Learning Techniques",
+      "source": "Dunlosky, Rawson, Marsh, Nathan, Willingham, 2013 · Einstieg",
+      "url": "https://scholar.google.com/scholar?q=%22Improving%20Students%27%20Learning%20With%20Effective%20Learning%20Techniques%22"
+    },
+    "hlr": {
+      "short": "Duolingo-Modell",
+      "title": "A Trainable Spaced Repetition Model for Language Learning",
+      "source": "Settles, Meeder, 2016 · Mittel",
+      "url": "https://scholar.google.com/scholar?q=%22A%20Trainable%20Spaced%20Repetition%20Model%20for%20Language%20Learning%22"
+    },
+    "fsrs": {
+      "short": "FSRS",
+      "title": "A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling",
+      "source": "Ye, Su, Cao, 2022 · Anspruchsvoll",
+      "url": "https://scholar.google.com/scholar?q=%22A%20Stochastic%20Shortest%20Path%20Algorithm%20for%20Optimizing%20Spaced%20Repetition%20Scheduling%22"
+    },
+    "eegnet": {
+      "short": "EEGNet",
+      "title": "EEGNet: A Compact Convolutional Neural Network for EEG-based Brain-Computer Interfaces",
+      "source": "Lawhern et al., 2018 · Mittel",
+      "url": "https://arxiv.org/abs/1611.08024"
+    },
+    "deepconv": {
+      "short": "Deep ConvNets",
+      "title": "Deep learning with convolutional neural networks for EEG decoding and visualization",
+      "source": "Schirrmeister et al., 2017 · Mittel",
+      "url": "https://arxiv.org/abs/1703.05051"
+    },
+    "speech": {
+      "short": "Sprache dekodieren",
+      "title": "Decoding speech perception from non-invasive brain recordings",
+      "source": "Défossez, Caucheteux, Rapin, Kabeli, King, 2023 · Anspruchsvoll",
+      "url": "https://arxiv.org/abs/2208.12266"
+    }
+  },
+  "paths": [
+    {
+      "id": "ml",
+      "title": "Fundament",
+      "stages": {
+        "1": "6 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "ml",
+          "title": "Fundament",
+          "tint": "blue"
+        }
+      ],
+      "items": [
+        {
+          "id": "adam",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Der Optimierer hinter fast jedem Netz, kurz und gut lesbar. Gute Übung, ein ML-Paper vollständig zu verstehen.",
+          "related": []
+        },
+        {
+          "id": "resnet",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Residual-Verbindungen stecken auch in jedem Transformer. Klarer Aufbau: Problem, Idee, Experimente.",
+          "related": []
+        },
+        {
+          "id": "xgboost",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Hier steht, was Gradient Boosting im Inneren tut.",
+          "related": []
+        },
+        {
+          "id": "calib",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Gegen einen Markt zählt nicht Genauigkeit, sondern ob 60 % auch 60 % heißen. Temperature Scaling in einer Seite.",
+          "related": []
+        },
+        {
+          "id": "transformer",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Der Ursprung der Architektur, die viele Sprachmodelle nutzt. Umsteigen zur Linie Sprachmodelle.",
+          "related": []
+        },
+        {
+          "id": "tabular",
+          "stage": 1,
+          "lane": "ml",
+          "why": "Erklärt, warum Bäume auf Tabellen gewinnen.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "llm",
+      "title": "Sprachmodelle",
+      "stages": {
+        "1": "8 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "llm",
+          "title": "Sprachmodelle",
+          "tint": "violet"
+        }
+      ],
+      "items": [
+        {
+          "id": "bert",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Pretraining und Fine-Tuning als Idee. Am besten nach dem Transformer-Paper lesen.",
+          "related": []
+        },
+        {
+          "id": "gpt3",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Lang, aber Abschnitt 1 bis 3 reichen: warum In-Context-Learning mit der Größe auftaucht.",
+          "related": []
+        },
+        {
+          "id": "scaling",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Wie Verlust mit Parametern, Daten und Rechenzeit fällt. Die Grafiken auf Seite 2 sind das Wichtigste.",
+          "related": []
+        },
+        {
+          "id": "chinchilla",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Korrigiert Scaling Laws: mehr Daten statt mehr Parameter. Schön zum Vergleichen mit dem vorigen Paper.",
+          "related": []
+        },
+        {
+          "id": "cot",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Warum Zwischenschritte Modelle besser rechnen lassen. Kurz, viele Beispiele.",
+          "related": []
+        },
+        {
+          "id": "instructgpt",
+          "stage": 1,
+          "lane": "llm",
+          "why": "RLHF Schritt für Schritt: so wird aus einem Textvervollständiger ein Assistent.",
+          "related": []
+        },
+        {
+          "id": "flash",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Attention schneller durch Rücksicht auf den Speicher der GPU.",
+          "related": []
+        },
+        {
+          "id": "gptq",
+          "stage": 1,
+          "lane": "llm",
+          "why": "Wie man Gewichte auf 4 Bit drückt, ohne viel zu verlieren. Die Grundlage quantisierter Modelle, wie llama.cpp sie lädt.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "poker",
+      "title": "Poker-KI",
+      "stages": {
+        "1": "8 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "poker",
+          "title": "Poker-KI",
+          "tint": "rose"
+        }
+      ],
+      "items": [
+        {
+          "id": "cfr",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Counterfactual Regret Minimization, der Kern jedes Poker-Solvers. Pflicht für die Analyse in der Pokerschule.",
+          "related": []
+        },
+        {
+          "id": "cepheus",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Kurzer Science-Artikel: wie CFR+ ein ganzes Pokerspiel praktisch löst.",
+          "related": []
+        },
+        {
+          "id": "dcfr",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Kleine Änderungen an CFR, große Beschleunigung. Direkt nützlich für einen eigenen Solver.",
+          "related": []
+        },
+        {
+          "id": "deepstack",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Suche während des Spiels plus ein Netz als Intuition. Erster Sieg gegen Profis im No-Limit.",
+          "related": []
+        },
+        {
+          "id": "libratus",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Abstraktion, Subgame Solving und Selbstverbesserung über Nacht. Gut lesbar.",
+          "related": []
+        },
+        {
+          "id": "pluribus",
+          "stage": 1,
+          "lane": "poker",
+          "why": "Sechs Spieler am Tisch. Erstaunlich wenig Rechenaufwand.",
+          "related": []
+        },
+        {
+          "id": "deepcfr",
+          "stage": 1,
+          "lane": "poker",
+          "why": "CFR ohne handgebaute Abstraktion, mit Netzen statt Tabellen.",
+          "related": []
+        },
+        {
+          "id": "rebel",
+          "stage": 1,
+          "lane": "poker",
+          "why": "AlphaZero-Ideen für Spiele mit verdeckter Information. Die Endhaltestelle der Linie.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "markt",
+      "title": "Märkte und Prognosen",
+      "stages": {
+        "1": "7 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "markt",
+          "title": "Märkte und Prognosen",
+          "tint": "amber"
+        }
+      ],
+      "items": [
+        {
+          "id": "fama",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Die Hypothese, gegen die ein Prognosemodell antritt. Schwache, halbstarke und starke Form.",
+          "related": []
+        },
+        {
+          "id": "parimutuel",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Kurz und unterhaltsam: wo Wettmärkte systematisch danebenliegen.",
+          "related": []
+        },
+        {
+          "id": "predmarkets",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Warum Marktpreise oft gute Wahrscheinlichkeiten sind.",
+          "related": []
+        },
+        {
+          "id": "longshot",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Die bekannteste Verzerrung in Wettquoten und woher sie kommt.",
+          "related": []
+        },
+        {
+          "id": "scoring",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Warum Log-Loss und Brier ehrlich messen.",
+          "related": []
+        },
+        {
+          "id": "goat",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Vergleicht Elo, Punkt- und Regressionsmodelle für Tennis.",
+          "related": []
+        },
+        {
+          "id": "overfit",
+          "stage": 1,
+          "lane": "markt",
+          "why": "Wie wahrscheinlich ein guter Backtest nur Glück ist.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "sampling",
+      "title": "Sampling",
+      "stages": {
+        "1": "7 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "sampling",
+          "title": "Sampling",
+          "tint": "indigo"
+        }
+      ],
+      "items": [
+        {
+          "id": "metropolis",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Der Ursprung von MCMC. Ein kurzer historischer Einstieg.",
+          "related": []
+        },
+        {
+          "id": "hmcintro",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Die anschaulichste Erklärung, warum HMC in hohen Dimensionen funktioniert.",
+          "related": []
+        },
+        {
+          "id": "hmc",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Das Standardkapitel zu HMC mit allen Details zum Leapfrog-Integrator.",
+          "related": []
+        },
+        {
+          "id": "nuts",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Der Sampler, den Stan und PyMC standardmäßig nutzen.",
+          "related": []
+        },
+        {
+          "id": "vae",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Variationsinferenz statt Sampling, mit dem Reparametrisierungstrick.",
+          "related": []
+        },
+        {
+          "id": "ddpm",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Bildgeneratoren als schrittweises Entrauschen. Verbindet Sampling mit Deep Learning.",
+          "related": []
+        },
+        {
+          "id": "sde",
+          "stage": 1,
+          "lane": "sampling",
+          "why": "Diffusion als stochastische Differentialgleichung, mit Langevin-Sampling.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "lernen",
+      "title": "Lernen und Gewohnheit",
+      "stages": {
+        "1": "6 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "lernen",
+          "title": "Lernen und Gewohnheit",
+          "tint": "green"
+        }
+      ],
+      "items": [
+        {
+          "id": "habits",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Wie lange es wirklich dauert, bis etwas automatisch läuft.",
+          "related": []
+        },
+        {
+          "id": "testing",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Abfragen schlägt Wiederlesen. Der Grund, warum Anki und die Quizrunden funktionieren.",
+          "related": []
+        },
+        {
+          "id": "spacing",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Metaanalyse zum Verteilten Lernen: wie groß die Abstände sein sollten.",
+          "related": []
+        },
+        {
+          "id": "techniques",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Zehn Lerntechniken bewertet, von Markieren bis Selbsttest. Praktisch fürs Semester.",
+          "related": []
+        },
+        {
+          "id": "hlr",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Half-Life Regression: Vergessen vorhersagen aus Lerndaten. ML trifft Sprachenlernen.",
+          "related": []
+        },
+        {
+          "id": "fsrs",
+          "stage": 1,
+          "lane": "lernen",
+          "why": "Die Grundlage des FSRS-Planers, den Anki heute anbietet.",
+          "related": []
+        }
+      ]
+    },
+    {
+      "id": "eeg",
+      "title": "EEG und Gehirn",
+      "stages": {
+        "1": "3 Paper in Lesereihenfolge"
+      },
+      "lanes": [
+        {
+          "id": "eeg",
+          "title": "EEG und Gehirn",
+          "tint": "sand"
+        }
+      ],
+      "items": [
+        {
+          "id": "eegnet",
+          "stage": 1,
+          "lane": "eeg",
+          "why": "Das Standard-Netz für EEG-Klassifikation, klein genug zum Nachbauen. Passt zu EEG-Mindreading.",
+          "related": []
+        },
+        {
+          "id": "deepconv",
+          "stage": 1,
+          "lane": "eeg",
+          "why": "Was tiefe Netze aus rohem EEG lernen und wie man es sichtbar macht.",
+          "related": []
+        },
+        {
+          "id": "speech",
+          "stage": 1,
+          "lane": "eeg",
+          "why": "Welche Sätze jemand hört, aus EEG und MEG. Der Stand der Technik ohne Implantat.",
+          "related": []
+        }
+      ]
+    }
+  ]
+}

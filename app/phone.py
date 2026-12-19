@@ -72,7 +72,7 @@ def phone_settings(config):
     }
 
 
-def serve_phone(service, static_dir, config, data_dir, find_ip=tailscale_ip, sleep=time.sleep):
+def serve_phone(service, static_dir, config, data_dir, find_ip=tailscale_ip, sleep=time.sleep, pages=None):
     """Waits for Tailscale (it may start after us at boot), then serves the phone until the process ends."""
     settings = phone_settings(config)
     if not settings["enabled"]:
@@ -86,7 +86,7 @@ def serve_phone(service, static_dir, config, data_dir, find_ip=tailscale_ip, sle
                 server = LockServer(service, static_dir, port=settings["port"], host=host, token=token,
                                     phone={"blocked_apps": settings["blocked_apps"],
                                            "blocked_sites": settings["blocked_sites"]},
-                                    apk_dir=os.path.join(os.path.dirname(static_dir), *APK_DIR))
+                                    apk_dir=os.path.join(os.path.dirname(static_dir), *APK_DIR), pages=pages)
             except OSError as error:
                 logging.warning("Handy-Zugang auf %s:%s nicht möglich: %s", host, settings["port"], error)
             else:

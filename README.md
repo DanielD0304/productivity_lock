@@ -43,7 +43,7 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
 | Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
 | Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
-| Selbststudium | Ab 14. 12. einmal pro Woche 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind |
+| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind |
 | Wochenreview | Einmal pro Woche `/wochenreview`, Pflicht am Sonntag (siehe „Lernchat, Sprachchat und Wochenreview“) |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
@@ -77,7 +77,8 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 ```
 
 - `check`: nur eine kurze Notiz, ohne Timer.
-- `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`.
+- `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`. Ein laufender
+  Timer lässt sich pausieren, auch über einen Neustart des Dienstes hinweg; die Pause verlängert ihn um ihre Länge.
 - `github`: mindestens ein Push oder ein geöffneter bzw. gemergter Pull Request seit 1 Uhr. Ist am PC die GitHub CLI angemeldet (`gh auth login`, Konto desselben
   Benutzers), liest der Dienst damit auch Pushes in **private** Repositories. Statt `gh` geht auch die
   Umgebungsvariable `GITHUB_TOKEN`. Ohne beides zählen nur öffentliche Repositories. Der Token wird nirgends
@@ -213,6 +214,23 @@ Pro Tag zählt höchstens ein Chat je Aufgabe. Die Aufgabe sperrt erst, wenn die
 noch für das Wochenziel reichen, bei 5 pro Woche also ab Mittwoch. An Montag und Dienstag steht sie auf „Heute frei“. Ist
 das Ziel erreicht, bleibt sie bis Montag 1 Uhr frei. Die Punktzahl bewertet Claude selbst. Wer sie hochschreibt, betrügt
 nur sich. Ohne `lernchat` oder `sprachchat` in der Config gibt es die jeweilige Aufgabe nicht.
+
+## Seiten neben der Checkliste
+
+Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und drei Seiten. Keine davon sperrt etwas.
+
+- **Lesepfad** (<http://127.0.0.1:47615/papers>): die Paper aus `papers.json`, ein Pfad pro Themengebiet, mit ←/→ oder
+  Wischen zu wechseln. Ein Paper hakt man mit der Kernaussage in eigenen Worten ab. Nach 7, 30 und 90 Tagen
+  (`pages.paper_review_days`) ist es zum Wiederholen aus dem Kopf fällig; die Checkliste zeigt das unter „Vorhaben“.
+  Die Datei wird bei jedem Aufruf neu gelesen. Der Lesestand liegt in `data/papers_progress.json`.
+- **Termine** (<http://127.0.0.1:47615/termine>): Fristen, Prüfungen, Treffen, Reisen, Geburtstage mit Countdown und
+  Zeitstrahl über zwölf Wochen. Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer
+  eintragen. Gespeichert in `data/termine.json`; von der Kommandozeile mit `python scripts/termin.py add|list|delete`.
+- **AI News** (<http://127.0.0.1:47615/news>): tägliche Briefings als `data/news/JJJJ-MM-TT.md` (`pages.news_dir`),
+  geschrieben von einer geplanten Claude-Aufgabe. Die Checkliste zeigt die Punkte unter `**TL;DR**` des neuesten.
+
+Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenreview. Abhaken und Ergänzen schreibt in
+`data/wochenreview.jsonl` (Modus `todo`); das zählt nicht als Review, und `/wochenreview` sieht die Änderungen.
 
 ## Verlauf und Tray-Symbol
 
