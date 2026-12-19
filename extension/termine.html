@@ -27,6 +27,11 @@
         <h1>Termine</h1>
         <p class="summary" id="summary">Wird geladen …</p>
         <p class="error" id="load-error" hidden></p>
+        <div class="sync-line" id="sync" hidden>
+          <p id="sync-text" aria-live="polite"></p>
+          <button type="button" class="quiet" id="sync-now">Jetzt abgleichen</button>
+        </div>
+        <ul class="sync-errors" id="sync-errors" hidden></ul>
       </div>
       <button id="add" type="button" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
@@ -58,6 +63,11 @@
         <div class="agenda-head">
           <h2 id="agenda-title">Anstehend</h2>
           <button type="button" id="reset-day" class="quiet" hidden>Alle anzeigen</button>
+        </div>
+        <div class="proposals" id="proposals" hidden>
+          <h3>Zu prüfen</h3>
+          <p class="note">Aus Mails, deren Betreff ein Datum nennt. Übernimm sie oder verwirf sie.</p>
+          <ul class="events" id="proposal-list"></ul>
         </div>
         <p id="empty" class="muted" hidden></p>
         <ul class="events" id="upcoming"></ul>

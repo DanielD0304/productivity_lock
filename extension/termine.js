@@ -62,11 +62,24 @@ function eventItem(event) {
   timing.className = "countdown";
   timing.textContent = countdown(event);
   body.append(chip, timing, title, date);
+  if (event.tz && event.time) {
+    const zone = document.createElement("p");
+    zone.className = "note";
+    zone.textContent = `Uhrzeit hier, eingeladen in Zeitzone ${event.tz}`;
+    body.append(zone);
+  }
   if (event.note) {
     const note = document.createElement("p");
     note.className = "note";
     note.textContent = event.note;
     body.append(note);
+  }
+
+  if (event.sources?.length) {
+    const origin = document.createElement("p");
+    origin.className = "note origin";
+    origin.textContent = "Abgeglichen aus " + event.sources.map(sourceName).join(", ");
+    body.append(origin);
   }
 
   const actions = document.createElement("div");
@@ -84,6 +97,105 @@ function eventItem(event) {
   item.append(when, body, actions);
   return item;
 }
+
+function sourceName(source) {
+  const [type, name] = source.split(/:(.*)/s);
+  return `${type === "mail" ? "Mail" : "Kalender"} ${name}`;
+}
+
+const clockFormat = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function when(iso) {
+  return iso ? clockFormat.format(new Date(iso)) + " Uhr" : "noch nie";
+}
+
+function renderSync() {
+  const sync = data.sync;
+  $("sync").hidden = !sync;
+  if (!sync) return;
+  if (!sync.configured) {
+    $("sync-text").textContent = "Kein Abgleich eingerichtet (data/termine_quellen.json, siehe README).";
+    $("sync-now").hidden = true;
+    $("sync-errors").hidden = true;
+    $("proposals").hidden = true;
+    return;
+  }
+  $("sync-now").hidden = false;
+  const failed = sync.sources.filter((source) => source.error);
+  const ok = sync.sources.filter((source) => !source.error).map((source) => source.name);
+  $("sync-text").textContent = `Letzter Abgleich ${when(sync.last_run)}` + (ok.length ? ` · ${ok.join(", ")} ok` : "");
+  $("sync-errors").hidden = failed.length === 0;
+  $("sync-errors").replaceChildren(...failed.map((source) => {
+    const item = document.createElement("li");
+    item.className = "error";
+    const last = source.ok_at ? `, zuletzt erfolgreich ${when(source.ok_at)}` : "";
+    item.textContent = `${source.name}: fehlgeschlagen ${when(source.error_at)}${last}. ${source.error}`;
+    return item;
+  }));
+  $("proposals").hidden = selectedDay !== null || sync.proposals.length === 0;
+  $("proposal-list").replaceChildren(...sync.proposals.map(proposalItem));
+}
+
+function proposalItem(proposal) {
+  const item = document.createElement("li");
+  item.className = "event proposal";
+  const start = parse(proposal.date);
+  const day = document.createElement("time");
+  day.className = "when";
+  day.dateTime = proposal.date;
+  const number = document.createElement("strong");
+  number.textContent = start.getDate();
+  day.append(number, start.toLocaleDateString("de-DE", { month: "short" }).replace(".", ""));
+
+  const body = document.createElement("div");
+  const title = document.createElement("h3");
+  title.textContent = proposal.title;
+  const date = document.createElement("p");
+  date.className = "note";
+  date.textContent = rangeText(proposal) + (proposal.sender ? ` · von ${proposal.sender}` : "");
+  const kind = document.createElement("select");
+  kind.setAttribute("aria-label", "Art");
+  kind.append(...Object.entries(data.kinds).map(([value, label]) => new Option(label, value, false, value === proposal.kind)));
+  const take = document.createElement("button");
+  take.type = "button";
+  take.textContent = "Übernehmen";
+  take.addEventListener("click", () => answerProposal(proposal, "accept", { kind: kind.value }));
+  const drop = document.createElement("button");
+  drop.type = "button";
+  drop.className = "quiet";
+  drop.textContent = "Verwerfen";
+  drop.addEventListener("click", () => answerProposal(proposal, "dismiss", {}));
+  const row = document.createElement("div");
+  row.className = "proposal-actions";
+  row.append(kind, take, drop);
+  body.append(title, date, row);
+  item.append(day, body);
+  return item;
+}
+
+async function answerProposal(proposal, answer, body) {
+  try {
+    data = await call(`/termine/vorschlaege/${proposal.id}/${answer}`, body);
+    render();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+$("sync-now").addEventListener("click", async () => {
+  const button = $("sync-now");
+  button.disabled = true;
+  button.textContent = "Gleicht ab …";
+  try {
+    data = await call("/termine/sync", {});
+    render();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Jetzt abgleichen";
+  }
+});
 
 let month = null;
 let selectedDay = null;
@@ -289,6 +401,7 @@ function renderAgenda() {
   $("empty").hidden = visible.length > 0;
   $("empty").textContent = selectedDay ? "Keine Termine an diesem Tag." : "Keine anstehenden Termine.";
   $("upcoming").replaceChildren(...visible.map(eventItem));
+  if (data.sync?.configured) $("proposals").hidden = Boolean(selectedDay) || data.sync.proposals.length === 0;
   $("past-box").hidden = Boolean(selectedDay) || past.length === 0;
   $("past-summary").textContent = past.length === 1 ? "1 vergangener Termin" : past.length + " vergangene Termine";
   $("past").replaceChildren(...past.map(eventItem));
@@ -300,6 +413,7 @@ function render() {
   // Start with the next appointment in view, even across a year boundary.
   if (!month) month = firstOfMonth(upcoming[0]?.date > data.today ? upcoming[0].date : data.today);
   drawMonth();
+  renderSync();
   renderAgenda();
   renderStrip();
 }

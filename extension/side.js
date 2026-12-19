@@ -58,6 +58,17 @@ const PLOCK_SIDE = (() => {
     }));
   }
 
+  // Proposals from mails wait on the Termine page; a failed source is said here, so a stale list is noticed.
+  function renderSync(sync) {
+    if (!changed("termine_sync", sync)) return;
+    const parts = [];
+    if (sync?.errors?.length) parts.push(`Abgleich fehlgeschlagen: ${sync.errors.join(", ")}`);
+    if (sync?.proposals) parts.push(sync.proposals === 1 ? "1 Termin zu prüfen" : `${sync.proposals} Termine zu prüfen`);
+    $("termine-sync").hidden = parts.length === 0;
+    $("termine-sync").classList.toggle("failed", Boolean(sync?.errors?.length));
+    $("termine-sync-text").textContent = parts.join(" · ");
+  }
+
   function renderTodos(todos, due) {
     if (changed("papers_due", due)) {
       $("papers-due").hidden = !due;
@@ -105,6 +116,7 @@ const PLOCK_SIDE = (() => {
     if (!side) return;
     $("side-panels").hidden = false;
     renderTermine(side.termine);
+    renderSync(side.termine_sync);
     renderTodos(side.todos, side.papers_due);
     renderNews(side.news);
   }

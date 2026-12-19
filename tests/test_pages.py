@@ -194,6 +194,27 @@ class PagesServerTest(unittest.TestCase):
         self.assertIn("a", json.loads(body)["progress"])
         self.assertEqual(self.request("/papers/zzz/read", {"summary": SUMMARY})[0], 400)
 
+    def test_sync_routes_need_a_sync(self):
+        self.assertEqual(self.request("/termine/sync", {})[0], 400)
+        self.assertEqual(self.request("/termine/vorschlaege/0123456789/dismiss", {})[0], 400)
+
+    def test_sync_routes(self):
+        from app.termin_sync import TerminSync
+        pages = self.server.pages
+        with open(os.path.join(self.dir, "quellen.json"), "w", encoding="utf-8") as file:
+            json.dump({"calendars": [{"name": "Uni", "url": "https://example.org/x.ics"}]}, file)
+        soon = (dt.date.today() + dt.timedelta(days=10)).strftime("%Y%m%d")
+        feed = (f"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:{soon}\r\nSUMMARY:Synced\r\n"
+                "END:VEVENT\r\nEND:VCALENDAR\r\n")
+        pages.sync = TerminSync({"day_rollover_hour": 4, "termine_sync": {"sources_file": "quellen.json"}},
+                                self.dir, self.dir, pages, fetch=lambda url: feed, mailbox=lambda account, since: [])
+        code, body = self.request("/termine/sync", {})
+        self.assertEqual(code, 200)
+        result = json.loads(body)
+        self.assertEqual(result["events"][0]["title"], "Synced")
+        self.assertEqual(result["sync"]["sources"][0]["name"], "Uni")
+        self.assertEqual(self.request("/termine/vorschlaege/0123456789/accept", {})[0], 400)
+
     def test_missing_news_is_a_404(self):
         self.assertEqual(self.request("/news/data")[0], 404)
         self.assertEqual(self.request("/news/data?day=gestern")[0], 404)

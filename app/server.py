@@ -19,6 +19,7 @@ TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|unread|review)$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
+PROPOSAL_ROUTE = re.compile(r"^/termine/vorschlaege/([a-f0-9]{10})/(accept|dismiss)$")
 NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HTML, SCRIPT, STYLE = "text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/css; charset=utf-8"
 STATIC_FILES = {
@@ -158,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         paper_route = PAPER_ROUTE.match(self.path)
         delete_route = TERMIN_DELETE_ROUTE.match(self.path)
+        proposal_route = PROPOSAL_ROUTE.match(self.path)
         if paper_route and paper_route[2] == "read":
             result = pages.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
         elif paper_route and paper_route[2] == "unread":
@@ -168,6 +170,17 @@ class Handler(BaseHTTPRequestHandler):
             result = pages.delete_termin(delete_route[1])
         elif self.path == "/termine":
             result = pages.add_termin(body)
+        elif (proposal_route or self.path == "/termine/sync") and not pages.sync:
+            raise ValueError("Der Abgleich ist nicht eingerichtet")
+        elif self.path == "/termine/sync":
+            pages.sync.run()
+            result = pages.termine()
+        elif proposal_route and proposal_route[2] == "accept":
+            pages.sync.accept(proposal_route[1], body)
+            result = pages.termine()
+        elif proposal_route:
+            pages.sync.dismiss(proposal_route[1])
+            result = pages.termine()
         elif self.path == "/todos":
             result = pages.add_todo(body.get("text"))
         elif self.path == "/todos/done":

@@ -232,8 +232,45 @@ Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und dre
 - **Termine** (<http://127.0.0.1:47615/termine>): Fristen, Prüfungen, Treffen, Reisen, Geburtstage mit Countdown und
   Zeitstrahl über zwölf Wochen. Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer
   eintragen. Gespeichert in `data/termine.json`; von der Kommandozeile mit `python scripts/termin.py add|list|delete`.
+  Die Termine gleichen sich täglich mit Kalendern und Postfächern ab, siehe unten.
 - **AI News** (<http://127.0.0.1:47615/news>): tägliche Briefings als `data/news/JJJJ-MM-TT.md` (`pages.news_dir`),
   geschrieben von einer geplanten Claude-Aufgabe. Die Checkliste zeigt die Punkte unter `**TL;DR**` des neuesten.
+
+### Termine mit Kalender und Mail abgleichen
+
+Einmal pro Tag, beim Tageswechsel um `day_rollover_hour` (1 Uhr), liest der Dienst die Kalender und die neuen Mails.
+War der PC aus, holt er den Lauf beim nächsten Start nach. „Jetzt abgleichen“ auf der Termine-Seite stößt ihn von Hand
+an. Die Quellen stehen in `data/termine_quellen.json`. Die Datei liegt in `data/` und damit nicht in git; ohne sie gibt es
+keinen Abgleich:
+
+```json
+{
+  "calendars": [
+    {"name": "Google", "url": "https://calendar.google.com/calendar/ical/…/private-…/basic.ics"}
+  ],
+  "mail": [
+    {"name": "Gmail", "host": "imap.gmail.com", "user": "ich@gmail.com", "password": "App-Passwort", "folder": "INBOX"}
+  ]
+}
+```
+
+- **Kalender**: die geheime iCal-Adresse (Google: Kalender-Einstellungen → „Privatadresse im iCal-Format“; Outlook:
+  Kalender veröffentlichen → ICS-Link). Übernommen werden Einzeltermine der nächsten 365 Tage
+  (`termine_sync.days_ahead`) mit Datum, Uhrzeit in Ortszeit, Zeitzone der Einladung und Enddatum. Serientermine wie
+  wöchentliche Vorlesungen bleiben draußen.
+- **Mail**: IMAP mit einem App-Passwort (Google: Konto → Sicherheit → App-Passwörter, braucht 2-Faktor). Der Ordner
+  wird nur lesend geöffnet, Mails bleiben ungelesen. Gelesen werden die Mails seit dem letzten erfolgreichen Lauf, beim
+  ersten Mal die letzten 14 Tage. Kalenderanhänge (Einladung, Änderung, Absage) werden übernommen. Nennt ein Betreff ein
+  Datum und klingt nach Frist oder Termin, erscheint er als **Vorschlag zum Prüfen** oben in der Agenda. Dort kannst du
+  ihn mit einer Art übernehmen oder verwerfen. Gespeichert werden nur Betreff und Absendername, nie der Mailtext.
+
+Ein abgeglichener Termin trägt die UID seiner Quelle. Verschiebungen und Absagen ändern ihn deshalb an Ort und Stelle,
+und dieselbe Einladung aus Kalender und Mail bleibt ein Eintrag. Was ein erreichbarer Kalender nicht mehr führt,
+verschwindet; vergangene Termine bleiben. Von Hand eingetragene Termine fasst der Abgleich nie an. Steht derselbe Termin
+schon von Hand drin (gleicher Tag und Titel), kommt kein zweiter dazu. Löschst du einen abgeglichenen Termin, bleibt er
+gelöscht. Fällt eine Quelle aus, bleiben ihre Termine stehen. Die Termine-Seite zeigt dann den Fehler und den letzten
+erfolgreichen Abgleich, die Checkliste einen Hinweis. Stand und Vorschläge liegen in `data/termine_sync.json`, Fehler
+auch in `data/lock.log`, ohne Adressen oder Passwörter.
 
 Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenreview. Abhaken und Ergänzen schreibt in
 `data/wochenreview.jsonl` (Modus `todo`); das zählt nicht als Review, und `/wochenreview` sieht die Änderungen.
