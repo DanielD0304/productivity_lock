@@ -213,10 +213,14 @@ def main():
 
     now = dt.datetime.now()
     today = checks.logical_date(now, rollover)
-    progress = chats.week_progress(chats.read_sessions(path, rollover), today, settings)
-    print(f"Diese Woche: {progress['total']}/{settings['per_week']} {spec['title']}s.")
-    if progress["attempted_today"] and not progress["today"]:
-        print("Heute war noch kein Chat gut genug: nochmal machen, mit den Schwächen.")
+    sessions = chats.read_sessions(path, rollover)
+    if settings.get("weekday"):
+        print(f"{spec['title']}: {chats.status(sessions, today, settings, spec['title'])['detail']}.")
+    else:
+        progress = chats.week_progress(sessions, today, settings)
+        print(f"Diese Woche: {progress['total']}/{settings['per_week']} {spec['title']}s.")
+        if progress["attempted_today"] and not progress["today"]:
+            print("Heute war noch kein Chat gut genug: nochmal machen, mit den Schwächen.")
     entries = chats.read_entries(path)
     if args.chat == "wochenreview":
         reviews = [entry for entry in entries if entry["mode"] == "review"]

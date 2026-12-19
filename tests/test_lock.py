@@ -23,7 +23,7 @@ from app.enforcer import Enforcer, kill_process, run_loop, running_processes
 from app import server as server_module
 from app.server import LockServer
 from app import service as service_module
-from app.service import LockService, build_tasks
+from app.service import LockService, build_tasks, validate_config
 
 ANKI = {
     "profile": "x",
@@ -179,7 +179,8 @@ class LeetCodeTest(unittest.TestCase):
     def test_weekly_goal_frees_early_days(self):
         # 2026-10-31 is a Saturday: two days are left, so with nothing solved one more day is still free.
         result = checks.parse_leetcode(self.payload(), self.start, per_week=1)
-        self.assertTrue(result["done"])
+        self.assertFalse(result["done"])
+        self.assertTrue(result["optional"])
         self.assertIn("Heute frei", result["detail"])
 
     def test_weekly_goal_is_due_when_days_run_out(self):
@@ -498,6 +499,37 @@ class CustomTaskTest(ServiceBase):
         check.assert_called_once()
 
 
+class WeekdayChatTest(unittest.TestCase):
+    SETTINGS = {"weekday": "so", "min_score": 0}
+
+    def status(self, today, *done):
+        sessions = [{"day": day, "mode": "review", "score": 1.0} for day in done]
+        return chats.status(sessions, today, self.SETTINGS, "Wochenreview")
+
+    def test_due_on_sunday_and_hidden_before(self):
+        self.assertFalse(self.status(dt.date(2026, 12, 20))["done"])  # Sunday
+        self.assertTrue(self.status(dt.date(2026, 12, 19), dt.date(2026, 12, 13))["hidden"])  # Saturday
+
+    def test_missed_sunday_stays_due(self):
+        result = self.status(dt.date(2026, 12, 22), dt.date(2026, 12, 13))
+        self.assertFalse(result["done"])
+        self.assertFalse(result.get("optional"))
+        self.assertIn("20. 12.", result["detail"])
+
+    def test_made_up_later_counts_for_that_week(self):
+        self.assertTrue(self.status(dt.date(2026, 12, 22), dt.date(2026, 12, 22))["done"])
+        self.assertTrue(self.status(dt.date(2026, 12, 23), dt.date(2026, 12, 22))["hidden"])
+
+    def test_hidden_review_leaves_the_list(self):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        config = {**CONFIG, "wochenreview": {**self.SETTINGS}}
+        service = LockService(config, directory, clock=lambda: dt.datetime(2026, 12, 19, 12).timestamp())
+        with open(service.chat_paths["wochenreview"], "w", encoding="utf-8") as file:
+            file.write(json.dumps(chats.log_entry(dt.datetime(2026, 12, 13, 18), "woche", "review", "KW", 1.0)) + "\n")
+        self.assertNotIn("wochenreview", service.status(network=False)["checks"])
+
+
 class LernchatTest(ServiceBase):
     CHAT = {"per_week": 3, "min_score": 0.7}
 
@@ -526,8 +558,22 @@ class LernchatTest(ServiceBase):
 
     def test_early_in_the_week_the_chat_is_free(self):
         self.set_day(26)  # Monday
-        self.assertTrue(self.status()["done"])
+        self.assertFalse(self.status()["done"])
+        self.assertTrue(self.status()["optional"])
         self.assertIn("frei", self.status()["detail"])
+        self.assertNotIn("Lernchat", tray.open_tasks(self.service.status(network=False)))
+
+    def test_free_chat_does_not_block(self):
+        self.set_day(26)
+        self.read_fully()
+        status = self.service.status()
+        self.assertTrue(status["unlocked"])
+        self.assertEqual(status["history"]["week"]["done"], 1)
+
+    def test_free_chat_has_no_joker(self):
+        self.set_day(26)
+        with self.assertRaisesRegex(ValueError, "frei"):
+            self.service.use_joker("lernchat", "Ich habe heute keine Zeit dafür")
 
     def test_saturday_without_chats_blocks(self):
         self.set_day(31)
@@ -556,8 +602,12 @@ class LernchatTest(ServiceBase):
         self.chat(27)
         self.chat(28, "feynman")
         self.set_day(31)
-        self.assertTrue(self.status()["done"])
+        self.assertFalse(self.status()["done"])
+        self.assertTrue(self.status()["optional"])
         self.assertIn("Wochenziel", self.status()["detail"])
+        self.chat(31)  # more than the goal still counts
+        self.assertTrue(self.status()["done"])
+        self.assertIn("4/3", self.status()["detail"])
 
     def test_new_week_starts_at_zero(self):
         for day in (19, 20, 21):
@@ -586,7 +636,7 @@ class LernchatTest(ServiceBase):
 
     def test_failed_chat_today_must_be_repeated(self):
         self.set_day(27)  # a free day
-        self.assertTrue(self.status()["done"])
+        self.assertTrue(self.status()["optional"])
         self.chat(27, score=0.4)
         self.assertFalse(self.status()["done"])
         self.assertIn("nochmal", self.status()["detail"])
@@ -596,7 +646,7 @@ class LernchatTest(ServiceBase):
 
     def test_free_day_is_not_remembered_as_done(self):
         self.set_day(27)
-        self.assertTrue(self.status()["done"])
+        self.assertTrue(self.status()["optional"])
         self.assertNotIn("lernchat", self.service.state["done"])
 
     def test_weak_points_stay_open_until_fixed(self):
@@ -891,9 +941,11 @@ class WeeklyTaskTest(ServiceBase):
         return service.status(network=False)["checks"].get(task_id)
 
     def test_free_early_in_the_week(self):
-        check = self.check(self.service_at(2026, 10, 26, 12))
-        self.assertTrue(check["done"])
+        service = self.service_at(2026, 10, 26, 12)
+        check = self.check(service)
+        self.assertFalse(check["done"])
         self.assertTrue(check["optional"])
+        self.assertNotIn("Paper", tray.open_tasks(service.status(network=False)))
         self.assertEqual(check["detail"], "Heute frei (0/2 diese Woche)")
 
     def test_due_when_days_run_out(self):
@@ -923,6 +975,19 @@ class WeeklyTaskTest(ServiceBase):
         task = {"id": "review", "title": "Review", "type": "check", "weekdays": ["so"]}
         self.assertIsNone(self.check(self.service_at(2026, 10, 31, 12, task=task), "review"))
         self.assertIsNotNone(self.check(self.service_at(2026, 11, 1, 12, task=task), "review"))
+
+    def test_skip_holidays_takes_the_task_off_on_holidays(self):
+        task = {"id": "studium", "title": "Studium", "type": "check", "skip_holidays": True}
+        config = {**CONFIG, "custom_tasks": [task], "holidays": ["2026-12-25"]}
+        ids = lambda day: [t["id"] for t in build_tasks(config, day)]
+        self.assertNotIn("studium", ids(dt.date(2026, 12, 25)))
+        self.assertIn("studium", ids(dt.date(2026, 12, 28)))
+        other = {**config, "custom_tasks": [{**task, "skip_holidays": False}]}
+        self.assertIn("studium", [t["id"] for t in build_tasks(other, dt.date(2026, 12, 25))])
+
+    def test_bad_holidays_fail_at_start(self):
+        with self.assertRaises(ValueError):
+            validate_config({**CONFIG, "holidays": ["25.12.2026"]})
 
     def test_suggestions_take_turns_per_day(self):
         task = {**self.TASK, "suggestions": ["eins", "zwei"]}

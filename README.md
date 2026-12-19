@@ -44,12 +44,14 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
 | Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
 | Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind |
-| Wochenreview | Einmal pro Woche `/wochenreview`, Pflicht am Sonntag (siehe „Lernchat, Sprachchat und Wochenreview“) |
+| Wochenreview | `/wochenreview` am Sonntag (`wochenreview.weekday`). Verpasst, bleibt es Pflicht, bis du es nachholst. Sonst steht es nicht auf der Liste |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
-Sonntag gerade noch für das Wochenziel reichen. Bei 2 pro Woche und noch nichts erledigt also ab Samstag. Du kannst sie
-trotzdem jederzeit früher machen: Timer, Idee und Link bleiben sichtbar. Ist das Ziel erreicht, ist die Aufgabe bis
-Montag 1 Uhr frei.
+Sonntag gerade noch für das Wochenziel reichen. Bei 2 pro Woche und noch nichts erledigt also ab Samstag. Eine freie
+Aufgabe bekommt keinen Haken (der Kreis ist gestrichelt), sperrt aber auch nicht und zählt nicht in „x von n“ mit. Du
+kannst sie trotzdem jederzeit machen, auch öfter als das Wochenziel: Timer, Idee und Link bleiben sichtbar, und jeder
+Tag zählt mit, etwa 4/3. Erst dann ist sie für heute abgehakt. Ist das Ziel erreicht, steht sie bis Montag 1 Uhr auf
+„Wochenziel geschafft“. Einen Joker braucht eine freie Aufgabe nicht.
 
 Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe einen eigenen Joker pro Kalenderwoche**
 (`joker.per_week`): Du setzt ihn an der Aufgabe mit einer kurzen Begründung ein, und sie gilt für heute als erledigt, bis
@@ -92,6 +94,9 @@ Jede eigene Aufgabe kann außerdem haben:
 - `per_week`: Wochenziel statt täglich (1 bis 7), wie oben bei den Wochenaufgaben beschrieben. Gemerkt werden die Tage
   in `data/state.json` unter `completed`.
 - `weekdays`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`).
+- `skip_holidays`: `true` nimmt die Aufgabe an den Tagen unter `holidays` von der Liste. `holidays` steht oben in
+  `config.json` als Liste von Daten wie `"2026-12-25"`. Eingetragen sind die bundesweiten Feiertage in Deutschland bis
+  Neujahr, danach die norwegischen.
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
 - nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.
@@ -127,7 +132,7 @@ Eingetragen sind drei Phasen für Norwegisch:
 | Ab | Phase | Zusätzlich | Weg |
 | --- | --- | --- | --- |
 | 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat, Lernchat, Selbststudium |
-| 14. 12. 2026 | Intensiv mit NRK | dazu NRK (20 Min auf tv.nrk.no, dann was geschaut) | Sprachchat |
+| 14. 12. 2026 | Intensiv mit Lernchat | wie Intensiv, dazu wieder Lernchat und Selbststudium | Sprachchat |
 | 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht), Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer). Sprachchat nur noch Norwegisch, 3 pro Woche | – |
 
 Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
@@ -157,7 +162,7 @@ Lernseite muss auch in die Erweiterung:** in `host_permissions` in `manifest.jso
 
 ## Lernchat, Sprachchat und Wochenreview
 
-Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat zweimal pro Woche (ab 14. 12.), Sprachchat fünfmal, das Wochenreview einmal. Du startest sie mit dem Knopf an der Aufgabe auf der
+Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat zweimal pro Woche (ab 14. 12.), Sprachchat fünfmal, das Wochenreview sonntags. Du startest sie mit dem Knopf an der Aufgabe auf der
 Checkliste. Er öffnet in der Claude-App eine neue Code-Sitzung im Projektordner, mit `/lernchat` bzw. `/sprachchat`
 schon im Eingabefeld. Die App fragt jedes Mal kurz, ob sie den Ordner nutzen darf, danach drückst du Enter. Die Skills
 laufen mit Sonnet (`model: sonnet` im Skill), das schont das Nutzungslimit deines Abos.
@@ -183,11 +188,12 @@ schlechte, zusammen mit den Schwächen (`weak`) und den Punkten, die jetzt sitze
 bis eine spätere Runde sie als gelöst meldet, und kommt im nächsten Chat zuerst wieder dran. Den Stand zeigen
 `python scripts/chat.py lernchat status` und `python scripts/chat.py sprachchat status`.
 
-Einstellungen in `config.json` unter `lernchat` und `sprachchat`:
+Einstellungen in `config.json` unter `lernchat`, `sprachchat` und `wochenreview`:
 
 | Wert | Bedeutung |
 | --- | --- |
 | `per_week` | Chats pro Woche (Lernchat 2, Sprachchat 5) |
+| `weekday` | Statt `per_week`: der Chat ist an diesem Tag dran (`"so"` beim Wochenreview) und bleibt es, bis er gemacht ist |
 | `min_score` | Ab diesem Score zählt ein Chat. 0 heißt: jeder vollständig gemachte Chat zählt (eingestellt) |
 | `languages` | Nur Sprachchat: Sprachcode und Name der wählbaren Sprachen |
 | `core_lectures` | Nur Lernchat: die Konzepte der Vorlesungen 1 bis so viele müssen getestet sein, bevor Simulationen kommen (6) |
@@ -211,8 +217,8 @@ Vorlesung als erarbeitet (ab 0,7) oder gefestigt (ab 0,85) gilt. Unter 0,7 biete
 zu den Schwächen an.
 
 Pro Tag zählt höchstens ein Chat je Aufgabe. Die Aufgabe sperrt erst, wenn die übrigen Tage der Woche (bis Sonntag) nur
-noch für das Wochenziel reichen, bei 5 pro Woche also ab Mittwoch. An Montag und Dienstag steht sie auf „Heute frei“. Ist
-das Ziel erreicht, bleibt sie bis Montag 1 Uhr frei. Die Punktzahl bewertet Claude selbst. Wer sie hochschreibt, betrügt
+noch für das Wochenziel reichen, bei 5 pro Woche also ab Mittwoch. An Montag und Dienstag steht sie auf „Heute frei“:
+kein Haken, aber sie sperrt nicht. Ist das Ziel erreicht, bleibt sie bis Montag 1 Uhr frei, weitere Chats zählen trotzdem. Die Punktzahl bewertet Claude selbst. Wer sie hochschreibt, betrügt
 nur sich. Ohne `lernchat` oder `sprachchat` in der Config gibt es die jeweilige Aufgabe nicht.
 
 ## Seiten neben der Checkliste

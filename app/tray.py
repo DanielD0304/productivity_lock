@@ -10,12 +10,17 @@ UNLOCKED_COLOR = "#1f6f54"
 LOCKED_COLOR = "#a8321f"
 
 
+def counted(status):
+    """Optional tasks (free today) count only once they are done."""
+    return [check for check in status["checks"].values() if check["done"] or not check.get("optional")]
+
+
 def open_tasks(status):
-    return [check["title"] for check in status["checks"].values() if not check["done"]]
+    return [check["title"] for check in counted(status) if not check["done"]]
 
 
 def progress_text(status):
-    checks = status["checks"]
+    checks = counted(status)
     finished = len(checks) - len(open_tasks(status))
     return f"{finished} von {len(checks)} erledigt"
 
@@ -25,7 +30,7 @@ def tooltip(status):
 
 
 def icon_label(status):
-    return str(len(status["checks"]) - len(open_tasks(status)))
+    return str(len(counted(status)) - len(open_tasks(status)))
 
 
 def reminder_due(now, times, sent):
@@ -57,7 +62,7 @@ def _menu_items(pystray, service, url):
         pystray.Menu.SEPARATOR,
     ]
     for check in status["checks"].values():
-        mark = "✓" if check["done"] else "○"
+        mark = "✓" if check["done"] else "–" if check.get("optional") else "○"
         items.append(pystray.MenuItem(f"{mark} {check['title']}", None, enabled=False))
     return items
 

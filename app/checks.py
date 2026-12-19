@@ -117,7 +117,9 @@ def evaluate_anki(db, settings, now, rollover_hour):
 
 
 def parse_leetcode(payload, start, per_week=None):
-    """Without per_week a solution is due every day; with it, only once the days left just reach the goal."""
+    """Without per_week a solution is due every day; with it, only once the days left just reach the goal.
+
+    On the other days it is optional: not ticked, but not blocking."""
     submissions = (payload.get("data") or {}).get("recentAcSubmissionList")
     if submissions is None:
         raise ValueError("LeetCode kennt diesen Benutzernamen nicht")
@@ -136,9 +138,9 @@ def parse_leetcode(payload, start, per_week=None):
         return {"done": True, "detail": f"Gelöst: {today[0]} ({count})", "error": None}
     needed = max(0, per_week - len(days))
     if needed == 0:
-        return {"done": True, "detail": f"Wochenziel geschafft ({count})", "error": None}
+        return {"done": False, "optional": True, "detail": f"Wochenziel geschafft ({count})", "error": None}
     if needed < 7 - day.weekday():
-        return {"done": True, "detail": f"Heute frei ({count})", "error": None}
+        return {"done": False, "optional": True, "detail": f"Heute frei ({count})", "error": None}
     return {"done": False, "detail": f"{count}: heute ist eine Aufgabe dran", "error": None}
 
 
