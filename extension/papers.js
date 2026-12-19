@@ -123,6 +123,7 @@ function relationsOf(inPath, id) {
   const out = [];
   for (const paper of inPath.papers) {
     for (const relation of paper.related || []) {
+      if (!paperById(relation.id)) continue;
       if (paper.id === id) out.push({ other: relation.id, why: relation.why });
       else if (relation.id === id) out.push({ other: paper.id, why: relation.why });
     }
@@ -143,7 +144,7 @@ function layout(inPath, rowHeight) {
       stages.push({ stage, top: y });
       y += STAGE_H;
     }
-    const drift = Math.round(9 * Math.sin(index * 1.65 + 0.6));
+    const drift = (100 - artwork.get(inPath.id).points[index].y) * .19;
     positions[paper.id] = { x: (lanes[paper.lane] ?? G.laneX0) + drift, y: y + rowHeight / 2, index };
     y += rowHeight;
   });
@@ -186,19 +187,19 @@ function drawGraph(inPath, graph) {
   for (let i = 1; i < papers.length; i++) {
     const a = positions[papers[i - 1].id];
     const b = positions[papers[i].id];
-    const middle = (a.y + b.y) / 2;
-    const bend = i % 2 ? 17 : -17;
-    const done = data.progress[papers[i - 1].id] && data.progress[papers[i].id];
-    const strandPath = (offset) =>
-      `M ${a.x} ${a.y} C ${a.x + bend + offset} ${middle}, ${b.x + bend + offset} ${middle}, ${b.x} ${b.y}`;
-    const group = svg("g", { stroke: laneColor(inPath, papers[i].lane), fill: "none" }, graph);
-    group.style.setProperty("--delay", (i - 1) * 55 + "ms");
-    svg("path", { class: done ? "route done" : "route", pathLength: 1, d: strandPath(0) }, group);
-    if (inPath === path()) {
-      // Draw the fine outer strands only for the path currently on screen.
-      const strands = [-9, -6, -3, 3, 6, 9].map(strandPath).join(" ");
-      svg("path", { class: "route strands", pathLength: 1, d: strands }, group);
-    }
+    // Rotate a slice of the same drawing between each pair of rows.
+    const art = artwork.get(inPath.id);
+    const start = art.points[i - 1], end = art.points[i];
+    const left = a.x - (100 - start.y) * .19;
+    const right = b.x - (100 - end.y) * .19;
+    const scale = (b.y - a.y) / (end.x - start.x);
+    const skew = (right - left) / (end.x - start.x);
+    const slice = svg("svg", { x: 0, y: a.y, width: G.width, height: b.y - a.y,
+      overflow: "hidden", "aria-hidden": "true" }, graph);
+    slice.setAttribute("class", "route");
+    slice.style.setProperty("--delay", (i - 1) * 55 + "ms");
+    svg("use", { href: art.href,
+      transform: `matrix(${skew} ${scale} -.19 0 ${left + 19 - start.x * skew} ${-start.x * scale})` }, slice);
   }
 
   const next = nextUnread(inPath);
@@ -248,26 +249,18 @@ function drawGraph(inPath, graph) {
 }
 
 // Each subject has a small version of its header route, including actual reading progress.
-function drawPreview(tile, entry, index) {
+function drawPreview(tile, entry) {
   const box = tile.querySelector(".stops");
-  const accent = starColor(entry);
-  tile.style.setProperty("--star", accent);
-  const preview = svg("svg", { viewBox: "0 0 220 36", preserveAspectRatio: "none", "aria-hidden": "true" }, box);
-  for (let strand = -6; strand <= 6; strand++) {
-    const points = [];
-    for (let x = 0; x <= 220; x += 2) {
-      points.push(x + "," + (1 + waveHeight(x / 220 * 800, strand / 8, index) * 0.18).toFixed(1));
-    }
-    svg("polyline", { points: points.join(" "), fill: "none", stroke: accent,
-      opacity: strand === 0 ? 1 : 0.32 - Math.abs(strand) * 0.035 }, preview);
-  }
-  entry.papers.forEach((paper, i) => {
+  const art = artwork.get(entry.id);
+  tile.style.setProperty("--star", starColor(entry));
+  const preview = svg("svg", { viewBox: "0 0 800 200", preserveAspectRatio: "none", "aria-hidden": "true" }, box);
+  svg("use", { href: art.href }, preview);
+  for (const { x, y } of art.points) {
     const dot = document.createElement("i");
-    const x = stationX(i, entry.papers.length);
     dot.style.left = x / 8 + "%";
-    dot.style.top = (1 + waveHeight(x, 0, index) * 0.18) / 36 * 100 + "%";
+    dot.style.top = y / 2 + "%";
     box.append(dot);
-  });
+  }
 }
 
 function renderLines() {
@@ -281,7 +274,7 @@ function renderLines() {
       tile.style.setProperty("--lane", laneColor(entry, entry.lanes[0]?.id));
       tile.innerHTML = '<span class="tile-head"><span class="tile-name"></span><span class="tile-count"></span></span><span class="stops"></span>';
       tile.querySelector(".tile-name").textContent = entry.title;
-      drawPreview(tile, entry, index);
+      drawPreview(tile, entry);
       tile.addEventListener("click", () => goTo(index));
       return tile;
     }));
@@ -424,8 +417,8 @@ function renderPanel() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = `${inPath.papers.indexOf(target) + 1}. ${target.short}`;
-    button.addEventListener("click", () => select(other));
+    button.textContent = target ? `${inPath.papers.indexOf(target) + 1}. ${target.short}` : paperById(other).short;
+    button.addEventListener("click", () => openPaper(other));
     const reason = document.createElement("span");
     reason.textContent = `: ${why}`;
     item.append(button, reason);
@@ -510,39 +503,232 @@ function stationX(index, count) {
   return count === 1 ? 400 : 100 + 630 * index / (count - 1);
 }
 
+// Each paper contributes a small piece of the ribbon. These are illustrations,
+// not measured data. u runs across a paper, t selects a thread from -1 to 1.
+const turn = 2 * Math.PI;
+const pulse = (x, width) => Math.exp(-((x / width) ** 2));
+const wave = (x) => Math.sin(turn * x);
+const fork = (x) => Math.tanh(7 * x);
+const paperThreads = {
+  __proto__: null,
+  // Fundamentals: optimisation, a skip connection, splits and calibration.
+  adam: (u, t) => (1 - .8 * u) * wave(2 * u + .32 * t),
+  resnet: (u, t) => (t < 0 ? .8 : -.65) * Math.sin(Math.PI * u) + .25 * t,
+  xgboost: (u, t) => fork(t) * u + .26 * wave(2 * t) * u,
+  calib: (u, t) => 1 - 2 * u + t * Math.sin(Math.PI * u),
+  transformer: (u, t) => wave(u + t * .46) * Math.cos(Math.PI * t),
+  tabular: (u, t) => .45 * fork(t + .3) + .45 * fork(t - .3) + .22 * fork(u - .5),
+  // Language models: context, scaling, reasoning, alignment and quantisation.
+  bert: (u, t) => wave(u * .5) * t + .45 * wave(u),
+  gpt3: (u, t) => u * wave(u * .75 + .5 * t),
+  scaling: (u, t) => 1.6 * Math.exp(-u * (3 + 2 * t)) - .7,
+  chinchilla: (u, t) => (2 * u - 1) * t,
+  cot: (u, t) => wave(1.5 * u + .25 * t) * .8,
+  instructgpt: (u, t) => t * (1 - u) + .45 * wave(u * .8),
+  flash: (u, t) => wave(2 * u + .25 * t) * pulse(u - .5, .29),
+  gptq: (u, t) => Math.round(3 * wave(.8 * u + t * .14)) / 3,
+  // Game trees: split, prune and recombine strategy branches.
+  cfr: (u, t) => (1 - u) * wave(u + t * .5),
+  cepheus: (u, t) => fork(t) * (1 - u),
+  dcfr: (u, t) => wave(2 * u + .4 * t) * Math.exp(-2 * u),
+  deepstack: (u, t) => fork(t) * u + .2 * wave(t * 3),
+  libratus: (u, t) => fork(t) * Math.sin(Math.PI * u),
+  pluribus: (u, t) => (Math.floor(t * 2.99) + .5) * .38 * wave(u * .5),
+  deepcfr: (u, t) => wave(u * .65 + .45 * t),
+  rebel: (u, t) => fork(t) * Math.cos(Math.PI * u),
+  // Markets: price movement, odds, scoring and a noisy fit.
+  fama: (u, t) => .5 * wave(2 * u) + .35 * wave(3 * u + t * .3),
+  parimutuel: (u, t) => (1 - u) * t,
+  predmarkets: (u, t) => fork(u - .5 + .21 * t),
+  longshot: (u, t) => .6 - 1.6 * u ** (4 + 2 * t),
+  scoring: (u, t) => (2 * u - 1 - .25 * t) ** 2 - .5,
+  goat: (u, t) => wave(u + t * .25) * .75,
+  overfit: (u, t) => wave(3 * u + .33 * t) * wave(u * .75),
+  // Sampling: steps, trajectories, turning points and diffusion.
+  metropolis: (u, t) => .3 * Math.round(3 * wave(u + t * .15)),
+  hmcintro: (u, t) => Math.cos(Math.PI * u + t),
+  hmc: (u, t) => wave(u + .4 * t),
+  nuts: (u, t) => Math.cos(turn * (u - .15 * t)),
+  vae: (u, t) => .5 - 1.5 * pulse(u - .5 - .14 * t, .2),
+  ddpm: (u, t) => u * wave(2 * u + t),
+  sde: (u, t) => .6 * wave(u + t) + .35 * wave(3 * u + .5 * t),
+  // Learning: saturation, recall peaks and spacing.
+  habits: (u, t) => .9 - 1.8 * (1 - Math.exp(-u * (3 + 2 * t))),
+  testing: (u, t) => .7 - 1.6 * pulse(u - .4, .18 + .09 * t),
+  spacing: (u, t) => .7 - 1.5 * (pulse(u - .17, .1) + pulse(u - .68, .17 + .06 * t)),
+  techniques: (u, t) => wave(u + .33 * t),
+  hlr: (u, t) => .8 - 1.7 * Math.exp(-u * (2 + 1.6 * t)),
+  fsrs: (u, t) => .7 - 1.4 * Math.exp(-u * (1.2 + t)),
+  // EEG: channel rhythms, layered filters and a speech envelope.
+  eegnet: (u, t) => wave(4 * u + t * .32) * pulse(u - .5, .32),
+  deepconv: (u, t) => .55 * wave(2 * u + .2 * t) + .45 * wave(5 * u + .4 * t),
+  speech: (u, t) => wave(7 * u + t * .4) * (.55 + .45 * wave(2 * u)),
+};
+
+// Smoothly blend neighbouring papers, with a different underlying weave per topic.
 function waveHeight(x, t, index) {
-  const phase = index * 0.63;
-  return 89 + 33 * Math.sin(x / 114 + phase + t * 1.7)
-    + 16 * Math.cos(x / 66 - t + phase) + t * (35 + 22 * Math.cos(x / 92));
+  const entry = paths()[index];
+  const count = entry.papers.length;
+  const position = count === 1 ? x / 800 - .5 : (x - 100) / 630 * (count - 1);
+  const nearest = Math.max(0, Math.min(count - 1, Math.round(position)));
+  const u = Math.max(0, Math.min(1, position - nearest + .5));
+  const motif = paperThreads[entry.papers[nearest]?.id];
+  const detail = motif ? motif(u, t) * Math.sin(Math.PI * u) ** 2 : 0;
+  const s = x / 800;
+  return 7 + .88 * topicHeight(entry.id, s, t, detail);
 }
 
-// A second view of the current route. Its numbered stops use the same selection as the list.
+function topicHeight(id, s, t, detail) {
+  switch (id) {
+    case "llm": return 95 + 43 * wave(1.36 * s + t * .32) + 32 * t * wave(2 * s) + 19 * detail;
+    case "poker": return 94 + 27 * wave(1.6 * s) + 39 * fork(t) * wave(s) + 13 * t + 21 * detail;
+    case "markt": return 125 - 65 * s + 22 * wave(2.6 * s) + t * (13 + 36 * s) + 23 * detail;
+    case "sampling": return 139 - 94 * pulse(s - .32 - .09 * t, .15)
+      - 86 * pulse(s - .73 + .09 * t, .12) + 26 * t + 21 * detail;
+    case "lernen": return 100 + 31 * wave(1.7 * s + .18 * t) + 26 * t + 32 * detail;
+    case "eeg": return 97 + 18 * wave(3 * s + .3 * t) + 33 * t + 44 * detail;
+    default: return 93 + (64 - 28 * s) * wave(1.8 * s + .4 * t) + 14 * t + 23 * detail;
+  }
+}
+// Build each topic once in 800 × 200 coordinates. The header, thumbnail and
+// vertical reading order reference the same SVG, including the same stations.
+const artwork = new Map();
+
+function buildArtwork() {
+  const library = svg("svg", { width: 0, height: 0, "aria-hidden": true }, document.body);
+  library.style.position = "absolute";
+  const defs = svg("defs", {}, library);
+  paths().forEach((entry, index) => {
+    const id = "subject-" + index;
+    const accent = starColor(entry);
+    const gradient = svg("linearGradient", { id: id + "-ink", gradientUnits: "userSpaceOnUse", x1: 0, x2: 800 }, defs);
+    const colors = {
+      ml: ["#5870ff", "#59e1fa", accent, "#b0a1ff"],
+      llm: ["#686aff", accent, "#ff95d9", "#9478ff"],
+      poker: ["#ab54ff", accent, "#ff936b", "#ff448b"],
+      markt: ["#ff8871", accent, "#ffdc8a", "#ff9263"],
+      sampling: ["#4edfe5", accent, "#c482ff", "#669bff"],
+      lernen: ["#42ccac", accent, "#e0f790", "#52dda6"],
+      eeg: ["#ff986a", accent, "#ffdfb4", "#bc8eff"],
+    }[entry.id] || ["#786aff", "#997aff", accent, "#ffbd86"];
+    colors.forEach((color, i) => svg("stop", { offset: i / 3, "stop-color": color }, gradient));
+    const ink = "url(#" + gradient.id + ")";
+    const group = svg("g", { id, fill: "none", stroke: ink, "stroke-linecap": "round" }, defs);
+    const points = entry.papers.map((paper, i) => {
+      const x = stationX(i, entry.papers.length);
+      return { x, y: waveHeight(x, 0, index), paper };
+    });
+    artwork.set(entry.id, { href: "#" + id, points });
+    const line = (d, opacity, width = 1) => svg("path", { d, opacity, "stroke-width": width }, group);
+    const dot = (x, y, r) => svg("circle", { cx: x, cy: y, r, fill: accent, stroke: "none" }, group);
+    const curve = (fn, step = 3) => {
+      let d = "";
+      for (let x = 0; x <= 800; x += step) d += (x ? "L" : "M") + x + " " + fn(x).toFixed(1);
+      return d;
+    };
+    if (entry.id === "ml") {
+      // Layered neural network, with the papers embedded in the layers.
+      let previous = [];
+      points.forEach(({ x, y }, i) => {
+        const size = 3 + 2 * Math.min(i, points.length - i - 1, 2);
+        const layer = [y];
+        for (let j = 0; j < size; j++) {
+          const v = 24 + j * 144 / (size - 1);
+          if (Math.abs(v - y) > 24) layer.push(v);
+        }
+        for (const v of layer) {
+          for (const p of previous) line(`M${p.x} ${p.y}L${x} ${v}`, .32, 1.25);
+          dot(x, v, 3.5);
+        }
+        previous = layer.map(v => ({ x, y: v }));
+      });
+    } else if (entry.id === "llm") {
+      // Causal attention: each token can look back at earlier tokens.
+      for (let i = 1; i < points.length; i++) {
+        const b = points[i];
+        for (const a of points.slice(0, i)) {
+          const mid = (a.x + b.x) / 2;
+          for (let k = -2; k <= 2; k++) {
+            const h = (i % 2 ? 10 : 175) + k * 5;
+            line(`M${a.x} ${a.y} C${mid} ${h} ${mid} ${h} ${b.x} ${b.y}`, .29, 1.15);
+          }
+        }
+      }
+    } else if (entry.id === "poker") {
+      // Decision tree. Small leaves are choices, not additional papers.
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i], mid = (a.x + b.x) / 2;
+        const split = (x, y, end, v) => {
+          const m = (x + end) / 2;
+          line(`M${x} ${y}C${m} ${y} ${m} ${v} ${end} ${v}`, .83, 2.2);
+        };
+        const y = a.y < 95 ? 140 : 46;
+        split(a.x, a.y, mid, y);
+        dot(mid, y, 3);
+        for (const dy of [-20, 0, 20]) {
+          split(mid, y, b.x, y + dy);
+          dot(b.x, y + dy, 3);
+        }
+      }
+    } else if (entry.id === "markt") {
+      // Illustrative candlesticks, not live prices.
+      for (let x = 10; x < 800; x += 13) {
+        const y = waveHeight(x, 0, index);
+        const height = 8 + 22 * Math.abs(Math.sin(x * .13));
+        line(`M${x} ${y - height}v${2 * height}`, .8, 1.3);
+        svg("rect", { x: x - 4, y: y - height / 2, width: 8, height, rx: 1.5,
+          fill: Math.sin(x) > 0 ? ink : "#151529", "stroke-width": 1.5 }, group);
+      }
+    } else if (entry.id === "lernen") {
+      // Recall rises at each review, then decays until the next one.
+      points.forEach((p, i) => {
+        const end = points[i + 1]?.x ?? 800;
+        for (let k = 0; k < 18; k++) {
+          const y = p.y + (172 - p.y) * (.44 + .03 * k);
+          line(`M${p.x} ${p.y} Q${p.x + 14} ${y} ${end} ${y} L${end} ${points[i + 1]?.y ?? y}`, .45);
+        }
+      });
+    } else {
+      // Distributions, EEG traces and a woven fallback for new subjects.
+      const count = entry.id === "eeg" ? 9 : 30;
+      for (let n = -count; n <= count; n++) {
+        const t = n / count;
+        line(curve(x => waveHeight(x, t, index), 2), .75 - Math.abs(t) * .52, 1);
+      }
+    }
+    const route = points.map(({ x, y }, i) => {
+      if (!i) return `M${x} ${y}`;
+      const a = points[i - 1], m = (a.x + x) / 2;
+      return `C${m} ${a.y} ${m} ${y} ${x} ${y}`;
+    }).join(" ");
+    line(["ml", "llm", "poker"].includes(entry.id) ? route : curve(x => waveHeight(x, 0, index), 2), .92, 2);
+    // Explicit references are distinct from the recommended reading order.
+    const byId = new Map(points.map(point => [point.paper.id, point]));
+    for (const a of points) {
+      for (const relation of a.paper.related || []) {
+        const b = byId.get(relation.id);
+        if (!b) continue;
+        const edge = line(`M${a.x} ${a.y} Q${(a.x + b.x) / 2} 0 ${b.x} ${b.y}`, 1, 2);
+        edge.setAttribute("stroke-dasharray", "5 4");
+        edge.setAttribute("stroke", "#fff");
+      }
+    }
+  });
+}
+
 function drawSky() {
   const ribbon = $("ribbon");
   const stars = $("stars");
   ribbon.replaceChildren();
   stars.replaceChildren();
-  const defs = svg("defs", {}, ribbon);
-  const spectrum = svg("linearGradient", { id: "spectrum" }, defs);
-  const accent = starColor(path());
-  document.documentElement.style.setProperty("--star", accent);
-  ["#786aff", "#997aff", accent, "#ffbd86"].forEach((color, i) => {
-    svg("stop", { offset: i / 3, "stop-color": color }, spectrum);
-  });
-  // Offset each strand in depth so the crossings change with the subject.
-  for (let n = -32; n <= 32; n++) {
-    const t = n / 32;
-    const points = [];
-    for (let x = 0; x <= 800; x += 4) points.push(x + "," + waveHeight(x, t, current).toFixed(1));
-    svg("polyline", { points: points.join(" "), stroke: "url(#spectrum)", fill: "none",
-      "stroke-width": n === 0 ? 2 : 0.8, opacity: n === 0 ? 1 : 0.7 - Math.abs(t) * 0.55 }, ribbon);
-  }
-  path().papers.forEach((paper, i, papers) => {
-    const x = stationX(i, papers.length);
+  const art = artwork.get(path().id);
+  document.documentElement.style.setProperty("--star", starColor(path()));
+  svg("use", { href: art.href }, ribbon);
+  art.points.forEach(({ paper, x, y }, i) => {
     const stop = document.createElement("button");
     stop.type = "button";
     stop.style.left = x / 8 + "%";
-    stop.style.top = waveHeight(x, 0, current) / 2 + "%";
+    stop.style.top = y / 2 + "%";
     stop.className = data.progress[paper.id] ? "read" : "";
     stop.textContent = i + 1;
     stop.title = paper.short;
@@ -565,6 +751,69 @@ function updateSky() {
   $("sky-caption").textContent = index < 0 ? path().title : path().title + "  /  " + path().papers[index].short;
 }
 
+// A paper may belong to several subjects. Draw its leaf only once, connecting
+// every parent subject to it. Only explicit references join two paper leaves.
+const network = $("reading-network");
+$("show-network").addEventListener("click", () => {
+  const subjects = paths().filter(entry => entry.papers.some(p => data.progress[p.id]));
+  const leaves = new Map();
+  for (const entry of subjects) {
+    for (const paper of entry.papers) {
+      if (!data.progress[paper.id] || leaves.has(paper.id)) continue;
+      leaves.set(paper.id, { paper, entry, y: 30 + leaves.size * 56 });
+    }
+  }
+  $("network-count").textContent = leaves.size + " Paper gelesen";
+  const tree = $("network-tree");
+  tree.replaceChildren();
+  const height = Math.max(leaves.size, subjects.length) * 56 + 4;
+  tree.style.height = height + "px";
+  const edges = svg("svg", { viewBox: "0 0 300 " + height, preserveAspectRatio: "none", "aria-hidden": true }, tree);
+  const links = new Set();
+  subjects.forEach((entry, i) => {
+    const color = starColor(entry);
+    const y = (i + .5) * height / subjects.length;
+    const label = document.createElement("strong");
+    label.style.top = y + "px";
+    label.style.color = color;
+    label.textContent = entry.title;
+    tree.append(label);
+    for (const paper of entry.papers) {
+      const leaf = leaves.get(paper.id);
+      if (!leaf) continue;
+      for (let k = -4; k <= 4; k++) {
+        svg("path", { d: `M0 ${y} C145 ${y + 6 * k} 155 ${leaf.y - 6 * k} 300 ${leaf.y}`,
+          stroke: color, opacity: k ? .32 : .95 }, edges);
+      }
+      for (const { id } of paper.related || []) {
+        const target = leaves.get(id);
+        const key = [paper.id, id].sort().join("/");
+        if (!target || links.has(key)) continue;
+        links.add(key);
+        svg("path", { d: `M300 ${leaf.y} C170 ${leaf.y} 170 ${target.y} 300 ${target.y}`,
+          stroke: "#fff", "stroke-dasharray": "4 4", "stroke-width": 2 }, edges);
+      }
+    }
+  });
+  $("network-key").hidden = !links.size;
+  for (const { paper, entry, y } of leaves.values()) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.style.top = y + "px";
+    button.style.setProperty("--leaf", starColor(entry));
+    button.textContent = paper.short;
+    button.title = paper.title;
+    button.onclick = () => {
+      network.close();
+      openPaper(paper.id);
+    };
+    tree.append(button);
+  }
+  network.showModal();
+  network.scrollTop = 0;
+});
+$("close-network").onclick = () => network.close();
+
 function renderSummary() {
   const inPath = path();
   const total = inPath.papers.length;
@@ -572,7 +821,9 @@ function renderSummary() {
   const today = Object.values(data.progress).some((entry) => entry.read_on === data.today);
   const all = new Set(paths().flatMap((entry) => entry.papers.map((paper) => paper.id)));
   const readAll = [...all].filter((id) => data.progress[id]).length;
-  $("summary").textContent = `${readAll} von ${all.size} Papern gelesen, ${done} von ${total} auf dieser Linie${today ? " · heute eins abgehakt" : ""}`;
+  $("show-network").hidden = !readAll;
+  $("show-network").textContent = `${readAll} von ${all.size} Papern gelesen ↗`;
+  $("summary").textContent = `${readAll ? " · " : "0 von " + all.size + " Papern gelesen · "}${done} von ${total} auf dieser Linie${today ? " · heute eins abgehakt" : ""}`;
   $("path-title").textContent = inPath.title;
   $("path-source").textContent = inPath.source ? `Quelle: ${inPath.source}` : "";
   $("prev").disabled = current === 0;
@@ -627,6 +878,7 @@ async function load() {
     return;
   }
   if (!data.min_takeaway_chars) $("p-takeaway-label").textContent += " (optional)";
+  buildArtwork();
   buildTrack();
   renderReviewBox();
   const wanted = decodeURIComponent(location.hash.slice(1)) || data.plan.default;
@@ -639,7 +891,7 @@ $("track").addEventListener("scroll", onScroll, { passive: true });
 $("prev").addEventListener("click", () => goTo(current - 1));
 $("next").addEventListener("click", () => goTo(current + 1));
 document.addEventListener("keydown", (event) => {
-  if (!data || (event.target instanceof Element && event.target.closest("textarea, input, button, select"))) return;
+  if (network.open || !data || (event.target instanceof Element && event.target.closest("textarea, input, button, select"))) return;
   if (event.key === "ArrowLeft") goTo(current - 1);
   if (event.key === "ArrowRight") goTo(current + 1);
 });

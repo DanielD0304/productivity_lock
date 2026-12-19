@@ -25,7 +25,7 @@
     <header class="atlas">
       <div>
         <h1>Lesepfad</h1>
-        <p class="summary" id="summary">Wird geladen …</p>
+        <p class="summary"><button id="show-network" type="button" aria-haspopup="dialog" aria-label="Lesenetz öffnen" hidden></button><span id="summary">Wird geladen …</span></p>
         <p class="error" id="load-error" hidden></p>
       </div>
       <div class="sky" id="sky">
@@ -149,6 +149,17 @@
       </aside>
     </main>
   </div>
+  <dialog id="reading-network" aria-labelledby="network-title">
+    <header>
+      <div>
+        <h2 id="network-title">Lesenetz</h2>
+        <p id="network-count"></p>
+        <p id="network-key" hidden>Gestrichelte Linien zeigen Bezüge zwischen Papern.</p>
+      </div>
+      <button type="button" id="close-network">Schließen</button>
+    </header>
+    <div id="network-tree"></div>
+  </dialog>
   <script src="shell.js"></script>
   <script src="papers.js"></script>
 </body>

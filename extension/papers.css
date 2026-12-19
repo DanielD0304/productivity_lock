@@ -170,9 +170,7 @@ button.quiet { color: color-mix(in srgb, var(--lane) 70%, var(--ink)); }
 .stage-label { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; paint-order: stroke; stroke: var(--ground); stroke-width: 5px; stroke-linejoin: round; }
 .stage-band { fill: transparent; }
 .lane-guide { display: none; }
-.route { fill: none; stroke-width: 2.5; stroke-linecap: round; opacity: 0.58; }
-.route.strands { stroke-width: 0.85; opacity: 0.32; }
-.route.done { opacity: 1; }
+
 .relation { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 4; opacity: 0.35; }
 .relation.active { stroke: var(--text); opacity: 0.9; stroke-width: 1.6; }
 .row { cursor: pointer; }
@@ -197,8 +195,8 @@ button.quiet { color: color-mix(in srgb, var(--lane) 70%, var(--ink)); }
 .row:focus-visible .row-hit { stroke: var(--lane); stroke-width: 2; }
 
 /* The one moment of motion: opening a line draws its route from the first station down. */
-.graph.draw .route { stroke-dasharray: 1; animation: route-in 520ms var(--ease) var(--delay) both; }
-@keyframes route-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.graph.draw .route { animation: route-in 420ms var(--ease) var(--delay) both; }
+@keyframes route-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* The header is a miniature, navigable version of the active subject. */
 .page { padding-top: clamp(16px, 2.5vh, 32px); }
@@ -289,3 +287,41 @@ button.quiet { color: color-mix(in srgb, var(--lane) 70%, var(--ink)); }
   #sky-caption { font-size: 12px; bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .graph.draw .route { animation: none; } }
+
+/* Read papers grouped by subject, independent of their reading order. */
+#show-network {
+  margin: 0; min-height: 28px; padding: 0; color: white; font: inherit;
+  background: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #ffffff60;
+}
+#reading-network {
+  width: min(760px, 94vw); max-height: 84dvh; padding: 0; border: 1px solid #ffffff24;
+  border-radius: var(--radius); background: #111125; color: white; overscroll-behavior: contain;
+}
+#reading-network::backdrop { background: #07071899; }
+#reading-network header {
+  display: flex; align-items: center; justify-content: space-between; padding: 20px 5%;
+  position: sticky; top: 0; z-index: 1; background: #17172d; border-bottom: 1px solid #ffffff16;
+}
+#reading-network h2 { margin: 0; font-size: 24px; }
+#reading-network p { color: #d3d2e8; font-size: 14px; }
+#close-network { margin: 0; background: #ffffff14; color: white; }
+#network-tree { position: relative; margin: 32px 5%; }
+#network-tree svg { position: absolute; left: 30%; width: 30%; height: 100%; fill: none; }
+#network-tree strong, #network-tree button {
+  position: absolute; translate: 0 -50%; font-size: 15px; line-height: 1.15; overflow-wrap: anywhere;
+}
+#network-tree strong { width: 29%; }
+#network-tree button {
+  left: 60%; width: 40%; margin: 0; padding: 6px 0 6px 18px; text-align: left;
+  background: transparent; color: white; justify-content: start; border-radius: 6px;
+}
+#network-tree button::before {
+  content: ""; position: absolute; left: -5px; top: calc(50% - 5px);
+  width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); box-shadow: 0 0 12px var(--leaf);
+}
+#network-tree button:hover { color: var(--leaf); }
+#reading-network :focus-visible { outline: 2px solid white; }
+@media (max-width: 560px) {
+  #network-tree strong, #network-tree button { font-size: 12px; }
+  #network-tree button { padding-left: 10px; }
+}
