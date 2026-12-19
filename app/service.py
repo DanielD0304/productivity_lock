@@ -145,6 +145,8 @@ def _schedule(definition, task):
         if not weekdays or not set(weekdays) <= set(WEEKDAY_NAMES):
             raise ValueError(f"weekdays von {definition['id']} sind Tage aus {', '.join(WEEKDAY_NAMES)}")
         task["weekdays"] = [WEEKDAY_NAMES.index(name) for name in weekdays]
+    if definition.get("skip_holidays"):
+        task["skip_holidays"] = True
     if definition.get("suggestions"):
         task["suggestions"] = list(definition["suggestions"])
     return task
@@ -163,6 +165,10 @@ def _builtin_task(definition, config):
     if kind == "chat":
         skill = CHATS[task_id]["skill"]
         settings = {key: value for key, value in definition.items() if key not in ("id", "title", "type", "builtin")}
+        if settings.get("weekday") is not None and settings["weekday"] not in WEEKDAY_NAMES:
+            raise ValueError(f"weekday von {task_id} ist einer von {', '.join(WEEKDAY_NAMES)}")
+        if settings.get("weekday") is None and not isinstance(settings.get("per_week"), int):
+            raise ValueError(f"{title} braucht per_week oder weekday")
         return {"id": task_id, "title": title, "kind": "chat", "settings": settings,
                 "hint": f"Der Knopf öffnet Claude Code mit {skill}.",
                 "action_path": f"/chats/{task_id}/start", "action_text": f"{title} starten"}
@@ -223,12 +229,15 @@ def build_tasks(config, day=None):
     phase = phase_for(config, day) if day else None
     if phase:
         definitions = _apply_phase(definitions, phase)
+    holiday = bool(day) and day in _holidays(config)
     tasks = []
     for definition in definitions:
         if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
             raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
         task = _schedule(definition, _builtin_task(definition, config))
         if day and "weekdays" in task and day.weekday() not in task["weekdays"]:
+            continue
+        if holiday and task.get("skip_holidays"):
             continue
         tasks.append(task)
     _exclude_shared_decks(tasks)
@@ -243,8 +252,17 @@ def chat_settings(config, chat_id, day):
     return next((task["settings"] for task in build_tasks(config, day) if task["id"] == chat_id), None)
 
 
+def _holidays(config):
+    """The days in holidays, on which tasks with skip_holidays are off."""
+    try:
+        return {dt.date.fromisoformat(day) for day in config.get("holidays", [])}
+    except (TypeError, ValueError):
+        raise ValueError("holidays sind Daten wie 2026-12-25") from None
+
+
 def validate_config(config):
     """Builds every phase once, so a broken phase fails at start and not weeks later at 4 a.m."""
+    _holidays(config)
     build_tasks(config)
     for phase in config.get("phases", []):
         try:
@@ -371,7 +389,8 @@ class LockService:
         if result.get("keep"):
             today["done"][chat_id] = result["detail"]
             self._save_state()
-        return {"done": result["done"], "detail": result["detail"], "error": None}
+        return {"done": result["done"], "optional": result.get("optional", False),
+                "hidden": result.get("hidden", False), "detail": result["detail"], "error": None}
 
     def _run_remote(self, task, start):
         if task["id"] == "leetcode":
@@ -477,7 +496,7 @@ class LockService:
         if task.get("per_week"):
             result = self._weekly_status(task, today, result)
         joker = self._joker_status(task["id"], today)
-        excused = not result["done"] and joker["active"]
+        excused = not result["done"] and not result.get("optional") and joker["active"]
         if excused:
             result = {**result, "done": True, "detail": f"Joker: {joker['reason']}"}
         return {
@@ -502,7 +521,7 @@ class LockService:
         return f"Idee für heute: {pick}"
 
     def _weekly_status(self, task, today, result):
-        """Like the chats: free on the early days of the week, required once the days left just reach the goal."""
+        """Like the chats: optional on the early days of the week, required once the days left just reach the goal."""
         day = dt.date.fromisoformat(today["day"])
         completed = today.setdefault("completed", {})
         days = completed.get(task["id"], [])
@@ -518,9 +537,9 @@ class LockService:
             return {**result, "detail": f"{result['detail']} ({progress})"}
         needed = per_week - count
         if needed <= 0:
-            return {**result, "done": True, "optional": True, "detail": f"Wochenziel geschafft ({progress})"}
+            return {**result, "optional": True, "detail": f"Wochenziel geschafft ({progress})"}
         if needed < 7 - day.weekday():
-            return {**result, "done": True, "optional": True, "detail": f"Heute frei ({progress})"}
+            return {**result, "optional": True, "detail": f"Heute frei ({progress})"}
         return {**result, "detail": f"{progress}: heute dran. {result['detail']}"}
 
     def _joker_status(self, task_id, today):
@@ -559,10 +578,13 @@ class LockService:
         with self.lock:
             today = self._today()
             items = {task["id"]: self._task_status(task, today) for task in self.tasks}
-            self._record_history(today, items)
+            items = {task_id: item for task_id, item in items.items() if not item.get("hidden")}
+            # An optional task counts only once it is done: it never blocks, and it is never ticked by itself.
+            counted = {task_id: item for task_id, item in items.items() if item["done"] or not item.get("optional")}
+            self._record_history(today, counted)
             return {
                 "day": today["day"],
-                "unlocked": all(item["done"] for item in items.values()),
+                "unlocked": all(item["done"] for item in counted.values()),
                 "checks": items,
                 "history": history.summarize(today.get("history", {}), today["day"]),
             }
@@ -579,6 +601,8 @@ class LockService:
                 return joker
             if item["done"]:
                 raise ValueError("Diese Aufgabe ist heute schon erledigt")
+            if item.get("optional"):
+                raise ValueError("Diese Aufgabe ist heute frei, dafür brauchst du keinen Joker")
             if joker["left"] == 0:
                 raise ValueError("Der Joker dieser Aufgabe ist für diese Woche schon verbraucht")
             if len(reason) < JOKER_MIN_REASON_CHARS:
