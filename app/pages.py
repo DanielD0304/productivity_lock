@@ -61,6 +61,7 @@ class Pages:
         self.termine_path = os.path.join(data_dir, "termine.json")
         self.news_read_path = os.path.join(data_dir, "news_read.json")
         self.todo_path = os.path.join(data_dir, "wochenreview.jsonl")
+        self.sync = None  # TerminSync, set by main.py when the Termine are synced with calendars and mail
 
     def _day(self):
         """The lock day (after the rollover hour), for what counts as read or reviewed today."""
@@ -70,7 +71,8 @@ class Pages:
         """What the checklist shows beside the tasks. A broken file empties its panel instead of the checklist."""
         result = {}
         for key, load in (("termine", self.upcoming_termine), ("todos", self.todos), ("news", self.news_teaser),
-                          ("papers_due", self.papers_due)):
+                          ("papers_due", self.papers_due),
+                          ("termine_sync", lambda: self.sync.side() if self.sync else None)):
             try:
                 result[key] = load()
             except (OSError, ValueError, KeyError, TypeError):
@@ -198,6 +200,9 @@ class Pages:
             raise ValueError("termine.json muss eine Liste sein")
         return events
 
+    def _save_termine(self, events):
+        _save_json(self.termine_path, events)
+
     @staticmethod
     def _with_countdown(event, today):
         start = dt.date.fromisoformat(event["date"])
@@ -211,7 +216,8 @@ class Pages:
             today = self.now().date()
             events = sorted(self._load_termine(), key=lambda event: (event["date"], event.get("time", ""), event.get("end", "")))
             return {"today": today.isoformat(), "kinds": TERMIN_KINDS,
-                    "events": [self._with_countdown(event, today) for event in events]}
+                    "events": [self._with_countdown(event, today) for event in events],
+                    "sync": self.sync.status() if self.sync else None}
 
     def upcoming_termine(self, limit=SIDE_TERMINE):
         return [event for event in self.termine()["events"] if event["state"] != "past"][:limit]
@@ -244,7 +250,7 @@ class Pages:
         with self.lock:
             events = self._load_termine()
             events.append(event)
-            _save_json(self.termine_path, events)
+            self._save_termine(events)
         return self.termine()
 
     def delete_termin(self, termin_id):
@@ -253,7 +259,10 @@ class Pages:
             kept = [event for event in events if event.get("id") != termin_id]
             if len(kept) == len(events):
                 raise ValueError("Unbekannter Termin")
-            _save_json(self.termine_path, kept)
+            removed = next(event for event in events if event.get("id") == termin_id)
+            if removed.get("uid") and self.sync:
+                self.sync.hide(removed["uid"])
+            self._save_termine(kept)
         return self.termine()
 
     # --- The week's plans -----------------------------------------------------------------------

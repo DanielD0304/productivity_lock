@@ -13,6 +13,7 @@ from app.chats import CHATS, DesktopLauncher, Launcher
 from app.pages import Pages
 from app.phone import serve_phone
 from app.server import BASE_URL, LockServer
+from app.termin_sync import TerminSync
 from app.service import LockService
 from app.tray import run_tray
 
@@ -42,6 +43,8 @@ def main():
 
     service = LockService(config, args.data_dir)
     pages = Pages(config, ROOT, args.data_dir)
+    pages.sync = TerminSync(config, ROOT, args.data_dir, pages)
+    threading.Thread(target=pages.sync.run_daily, daemon=True).start()
     enforcer = Enforcer(config["blocked_processes"], config["game_process"])
 
     def make_launcher(chat_id, chat):
