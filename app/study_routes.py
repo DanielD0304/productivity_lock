@@ -41,8 +41,7 @@ DOH_URL = "https://doh.cleanbrowsing.org/doh/family-filter/"
 
 
 def safesearch_profile():
-    """iOS configuration profile: system-wide encrypted DNS through CleanBrowsing's family filter,
-    which forces SafeSearch on Google, Bing and DuckDuckGo and the restricted mode on YouTube."""
+    """Manual installation on personal devices. Omit supervised-only DNS restrictions."""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -57,7 +56,6 @@ def safesearch_profile():
         <key>ServerAddresses</key>
         <array><string>185.228.168.168</string><string>185.228.169.168</string></array>
       </dict>
-      <key>ProhibitDisablement</key><true/>
       <key>PayloadDisplayName</key><string>SafeSearch-DNS</string>
       <key>PayloadIdentifier</key><string>local.productivity-lock.safesearch.dns</string>
       <key>PayloadType</key><string>com.apple.dnsSettings.managed</string>
@@ -65,7 +63,7 @@ def safesearch_profile():
       <key>PayloadVersion</key><integer>1</integer>
     </dict>
   </array>
-  <key>PayloadDescription</key><string>Erzwingt SafeSearch (Google, Bing, DuckDuckGo) und den eingeschränkten Modus von YouTube in allen Apps, im WLAN und mobil.</string>
+  <key>PayloadDescription</key><string>Leitet DNS-Anfragen verschlüsselt an den Familienfilter von CleanBrowsing. Andere DNS- oder VPN-Einstellungen können den Filter umgehen.</string>
   <key>PayloadDisplayName</key><string>Productivity Lock – SafeSearch</string>
   <key>PayloadIdentifier</key><string>local.productivity-lock.safesearch</string>
   <key>PayloadRemovalDisallowed</key><false/>

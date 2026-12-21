@@ -6,7 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Lock">
-  <title>Lock</title>
+  <meta name="referrer" content="no-referrer">
+  <title>Prod Lock einrichten</title>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/pair.css">
@@ -14,42 +15,60 @@
 </head>
 <body>
   <main>
-    <h1>Productivity Lock auf diesem Gerät</h1>
-    <p class="lede">Drei Schritte in Safari, einmal pro iPhone oder iPad.</p>
+    <header>
+      <p class="brand">Productivity Lock</p>
+      <h1>iPhone &amp; iPad verbinden</h1>
+      <p class="lede">Öffne dein Dashboard in Chrome oder Safari. Du brauchst dafür kein Profil.</p>
+    </header>
 
-    <section>
-      <h2>1. App auf den Home-Bildschirm</h2>
-      <p>Bleib auf dieser Seite. Tippe auf <b>Teilen</b>, dann <b>Zum Home-Bildschirm</b> und <b>Hinzufügen</b>.
-        Das neue Symbol „Lock“ öffnet die Checkliste ohne Browserleiste.</p>
-      <a class="btn quiet" href="/">Checkliste hier öffnen</a>
+    <section id="connection">
+      <div role="status" aria-live="polite">
+        <h2 id="state">Verbindung wird geprüft …</h2>
+        <p id="message">Lass Tailscale eingeschaltet und den PC wach.</p>
+      </div>
+      <a class="btn" id="open" href="/" hidden>Dashboard öffnen <span aria-hidden="true">→</span></a>
+      <button class="btn" id="retry" type="button" hidden>Erneut prüfen</button>
+      <noscript><a class="btn" href="/">Dashboard öffnen</a></noscript>
     </section>
 
-    <section>
-      <h2>2. SafeSearch erzwingen</h2>
+    <details id="home" open>
+      <summary>Auf den Home-Bildschirm</summary>
+      <p>Tippe auf dieser Seite neben der Adressleiste auf <b>Teilen</b>. Wähle <b>Zum Home-Bildschirm</b> oder
+        <b>Zum Startbildschirm hinzufügen</b> und bestätige mit <b>Hinzufügen</b>.</p>
+      <p class="note">Richte jedes Gerät einzeln ein. Der QR-Code und diese Seitenadresse enthalten deinen privaten Zugang. Gib sie nicht weiter.</p>
+    </details>
+
+    <h2 class="extras">Optional</h2>
+    <details id="dns">
+      <summary>SafeSearch einrichten</summary>
+      <p>Das DNS-Profil leitet DNS-Anfragen an den Familienfilter von CleanBrowsing. Er kann auch andere Websites sperren.</p>
       <ol>
-        <li>Profil laden und <b>Zulassen</b> antippen.<br>
-          <a class="btn" href="/safesearch.mobileconfig">SafeSearch-Profil laden</a></li>
-        <li><b>Einstellungen</b> → <b>Profil geladen</b> → <b>Installieren</b>.</li>
-        <li><b>iCloud Privat-Relay</b> ausschalten, sonst umgeht Safari den Filter:
-          Einstellungen → dein Name → iCloud → Privat-Relay.</li>
-        <li><b>Bildschirmzeit</b> → Beschränkungen → Webinhalte → nicht jugendfreie Websites beschränken.</li>
+        <li><b>In Chrome</b> die Profiladresse kopieren und in Safari in die Adressleiste einfügen. Chrome kann dein Standardbrowser bleiben.
+          <button type="button" id="copy-profile" class="btn quiet">Profiladresse kopieren</button>
+          <div class="feedback" aria-live="polite"></div>
+          <p>Schon in Safari? <a id="profile" href="/safesearch.mobileconfig">Profil direkt laden</a></p></li>
+        <li>Das Laden <b>zulassen</b>. Innerhalb von 8 Minuten <b>Einstellungen → Profil geladen</b> öffnen.
+          Prüfe „Productivity Lock – SafeSearch“ und den DNS-Anbieter vor <b>Installieren</b>.</li>
+        <li>Bei aktivem Tailscale unter <a href="https://www.google.com/safesearch" rel="noreferrer">Google SafeSearch</a>
+          prüfen, ob „Filtern“ fest eingestellt ist.</li>
       </ol>
-    </section>
+      <p class="note">Kein „Profil geladen“? Lade es in Safari an einem vertrauten Ort erneut. Bei einer Fehlermeldung
+        kannst du das Dashboard trotzdem nutzen.</p>
+    </details>
 
-    <section>
-      <h2>3. Apps sperren</h2>
-      <p>In <b>Kurzbefehle</b> → <b>Automation</b> → <b>+</b> → <b>App</b>: YouTube, Instagram, Netflix, LinkedIn und
-        Chess.com wählen, dazu <b>Wird geöffnet</b> und <b>Sofort ausführen</b>. Dann eine neue leere Automation:</p>
+    <details id="automation">
+      <summary>Apps mit Kurzbefehlen sperren</summary>
+      <p>Öffne <b>Kurzbefehle → Automation → + → App</b>. Wähle deine Apps, etwa YouTube, Instagram, Netflix,
+        LinkedIn oder Chess.com. Aktiviere <b>Wird geöffnet</b> und <b>Sofort ausführen</b>.</p>
       <ol>
-        <li><b>Inhalte von URL abrufen</b> mit dieser Adresse:
-          <code id="status-url"></code>
-          <button class="btn quiet" id="copy" type="button">Adresse kopieren</button></li>
-        <li><b>Wörterbuchwert abrufen</b>: Wert für <code>state</code></li>
-        <li><b>Wenn</b> Wörterbuchwert <b>ist nicht</b> <code>frei</code>: <b>Zum Home-Bildschirm</b></li>
+        <li>In einer leeren Automation <b>Inhalte von URL abrufen</b> hinzufügen. Die private Adresse nur dort einfügen.
+          <button class="btn quiet" id="copy-status" type="button">Statusadresse kopieren</button>
+          <div class="feedback" aria-live="polite"></div></li>
+        <li><b>Wörterbuchwert abrufen</b> mit dem Schlüssel <code>state</code>.</li>
+        <li><b>Wenn</b> der Wert <b>ist nicht</b> <code>frei</code>, dann <b>Zum Home-Bildschirm</b>.</li>
       </ol>
-      <p class="note">Tailscale muss auf dem Gerät eingeschaltet sein und der PC laufen. Sonst bricht der Kurzbefehl ab,
-        und die App öffnet sich.</p>
-    </section>
+      <p class="note">Ist der PC aus oder Tailscale getrennt, öffnet sich die App trotz Automation.</p>
+    </details>
   </main>
 </body>
 </html>

@@ -8,14 +8,30 @@ p { margin: 0 0 12px; }
 .lede, .note { color: var(--ink-2); }
 .lede { margin: 10px 0 24px; }
 .note { margin: 14px 0 0; font-size: 14px; }
-section { margin-bottom: 16px; padding: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+section, details { margin-bottom: 12px; padding: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.brand, .extras { color: var(--ink-2); font-size: 13px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+.brand { color: var(--t-indigo); }
+.extras { margin: 28px 0 10px 4px; }
+#state { display: flex; align-items: center; gap: 10px; }
+#state::before { content: ""; flex: 0 0 10px; height: 10px; border-radius: 50%; background: var(--t-amber); }
+[data-state="ready"] #state::before { background: var(--go); }
+[data-state="ready"] .btn { background: var(--go); color: var(--on-go); }
+#message { color: var(--ink-2); margin: 0 0 16px; }
+summary { margin: -18px; padding: 16px 18px; font-weight: 650; cursor: pointer; }
+summary::marker { color: var(--ink-3); }
+details[open] summary { margin-bottom: 0; }
+details p:last-child { margin-bottom: 0; }
+a { color: var(--t-indigo); text-underline-offset: 3px; }
+.feedback { color: var(--ink-2); font-size: 14px; }
+.feedback:not(:empty), li p { margin-top: 8px; }
+.feedback input { width: 100%; padding: 8px; font: 16px var(--font); color: var(--ink); background: var(--fill); border: 1px solid var(--hair); border-radius: 8px; }
+[hidden] { display: none !important; }
 ol { margin: 0; padding-left: 22px; }
 li + li { margin-top: 10px; }
 li .btn { margin-top: 8px; }
 code { padding: 1px 6px; border-radius: 6px; background: var(--fill); font: 0.88em ui-monospace, monospace; overflow-wrap: anywhere; }
-#status-url { display: block; margin-top: 8px; padding: 10px 12px; -webkit-user-select: all; user-select: all; }
 .btn {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 10px 14px; width: 100%; border: 0; border-radius: 999px;
   background: var(--ink); color: var(--on-ink); font: 600 15px var(--font); text-decoration: none; cursor: pointer;
 }
 .btn.quiet { background: var(--fill); color: var(--ink); }

@@ -109,7 +109,7 @@ def ios_link(address, token):
 
 
 def main():
-    """Shows what the phone app needs: a QR code to scan, and address and token to type in."""
+    """Show the pairing QR. Only Android needs the manual entry fallback."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_dir = os.path.join(root, "data")
     os.makedirs(data_dir, exist_ok=True)
@@ -120,16 +120,18 @@ def main():
         return
     address = f"http://{host}:{settings['port']}"
     token = load_token(data_dir)
-    print("Adresse:", address)
-    print("Token:  ", token)
-    print("iPhone und iPad, in Safari öffnen:", ios_link(address, token))
+    android = "--android" in sys.argv[1:]
+    if android:
+        print("Adresse:", address)
+        print("Token:  ", token)
+    else:
+        print("QR-Code privat halten. Das Dashboard funktioniert in Chrome und Safari ohne DNS-Profil.")
     try:
         import qrcode
     except ImportError:
         print("Für den QR-Code: python -m pip install -r requirements.txt")
         return
     path = os.path.join(data_dir, "phone_pairing.png")
-    android = "--android" in sys.argv[1:]
     qrcode.make((pairing_link if android else ios_link)(address, token)).save(path)
     print(f"QR-Code mit der Kamera von {'Android-Handy' if android else 'iPhone oder iPad'} scannen:", path)
     os.startfile(path)

@@ -858,6 +858,9 @@ class IosAccessTest(unittest.TestCase):
         code, body, headers = self.request(f"/pair?token={self.TOKEN}")
         self.assertEqual(code, 200)
         self.assertIn("Home-Bildschirm", body.decode())
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        self.assertNotIn(self.TOKEN.encode(), body)
+        self.assertIn(b'href="/safesearch.mobileconfig"', body)
         for part in ("HttpOnly", "SameSite=Lax", "Max-Age="):
             self.assertIn(part, headers["Set-Cookie"])
 
@@ -914,7 +917,16 @@ class IosAccessTest(unittest.TestCase):
         code, body, headers = self.request("/safesearch.mobileconfig")
         self.assertEqual(code, 200)
         self.assertEqual(headers["Content-Type"], "application/x-apple-aspen-config")
-        settings = plistlib.loads(body)["PayloadContent"][0]["DNSSettings"]
+        self.assertIsNone(headers["Set-Cookie"])
+        self.assertNotIn(self.TOKEN.encode(), body)
+        profile = plistlib.loads(body)
+        self.assertEqual(profile["PayloadType"], "Configuration")
+        self.assertFalse(profile["PayloadRemovalDisallowed"])
+        payload, = profile["PayloadContent"]
+        self.assertEqual(payload["PayloadType"], "com.apple.dnsSettings.managed")
+        self.assertNotIn("ProhibitDisablement", payload)
+        settings = payload["DNSSettings"]
+        self.assertEqual(settings["DNSProtocol"], "HTTPS")
         self.assertEqual(settings["ServerURL"], "https://doh.cleanbrowsing.org/doh/family-filter/")
 
 
