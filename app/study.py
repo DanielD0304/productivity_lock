@@ -51,7 +51,9 @@ def study_task(custom):
 class StudyMixin:
     def _init_study(self, config, data_dir):
         self.papers_path = os.path.join(data_dir, "papers_progress.json")
-        self.paper_progress = self._load_json(self.papers_path)
+        records = self._load_json(self.papers_path)
+        self.paper_progress = {k: v for k, v in records.items() if not v.get("unmarked")}
+        self.unmarked_papers = {k: v for k, v in records.items() if v.get("unmarked")}
         papers_task = next((task for task in config.get("custom_tasks", []) if task.get("type") == "papers"), {})
         self.paper_merge = PaperMerge(data_dir, papers_task.get("merge"))
         self.research_log_path = os.path.join(data_dir, "research_log.json")
@@ -187,6 +189,7 @@ class StudyMixin:
                 "plan": self._reading_plan(task),
                 "brain": self._brain(task),
                 "progress": self.paper_progress,
+                "unmarked": list(self.unmarked_papers),
                 "merged": self.paper_merge.merged(),
                 "today": today["day"],
                 "min_summary_chars": task["min_summary_chars"],
@@ -194,6 +197,26 @@ class StudyMixin:
                 "project": task.get("project"),
                 "review": review,
             }
+
+    def set_paper_mark(self, paper_id, marked):
+        """Pause or restore an existing record without changing its dates or notes."""
+        with self.lock:
+            task = self._papers_task()
+            if paper_id not in self._known_papers(task, self._reading_plan(task)):
+                raise ValueError("Unbekanntes Paper")
+            active, paused = self.paper_progress.copy(), self.unmarked_papers.copy()
+            source, target = (paused, active) if marked else (active, paused)
+            if paper_id not in source:
+                raise ValueError("Lesestatus hat sich geändert. Bitte neu laden.")
+            entry = source.pop(paper_id).copy()
+            if marked:
+                entry.pop("unmarked")
+            else:
+                entry["unmarked"] = True
+            target[paper_id] = entry
+            self._save_json(self.papers_path, {**paused, **active})
+            self.paper_progress, self.unmarked_papers = active, paused
+            return self.papers()
 
     def read_paper(self, paper_id, summary, takeaway):
         """Marks a paper as read with notes in the reader's own words; later calls only edit the notes."""
@@ -208,9 +231,11 @@ class StudyMixin:
             raise ValueError(f"Der Projektbezug braucht mindestens {task['min_takeaway_chars']} Zeichen")
         with self.lock:
             today = self._today()
+            if paper_id in self.unmarked_papers:
+                raise ValueError("Stelle zuerst deine gespeicherte Notiz wieder her.")
             entry = self.paper_progress.setdefault(paper_id, {"read_on": today["day"]})
             entry.update({"summary": summary, "takeaway": takeaway})
-            self._save_json(self.papers_path, self.paper_progress)
+            self._save_json(self.papers_path, {**self.unmarked_papers, **self.paper_progress})
         return self.papers()
 
     # --- Comparison with Claude ------------------------------------------------------------------
@@ -325,7 +350,7 @@ class StudyMixin:
             if len(recall) < task["min_recall_chars"]:
                 raise ValueError(f"Schreib mindestens {task['min_recall_chars']} Zeichen aus dem Kopf")
             entry.setdefault("reviews", []).append({"on": today["day"], "recall": recall, "rating": rating})
-            self._save_json(self.papers_path, self.paper_progress)
+            self._save_json(self.papers_path, {**self.unmarked_papers, **self.paper_progress})
         return self.papers()
 
     # --- Research log ---------------------------------------------------------------------------

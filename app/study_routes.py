@@ -5,7 +5,7 @@ import re
 from urllib.parse import parse_qs
 
 NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|review)$")
+PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|review|unread|restore)$")
 MERGE_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/merge(?:/(start|save))?$")
 PDF_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/pdf$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
@@ -193,6 +193,8 @@ class StudyRoutes:
             result = service.finish_week_item(week_item_route[1], body.get("week"))
         elif paper_route and paper_route[2] == "read":
             result = service.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
+        elif paper_route and paper_route[2] in ("unread", "restore"):
+            result = service.set_paper_mark(paper_route[1], paper_route[2] == "restore")
         elif paper_route:
             result = service.review_paper(paper_route[1], body.get("recall"), body.get("rating"))
         elif delete_route:

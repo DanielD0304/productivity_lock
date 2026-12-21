@@ -210,7 +210,7 @@ class ReviewTest(ServiceBase):
     def setUp(self):
         super().setUp()
         self.plan_path = os.path.join(self.dir, "papers.json")
-        papers = [{"id": pid, "short": pid.upper(), "stage": 1, "lane": "x"} for pid in ("a", "b")]
+        papers = [{"id": pid, "short": pid.upper(), "stage": 1, "lane": "x"} for pid in ("a", "b", "c")]
         with open(self.plan_path, "w", encoding="utf-8") as file:
             json.dump({"papers": papers}, file)
         config = {**CONFIG, "custom_tasks": [
@@ -224,6 +224,37 @@ class ReviewTest(ServiceBase):
 
     def days(self, count):
         self.clock.advance(count * 24 * 3600)
+
+    def test_unmark_survives_other_writes_and_restores_original_schedule(self):
+        self.service.read_paper("a", SUMMARY, TAKEAWAY)
+        self.days(7)
+        self.service.review_paper("a", RECALL, "sitzt")
+        original = self.service.papers()["progress"]["a"].copy()
+        paused = self.service.set_paper_mark("a", False)
+        self.assertNotIn("a", paused["progress"])
+        self.assertNotIn("a", paused["review"]["next"])
+        self.assertIn("a", paused["unmarked"])
+        with self.assertRaises(ValueError):
+            self.service.read_paper("a", SUMMARY, TAKEAWAY)
+        self.service.read_paper("b", SUMMARY, TAKEAWAY)
+        self.days(7)
+        self.service.review_paper("b", RECALL, "sitzt")
+        restarted = study_service(self, self.service.config)
+        restored = restarted.set_paper_mark("a", True)
+        self.assertEqual(restored["progress"]["a"], original)
+        self.assertEqual(restored["review"]["next"]["a"], "2026-12-07")
+        self.assertFalse(restarted.status(network=False)["checks"]["paper"]["done"])
+
+    def test_unmark_changes_today_and_rejects_stale_requests(self):
+        self.service.read_paper("a", SUMMARY, TAKEAWAY)
+        self.service.set_paper_mark("a", False)
+        self.assertFalse(self.service.status(network=False)["checks"]["paper"]["done"])
+        with self.assertRaises(ValueError):
+            self.service.set_paper_mark("a", False)
+        with self.assertRaises(ValueError):
+            self.service.set_paper_mark("unknown", True)
+        self.service.set_paper_mark("a", True)
+        self.assertTrue(self.service.status(network=False)["checks"]["paper"]["done"])
 
     def test_nothing_read_means_nothing_due(self):
         self.assertTrue(self.review_task()["done"])
@@ -516,7 +547,7 @@ class StudyServerTest(unittest.TestCase):
         self.assertEqual(code, 403)
 
     def test_foreign_website_cannot_add_deadlines_or_logs(self):
-        for path in ("/termine", "/log", "/papers/a/review"):
+        for path in ("/termine", "/log", "/papers/a/review", "/papers/a/unread", "/papers/a/restore"):
             code, _, _ = self.request(path, method="POST", body={}, origin="https://evil.example")
             self.assertEqual(code, 403, path)
 

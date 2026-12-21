@@ -28,18 +28,26 @@
 <canvas id="brain" role="img" aria-label="Drehbares Gehirn. Jedes Neuron ist ein Paper, gelesene leuchten. Alle Paper stehen auch in der Route darunter."></canvas>
 <div id="top"><h1>Lesepfad</h1><p id="cnt"></p>
 <div class="bar"><button id="show-brain">Zum Gehirn</button><button id="ba" aria-pressed="false">Auch Vertiefung</button><button id="pv" aria-pressed="false">Vorschau: alles gelesen</button></div><div id="due"></div></div>
-<aside id="panel"></aside><nav id="areas" aria-label="Areale"></nav><div id="toast" role="status"></div></section>
+<aside id="panel" aria-label="Paperauswahl und Notizen"></aside>
+<div id="topics"><button id="area-prev" aria-label="Vorherige Themen">‹</button><nav id="areas" aria-label="Themen"></nav><button id="area-next" aria-label="Weitere Themen">›</button></div><div id="toast" role="status"></div></section>
 <main>
-<h2 id="rh">Deine Route</h2>
+<div class="route-heading"><h2 id="rh">Deine Route</h2><a href="/papers-liste">Listenansicht ↗</a></div>
 <div id="bar"><div id="tabs" role="group" aria-label="Pfad wählen"></div><div id="sw" role="group" aria-label="Ansicht"><button data-v="road">Roadmap</button><button data-v="map">Netzplan</button></div></div>
 <p class="mut" id="ri" style="max-width:none;font-size:15px;margin:8px 0 4px"></p>
 <div id="road"></div>
-<div id="net" hidden><div class="scroll"><svg id="map" role="img" aria-label="Abhängigkeitsgraph der Paper. Die Reihenfolge steht auch in der Roadmap."></svg></div></div>
-<h2>Dein Gedächtnis</h2><div id="mem"></div>
+<div id="net" hidden>
+  <div class="map-tools" role="group" aria-label="Größe des Netzplans">
+    <button id="zoom-out" aria-label="Netzplan verkleinern">−</button>
+    <button id="zoom-reset" title="Standardgröße wiederherstellen">Standard</button>
+    <button id="zoom-in" aria-label="Netzplan vergrößern">+</button>
+  </div>
+  <div class="scroll" tabindex="0" aria-label="Netzplan verschieben"><svg id="map" role="img" aria-label="Abhängigkeitsgraph der Paper. Die Reihenfolge steht auch in der Roadmap."></svg></div></div>
+<h2 id="memory">Dein Gedächtnis</h2><div id="mem"></div>
 <footer class="mut"><p>Jedes Paper, das du hier abhakst, zählt für „Paper lesen“. Kreise und Reihenfolge sind Empfehlungen: Die meisten Paper außerhalb deines Projekts sind nach Abstract eingeordnet, nicht nach Volltext. Zitationszahlen von Semantic Scholar, Stand 19. Dezember 2026.</p><p><a href="/papers-liste">Zur alten Listenansicht</a></p></footer></main>
 
   </div>
   <script src="shell.js"></script>
+  <script src="papers.js"></script>
   <script src="gehirn.js"></script>
 </body>
 </html>

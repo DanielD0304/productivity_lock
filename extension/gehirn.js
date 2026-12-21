@@ -33,15 +33,16 @@ $('show-brain').onclick=()=>scrollToPart('brain');
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,FONT='"Host Grotesk",system-ui,sans-serif';
 
 // ---- Stand: kommt vom Lock und wird nur dort gespeichert
-const S={};let drafts={};
+const S={};
 const absorb=p=>{data=p;for(const k in S)delete S[k];for(const[k,e]of Object.entries(p.progress))if(N[k])S[k]={r:Date.parse(e.read_on+'T12:00'),n:e.takeaway||'',m:e.summary||'',v:(e.reviews||[]).filter(x=>x.rating==='sitzt'),g:p.merged?.[k]?.items,d:p.review?.next?.[k]||null}};
 absorb(data);
 const send=async(k,what,body)=>{const q=await fetch(`${api}/papers/${k}/${what}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),p=await q.json();if(!q.ok)throw new Error(p.error);absorb(p);PLOCK.loadStatus()};
 const clean=s=>s.trim().replace(/\s+/g,' ');
 
 // ---- Zustand
-let all=false,sel=null,area=null,prev=false,quiz=0,edit=false,recall='',hover=null;try{drafts=JSON.parse(localStorage.gehirnDraft||'{}')}catch{}
-const keepDrafts=()=>{try{localStorage.gehirnDraft=JSON.stringify(drafts)}catch{}};
+let all=false,sel=null,area=null,prev=false,quiz=0,edit=false,recall='',hover=null;
+const archived=k=>data.unmarked?.includes(k);
+const draftType=k=>due(k)?"recall":S[k]?"edit":"new";
 const born={},read=k=>isV(k)||!!S[k]?.r,due=k=>!!data.review?.due.includes(k),next=()=>pc(area).find(k=>!read(k));
 for(const k of K)if(read(k))born[k]=-1e9;
 sel=Object.hasOwn(N,location.hash.slice(1))?location.hash.slice(1):next()||CC[0];
@@ -69,13 +70,20 @@ const ctl={},ctlOf=(a,b)=>ctl[a+'>'+b]??=[0,1,2].map(i=>(pos[a][i]+pos[b][i])/2*
 // ---- Gehirn: Zeichnen
 const cv=$('brain'),cx=cv.getContext('2d');let W=0,H=0,yaw=.12,pitch=.1,vy=0,drag=null,vis=true,edges=[],fx=[],dirty=true,lastT=0,P={},step=1,cost=8,cnt=0;
 const glow={};for(const t of[...TR,'w']){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32),h=t==='w'?'#b5a8ae':RGB[t];r.addColorStop(0,h+'ff');r.addColorStop(.2,h+'88');r.addColorStop(.5,h+'22');r.addColorStop(1,h+'00');g.fillStyle=r;g.fillRect(0,0,64,64);glow[t]=c}
+let headingHeight=160;
+new ResizeObserver(([entry])=>{
+  headingHeight=entry.contentRect.height;
+  dirty=true;
+}).observe($("top"));
 const ro=new ResizeObserver(()=>{const d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);dirty=true});ro.observe(cv);
 const io=new IntersectionObserver(e=>vis=e[e.length-1].isIntersecting);io.observe(cv);
 const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3);
 function frame(t){requestAnimationFrame(frame);if(!vis||!W||document.hidden)return;if(still&&!dirty&&!fx.length)return;dirty=false;const a=performance.now();draw(t);cost=cost*.95+(performance.now()-a)*.05;if(++cnt%90===0&&cost>10&&step<4)step++}
 function draw(t){
  const dt=Math.min(50,t-lastT);lastT=t;if(!drag){const q=Math.pow(.94,dt/16);vy*=q;yaw+=vy}const yw=yaw+(still?0:.22*Math.sin(t/6000));
- const wide=innerWidth>900,X0=wide?(W-370)/2:W/2,sc=wide?Math.min((W-400)/2.95,(H-265)/2.2):Math.min(W/2.75,H/2.25),Y0=wide?158+sc*1.06:H*.46;
+ const wide=innerWidth>900, space=W-Math.min(464,Math.max(350,W*.37))-40;
+ const head=headingHeight+34;
+ const X0=wide?space/2:W/2,sc=wide?Math.min((space-20)/2.95,(H-head-128)/2.2):Math.min(W/2.75,H/2.25),Y0=wide?head+sc*1.06:H*.46;
  const cy=Math.cos(yw),sy=Math.sin(yw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  const pr=p=>{const x=p[0]*cy-p[2]*sy,z=p[0]*sy+p[2]*cy,y=p[1]*cp-z*sp,w=p[1]*sp+z*cp,f=3.6/(3.6-w);return[X0+x*f*sc,Y0-y*f*sc,w,f]};
  const nx=next(),on=k=>prev||read(k),since=k=>t-(born[k]??1e12),gl=k=>on(k)?ease(since(k)/1500):0;
@@ -120,42 +128,186 @@ function fire(k,again){const t=performance.now(),d=still||again?0:800;if(!again)
  const ar=pc(N[k].t),full=isC(k)&&ar.every(read),fin=isC(k)&&CC.every(read),con=E.filter(([a,b])=>(a===k&&read(b))||(b===k&&read(a))).length;
  if(full)ar.forEach((x,i)=>fx.push({a:x,t:t+2000+i*160,d:1600,r:200}));if(fin)CC.forEach((x,i)=>fx.push({a:x,t:t+2600+i*110,d:1800,r:240}));
  toast(fin?'Alle '+CC.length+' Kernpaper gelesen. Dein ganzes Gehirn feuert.':full?`Areal ${A[N[k].t][0]} vollständig. Alle Kernpaper hier sind gelesen.`:`${N[k].n} feuert. ${con?(con===1?'Eine Verbindung ist':con+' Verbindungen sind')+' jetzt aktiv.':'Die nächsten Paper schließen daran an.'} Dein Paper für heute ist erledigt.`,7000)}
-const pick=k=>{sel=k;if(area&&N[k].t!==area)area=N[k].t;quiz=0;edit=false;recall='';refresh()};
-const tab=a=>{area=a;open=anch=null;quiz=0;sel=a?null:next()||CC[0];refresh()};
+function choose(k) {
+  sel=k;
+  quiz=0;
+  edit=false;
+  recall="";
+  if (k && due(k)) recall=Reading.draft(data,k,"recall")?.text || "";
+}
+choose(sel);
+function pick(k) {
+  if (!k || !Object.hasOwn(N,k)) return;
+  if (area && N[k].t!==area) area=N[k].t;
+  choose(k);
+  refresh();
+  $("panel").scrollTop=0;
+}
+function tab(a) {
+  area=a;
+  open=anch=null;
+  choose(a ? null : next() || CC[0]);
+  refresh();
+  $("panel").scrollTop=0;
+}
+// Swipe the paper cover only. Drags on the canvas continue to rotate the brain.
+let swipe;
+$("panel").addEventListener("touchstart",e=>{
+  swipe=!Reading.writer.open && e.touches.length===1 && e.target.closest(".cover") &&
+    !e.target.closest("a,button") ? e.touches[0] : null;
+},{passive:true});
+$("panel").addEventListener("touchend",e=>{
+  if (!swipe || !sel || Reading.writer.open) return;
+  const dx=e.changedTouches[0].clientX-swipe.clientX, dy=e.changedTouches[0].clientY-swipe.clientY;
+  swipe=null;
+  if (Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.6) pick(sequence(sel)[dx<0?1:0]);
+},{passive:true});
+function sequence(k) {
+  const keys=area ? pathOf(area).own : [...CC,...K.filter(x=>!isC(x)&&!isV(x))];
+  const i=keys.indexOf(k);
+  return i<0 ? [] : [keys[i-1],keys[i+1]];
+}
+function cover(k) {
+  const n=N[k], [back,forward]=sequence(k);
+  const state=archived(k)?"Zurückgelegt":due(k)?"Heute wiederholen":read(k)?"Gelesen":k===next()?"Dein nächstes Paper":"Ungelesen";
+  const arrow=(id,name,symbol)=>`<button aria-label="${name}" ${id?`data-k="${id}"`:"disabled"}>${symbol}</button>`;
+  const canWrite=!isV(k)&&!archived(k)&&(!S[k]||due(k)||edit);
+  return `<header class="cover">
+    ${Reading.wave(TR.indexOf(n.t))}
+    <div class="paper-nav"><span>${A[n.t][0]} · ${state}</span>
+    ${arrow(back,"Vorheriges Paper","‹")}${arrow(forward,"Nächstes Paper","›")}</div>
+    <h3>${nm(k)}</h3><p class="full-title">${link(k)}</p><p class="source">${src(k)}</p>
+    <div class="bar"><a class="open-paper" href="${url(k)}" target="_blank" rel="noreferrer">Paper öffnen ↗</a>
+    ${canWrite?'<button id="write-mode"><span>Schreibmodus</span><span>Zurück zur Übersicht</span></button>':""}</div>
+  </header>`;
+}
 const url=k=>N[k].u||'https://arxiv.org/abs/'+N[k].a,src=k=>`${N[k].au}${N[k].y?', '+N[k].y:''}${N[k].c!=null?`, ${N[k].c.toLocaleString('de-DE')} Zitation${N[k].c===1?'':'en'}`:''}`,link=k=>`<a href="${url(k)}" target="_blank" rel="noreferrer">${N[k].T}</a>`,fd=t=>new Date(t).toLocaleDateString('de-DE',{day:'numeric',month:'long'});
 function panel(){const p=$('panel');
  if(!sel){const L=K.filter(k=>N[k].t===area&&!isV(k)).sort((a,b)=>ord(a)-ord(b));p.style.setProperty('--c',`var(--${area})`);p.innerHTML=`<h3>${A[area][0]}</h3><p>${A[area][2]}</p><div class="bar" style="margin:0">${L.map(k=>`<button data-k="${k}"${read(k)?' class="go"':''}>${nm(k)}</button>`).join('')}</div>${next()?`<button class="go" data-k="${next()}" style="width:100%;margin-top:12px">Weiter mit ${N[next()].n}</button>`:''}`;return}
  const k=sel,n=N[k],s=S[k],pre=[...anc(k)].filter(x=>isC(x)&&same(x,k)&&!read(x)).sort((a,b)=>ord(a)-ord(b));p.style.setProperty('--c',isV(k)?'var(--mut)':col(k));
- let h=`${k===next()?`<small class="mut">Dein nächstes Paper${area?' in '+A[area][0]:''}</small>`:''}<h3>${nm(k)}</h3><p><small>${link(k)}<br><span class="mut">${src(k)}</span></small></p><p>${n.w}</p>`;
- const at=n.f?`<p><b>Achte auf:</b> ${n.f}</p>`:'',proj=esc(n.t==='lean'?data.project||'dein Projekt':B.takeaway_for||'dich'),D=drafts[k]||{},
+ let h=cover(k)+`<div class="paper-body"><div class="context"><p>${n.w}</p></div>`;
+ const at=n.f?`<p><b>Achte auf:</b> ${n.f}</p>`:'',proj=esc(n.t==='lean'?data.project||'dein Projekt':B.takeaway_for||'dich'),D=Reading.draft(data,k,draftType(k))||{},
   form=(a,b,btn)=>`<label for="note">Kernaussage in eigenen Worten</label><textarea id="note" rows="3" maxlength="3000">${esc(a)}</textarea><p class="cnt" id="c1"></p><label for="take">Was nimmst du für ${proj} mit?</label><textarea id="take" rows="2" maxlength="3000">${esc(b)}</textarea><p class="cnt" id="c2"></p><p class="err" id="err" role="alert" hidden></p><button class="go" id="ok" style="width:100%">${btn}</button>`;
  if(isV(k))h+=`<p>${n.f}</p>`;
- else if(!s?.r)h+=`${at}${pre.length?`<p class="mut">Vorher sinnvoll: ${pre.map(nm).join(', ')}</p>`:''}<p class="mut">Schreib aus dem Kopf, ohne ins Paper zu schauen.</p>${form(D.m||'',D.n||'','Gelesen, Neuron aktivieren')}`;
+ else if(archived(k))h+=`<p>Der Haken ist entfernt. Deine Notizen und Wiederholungen bleiben mit dem ursprünglichen Lesedatum erhalten.</p><button class="go" id="restore">Lesestand wiederherstellen</button>`;
+ else if(!s?.r)h+=`<div class="context">${at}${pre.length?`<p class="mut">Vorher sinnvoll: ${pre.map(nm).join(', ')}</p>`:''}<p class="mut">Schreib aus dem Kopf, ohne ins Paper zu schauen.</p></div>${form(D.m||'',D.n||'','Gelesen, Neuron aktivieren')}`;
  else if(due(k))h+=`<p><b>Heute wiederholen.</b> Deine Notizen bleiben verdeckt. Was war die Kernaussage, und was heißt sie für ${proj}?</p><label for="rec">Aus dem Kopf</label><textarea id="rec" rows="5" maxlength="3000"${quiz?' readonly':''}>${esc(recall)}</textarea><p class="cnt" id="c3"></p><p class="err" id="err" role="alert" hidden></p>${quiz?`<p style="margin:10px 0 4px"><b>Deine Notiz damals</b></p><p class="note">${esc(s.m)}</p><p class="note">${esc(s.n)}</p>${both(s)}<p><b>Wie gut saß es?</b></p><div class="bar" style="margin:0"><button class="go" data-rate="sitzt">Sitzt</button><button data-rate="teilweise">Teilweise</button><button data-rate="vergessen">Vergessen</button></div>`:'<button class="go" id="show" style="width:100%">Mit meiner Notiz vergleichen</button>'}`;
- else if(edit)h+=form(s.m,s.n,'Notizen speichern')+'<button id="stop" style="width:100%;margin-top:8px">Abbrechen</button>';
+ else if(edit)h+=form(D.m??s.m,D.n??s.n,'Notizen speichern')+'<button id="stop" style="width:100%;margin-top:8px">Abbrechen</button>';
  else h+=`<p class="mut">Gelesen am ${fd(s.r)}${s.v.length?`, ${s.v.length}-mal gewusst`:''}. ${!data.review?'':s.d?`Nächste Wiederholung am ${fd(s.d)}.`:'Alle Wiederholungen geschafft.'}</p>${both(s)}<p><b>${s.g?'Deine erste Fassung':'Kernaussage'}</b></p><p class="note">${esc(s.m)}</p><p><b>Für ${proj}</b></p><p class="note">${esc(s.n)}</p><div class="bar"><button id="edit">Notizen bearbeiten</button><button id="cmp">${s.g?'Gemeinsame Fassung ändern':'Mit KI vergleichen'}</button></div>${next()?`<button class="go" id="nxt" style="width:100%;margin-top:10px">Weiter zu ${nm(next())}</button>`:''}`;
- p.innerHTML=h;counts()}
+ if (s && !edit && !quiz && data.unmarked) h+='<button id="undo-read" class="quiet">Als ungelesen markieren</button>';
+ if (!isV(k) && !archived(k) && (!s||edit||due(k))) {
+   h+=`<p class="draft-state" role="status">${Object.keys(D).length?"Entwurf auf diesem Gerät geladen":""}</p>`;
+ }
+ if (s && !edit && !due(k) && D.m!==undefined) h+='<p class="draft-state">Entwurf zum Bearbeiten vorhanden</p>';
+ if (archived(k) || (s && !edit && !due(k))) h+='<p id="err" class="err" role="alert" hidden></p>';
+ p.innerHTML=h+'</div>';counts()}
 function counts(){for(const[a,b,m]of[['note','c1',data.min_summary_chars],['take','c2',data.min_takeaway_chars],['rec','c3',data.review?.min_recall_chars]])if($(a)){const l=clean($(a).value).length;$(b).textContent=l>=m?`${l} Zeichen ✓`:`${l} von ${m} Zeichen`;$(b).classList.toggle('ok',l>=m)}}
 const both=s=>s.g?`<p><b>Gemeinsame Fassung</b></p><ul class="both">${s.g.map(i=>`<li>${esc(i.text)}${i.page?` <small class="mut">S. ${i.page}</small>`:''}</li>`).join('')}</ul>`:'';
-const fail=e=>{$('err').textContent=e.message;$('err').hidden=false};
-$('panel').addEventListener('input',e=>{counts();if(e.target.id==='rec')recall=e.target.value;else if(!S[sel]){drafts[sel]={m:$('note').value,n:$('take').value};keepDrafts()}});
-$('panel').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.k)return pick(b.dataset.k);const k=sel;
- if(b.dataset.rate){b.disabled=true;try{await send(k,'review',{recall,rating:b.dataset.rate})}catch(x){b.disabled=false;return fail(x)}
-  quiz=0;recall='';refresh();const d=S[k].d?` Nächste Wiederholung am ${fd(S[k].d)}.`:' Alle Wiederholungen geschafft.';if(b.dataset.rate==='sitzt')fire(k,d);else toast((b.dataset.rate==='vergessen'?'Kein Problem, das Neuron fängt neu an.':'Teilweise zählt auch.')+d);return}
- const a={async ok(){const first=!S[k];b.disabled=true;try{await send(k,'read',{summary:$('note').value,takeaway:$('take').value})}catch(x){b.disabled=false;return fail(x)}
-   edit=false;if(!first){refresh();return toast('Notizen gespeichert.',2500)}delete drafts[k];keepDrafts();if(prev)setPrev(false);refresh();fire(k);if(innerWidth<=900)cv.scrollIntoView({block:'center',behavior:still?'auto':'smooth'})},
-  show(){if(clean(recall).length<data.review.min_recall_chars)return fail(new Error(`Schreib erst mindestens ${data.review.min_recall_chars} Zeichen aus dem Kopf.`));quiz=1;panel()},
-  edit(){edit=true;panel();$('note').focus()},stop(){edit=false;panel()},cmp(){location.assign(api+'/vergleich#'+k)},nxt(){pick(next())}}[b.id];a&&a()});
+const fail=e=>{
+  $("err").textContent=e.message;
+  $("err").hidden=false;
+  $("err").scrollIntoView({block:"nearest"});
+};
+$("panel").addEventListener("input",e=>{
+  counts();
+  const isRecall=e.target.id==="rec";
+  if (isRecall) recall=e.target.value;
+  const value=isRecall?{text:recall}:{m:$("note").value,n:$("take").value};
+  const stored=Reading.store(data,sel,draftType(sel),value);
+  $("panel").querySelector(".draft-state").textContent=stored?"Entwurf auf diesem Gerät gespeichert":"Entwurf nur in diesem Tab verfügbar";
+});
+$("panel").addEventListener("click", async e=>{
+  const b=e.target.closest("button");
+  if (!b || b.disabled || b.id==="write-mode") return;
+  if (b.dataset.k) {
+    const direction=b.getAttribute("aria-label");
+    pick(b.dataset.k);
+    if (direction) {
+      const arrow=$("panel").querySelector(`[aria-label="${direction}"]:not(:disabled)`);
+      (arrow || $("panel").querySelector(".paper-nav button:not(:disabled)"))?.focus({preventScroll:true});
+    }
+    return;
+  }
+  const k=sel;
+  if (b.id==="edit") {edit=true;panel();$("note").focus();return;}
+  if (b.id==="stop") {Reading.close();edit=false;panel();return;}
+  if (b.id==="cmp") return location.assign(api+"/vergleich#"+k);
+  if (b.id==="nxt") return pick(next());
+  if (b.id==="show") {
+    if (clean(recall).length<data.review.min_recall_chars) return fail(new Error(`Schreib erst mindestens ${data.review.min_recall_chars} Zeichen aus dem Kopf.`));
+    quiz=1;
+    panel();
+    $("panel").querySelector("[data-rate]").focus();
+    return;
+  }
+  if (b.id==="undo-read" && !Reading.confirmUndo()) return;
+  const before=data, type=draftType(k);
+  b.disabled=true;
+  try {
+    if (b.dataset.rate) await send(k,"review",{recall,rating:b.dataset.rate});
+    else if (b.id==="ok") await send(k,"read",{summary:$("note").value,takeaway:$("take").value});
+    else if (b.id==="undo-read" || b.id==="restore") await send(k,b.id==="restore"?"restore":"unread",{});
+    else return;
+  } catch(error) {
+    b.disabled=false;
+    if (sel===k) fail(error); else toast(error.message);
+    return;
+  }
+  if (b.dataset.rate || b.id==="ok") Reading.store(before,k,type,null);
+  if (sel===k) {Reading.close();choose(k);}
+  if (b.id==="undo-read") delete born[k];
+  if (b.id==="restore") born[k]=-1e9;
+  if (prev) setPrev(false);
+  refresh();
+  if (sel===k) $("panel").scrollTop=0;
+  if (b.id==="undo-read") return toast("Haken entfernt. Deine Notizen bleiben erhalten.");
+  if (b.id==="restore") return toast("Ursprünglicher Lesestand wiederhergestellt.");
+  if (b.dataset.rate) {
+    const d=S[k].d?` Nächste Wiederholung am ${fd(S[k].d)}.`:" Alle Wiederholungen geschafft.";
+    if (b.dataset.rate==="sitzt") fire(k,d);
+    else toast((b.dataset.rate==="vergessen"?"Kein Problem, das Neuron fängt neu an.":"Teilweise zählt auch.")+d);
+    return;
+  }
+  if (type==="edit") return toast("Notizen gespeichert.",2500);
+  fire(k);
+  if (mobile.matches) scrollToPart("brain");
+});
+document.addEventListener("keydown",event=>{
+  if (Reading.writer.open || event.altKey || event.metaKey || event.ctrlKey ||
+      (!event.target.closest(".cover") && event.target.closest("textarea, input, button, select, a, .scroll, [role=button]"))) return;
+  if (!sel || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+  const key=sequence(sel)[event.key==="ArrowRight"?1:0];
+  if (key) {
+    event.preventDefault();
+    const button=$("panel").querySelector(`.paper-nav [data-k="${key}"]`);
+    if (button) button.click(); else pick(key);
+  }
+});
 
 // ---- Netzplan
-function map(){const V=K.filter(k=>(N[k].t==='lean')?area==='lean':all||N[k].o!=='E'||N[k].t===area),ed=reduced(V),T=TR.filter(t=>V.some(k=>N[k].t===t)),CW=158,RH=48,bw=144,bh=36,y={},last={},left=new Set(V),rk=k=>N[k].t==='lean'&&!isL(k)?99:N[k].o==='E'?Math.max(0,...[...anc(k)].map(x=>N[x].o==='E'||!same(x,k)?0:ord(x)))+.5:ord(k);
+let zoom=0;
+function scaleMap() {
+  const graph=$("map");
+  const w=graph.viewBox.baseVal.width;
+  const scale=1+zoom*.2;
+  graph.style.width=`${scale*100}%`;
+  graph.style.minWidth=`${w*.76*scale}px`;
+  graph.style.maxWidth=`${w*1.12*scale}px`;
+  $("zoom-out").disabled=zoom<=-2;
+  $("zoom-in").disabled=zoom>=6;
+  $("zoom-reset").textContent=zoom?`${Math.round(scale*100)} %`:"Standard";
+}
+$("zoom-out").onclick=()=>{zoom--;scaleMap()};
+$("zoom-in").onclick=()=>{zoom++;scaleMap()};
+$("zoom-reset").onclick=()=>{zoom=0;scaleMap()};
+function map(){const V=K.filter(k=>(N[k].t==='lean')?area==='lean'||!core.length:all||N[k].o!=='E'||N[k].t===area),ed=reduced(V),T=TR.filter(t=>V.some(k=>N[k].t===t)),CW=158,RH=48,bw=144,bh=36,y={},last={},left=new Set(V),rk=k=>N[k].t==='lean'&&!isL(k)?99:N[k].o==='E'?Math.max(0,...[...anc(k)].map(x=>N[x].o==='E'||!same(x,k)?0:ord(x)))+.5:ord(k);
  while(left.size){const k=[...left].filter(k=>![...anc(k)].some(p=>left.has(p))).sort((a,b)=>rk(a)-rk(b))[0],t=N[k].t;y[k]=Math.max(last[t]??-1,...ed.filter(e=>e[1]===k&&same(...e)).map(e=>y[e[0]]))+1;last[t]=y[k];left.delete(k)}
- const w=T.length*CW,h=(Math.max(...Object.values(y))+1)*RH+46,X=k=>T.indexOf(N[k].t)*CW+CW/2,Y=k=>y[k]*RH+62,Q=sel&&V.includes(sel)?new Set([sel,...anc(sel)]):area?new Set(V.filter(k=>N[k].t===area)):null;
+ const w=T.length*CW,h=(Math.max(0,...Object.values(y))+1)*RH+46,X=k=>T.indexOf(N[k].t)*CW+CW/2,Y=k=>y[k]*RH+62,Q=sel&&V.includes(sel)?new Set([sel,...anc(sel)]):area?new Set(V.filter(k=>N[k].t===area)):null;
  let o=T.map((t,i)=>`<rect x="${i*CW+4}" width="${CW-8}" height="28" rx="6" fill="var(--${t})"/><text x="${i*CW+CW/2}" y="19" text-anchor="middle" font-size="13" font-weight="800" fill="var(--onc)">${A[t][0]}</text>`).join('');
  o+=ed.map(([a,b,d])=>{const x1=X(a),x2=X(b),y1=Y(a)+bh/2,y2=Y(b)-bh/2,on=Q&&Q.has(a)&&Q.has(b),m=Math.max((y2-y1)/2,16),z=x1>x2?1:-1,p=!same(a,b)?`M${x1-z*bw/2} ${Y(a)}C${x1-z*(bw/2+60)} ${Y(a)} ${x2+z*(bw/2+60)} ${Y(b)} ${x2+z*bw/2} ${Y(b)}`:x1===x2&&y[b]-y[a]>1?`M${x1+bw/2} ${Y(a)}C${x1+bw/2+14} ${Y(a)+14} ${x1+bw/2+14} ${Y(b)-14} ${x1+bw/2} ${Y(b)}`:`M${x1} ${y1}C${x1} ${y1+m} ${x2} ${y2-m} ${x2} ${y2}`;return`<path d="${p}" fill="none" stroke="${col(a)}" stroke-width="${on?3.5:2}" opacity="${on?1:Q?.13:.5}"${d?'':' stroke-dasharray="5 5"'}/>`}).join('');
  o+=V.map(k=>{const i=!Q||Q.has(k)||(sel&&!area),done=read(k)&&!isV(k)&&(i||!area),c=isV(k)?'var(--mut)':i||!area?col(k):'var(--ink-3)',l=nm(k);return`<g class="nd" data-k="${k}" tabindex="0" role="button" aria-label="${l}"><rect x="${X(k)-bw/2}" y="${Y(k)-bh/2}" width="${bw}" height="${bh}" rx="18" fill="${done?c:'var(--bg)'}" stroke="${c}" stroke-opacity="${i&&(!Q||Q.has(k))?1:.45}" stroke-width="${k===sel?5:N[k].o==='E'?1.5:3}"/><text x="${X(k)}" y="${Y(k)+4.5}" text-anchor="middle" font-size="${l.length>21?11:l.length>18?12:13.5}" font-weight="600" fill="${done?'var(--onc)':i?'var(--ink)':'var(--mut)'}">${l}</text></g>`}).join('');
- const s=$('map');s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.style.width='100%';s.style.minWidth=w*.82+'px';s.innerHTML=o}
-const ms=e=>{const g=e.target.closest('.nd');if(g){pick(g.dataset.k);return true}};$('map').addEventListener('click',ms);$('map').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&ms(e)){e.preventDefault();$('map').querySelector(`[data-k=${sel}]`).focus()}});
+ const s=$('map');s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.innerHTML=o;scaleMap()}
+const ms=e=>{const g=e.target.closest('.nd');if(g){pick(g.dataset.k);if(e.type==='click')scrollToPart('panel');return true}};$('map').addEventListener('click',ms);$('map').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&ms(e)){e.preventDefault();$('map').querySelector(`[data-k=${sel}]`).focus()}});
 
 // ---- Roadmap: Abschnitte zu vier Plätzen, {m,s,u} sind Meilensteine. "Alles" zeigt beide Routen, ein Pfad nur seine Paper
 const LEG=B.legs.map(([h,s,a])=>[h,s,a.map(x=>x.m?{...x,done:past(x)}:core.find(k=>ord(k)===x)).filter(Boolean)]),
@@ -199,11 +351,36 @@ function refresh(){const R0=CC.filter(read),me=K.filter(k=>!isV(k)&&read(k)),con
   const main=t==='agent'?papers:papers.filter(isC);
   const c=main.length?main:papers,r=c.filter(read).length;
   if(!c.length)return '';
-  return`<button data-t="${t}" style="--c:var(--${t||'ink'})" aria-pressed="${(area||'')===t}">${t?A[t][0]:'Alles'}<br><span class="mut">${r} von ${c.length}</span><i><b style="width:${r/c.length*100}%"></b></i></button>`}).join('');$('areas').scrollLeft=sx;
+  return`<button data-t="${t}" style="--c:var(--${t||'ink'})" aria-pressed="${(area||'')===t}">${Reading.wave(TR.indexOf(t))}<strong>${t?A[t][0]:'Alles'}</strong><span>${r} von ${c.length}</span><i><b style="width:${r/c.length*100}%"></b></i></button>`}).join('');$('areas').scrollLeft=sx;updateTopics();
  road();
  const M=me.sort((a,b)=>due(b)-due(a)||S[b].r-S[a].r);$('mem').innerHTML=M.length?`<div class="two">${M.map(k=>`<div style="--c:${col(k)}"><h3 style="color:var(--c)">${N[k].n}</h3><small class="mut">${fd(S[k].r)}${due(k)?', heute wiederholen':''}</small><p class="note" style="margin-top:6px">${due(k)?'Verdeckt, bis du es aus dem Kopf aufgeschrieben hast.':esc(S[k].g?S[k].g.map(i=>i.text).join(' '):S[k].m)}</p><button data-go="${k}">${due(k)?'Wiederholen':'Öffnen'}</button></div>`).join('')}</div>`:'<p>Hier sammeln sich deine Kernaussagen.</p>';
  $('due').innerHTML=d.map(k=>`<button data-k="${k}" style="border-color:${col(k)}">↻ ${N[k].n} wiederholen</button>`).join('');panel();map();dirty=true}
-$('areas').onclick=e=>{const b=e.target.closest('button');if(b)tab(area===b.dataset.t?null:b.dataset.t||null)};
+const strip=$("areas");
+function updateTopics() {
+  const end=strip.scrollWidth-strip.clientWidth;
+  $("topics").classList.toggle("scrollable",end>1);
+  $("area-prev").disabled=strip.scrollLeft<1;
+  $("area-next").disabled=strip.scrollLeft>=end-1;
+}
+for (const [id,sign] of [["area-prev",-1],["area-next",1]]) {
+  $(id).onclick=()=>strip.scrollBy({left:sign*strip.clientWidth*.8,behavior:still?"instant":"smooth"});
+}
+strip.addEventListener("scroll",updateTopics,{passive:true});
+new ResizeObserver(updateTopics).observe(strip);
+function selectTopic(button) {
+  const name=button.dataset.t;
+  tab(area===name?null:name||null);
+  const target=strip.querySelector('[aria-pressed="true"]');
+  target?.focus({preventScroll:true});
+  if (target) strip.scrollLeft=target.offsetLeft-strip.clientWidth/2+target.clientWidth/2;
+  if (mobile.matches) $("panel").scrollIntoView({block:"start",behavior:still?"instant":"smooth"});
+}
+strip.onclick=e=>{const b=e.target.closest("button");if (b) selectTopic(b);};
+strip.onkeydown=e=>{
+  if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
+  e.preventDefault();
+  (e.key==="ArrowLeft"?e.target.previousElementSibling:e.target.nextElementSibling)?.focus();
+};
 $('ba').onclick=()=>{all=!all;$('ba').setAttribute('aria-pressed',all);refresh()};
 function setPrev(v){prev=v;$('pv').setAttribute('aria-pressed',v);$('pv').textContent=v?'Vorschau beenden':'Vorschau: alles gelesen';const t=performance.now();
  if(v){let i=0;for(const k of[...CC,...K.filter(k=>N[k].o==='E')])if(!read(k)){born[k]=still?-1e9:t+i*(isC(k)?130:60);if(isC(k))fx.push({a:k,t:born[k],d:1300,r:110});i++}toast('Vorschau. So sieht dein Gehirn aus, wenn alles gelesen ist.')}
@@ -213,7 +390,7 @@ refresh();requestAnimationFrame(frame);
 
 $('due').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)};
 // Abgehakt auf einem anderen Gerät: beim Zurückkommen neu laden, solange hier nichts geschrieben wird
-document.addEventListener('visibilitychange',async()=>{if(document.hidden||quiz||edit||recall)return;try{const q=await fetch(api+'/papers/data',{cache:'no-store'});if(!q.ok||/^(note|take|rec)$/.test(document.activeElement?.id))return;absorb(await q.json());for(const k of K)if(read(k))born[k]??=-1e9;refresh()}catch{}});
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||Reading.writer.open||quiz||edit||recall)return;try{const q=await fetch(api+'/papers/data',{cache:'no-store'});const payload=await q.json();if(!q.ok||Reading.writer.open||quiz||edit||recall||/^(note|take|rec)$/.test(document.activeElement?.id))return;absorb(payload);choose(sel);for(const k of K)if(read(k))born[k]??=-1e9;refresh()}catch{}});
 };
 (async()=>{const box=document.getElementById('load');
  try{const answer=await fetch(PLOCK.api+'/papers/data',{cache:'no-store'}),payload=await answer.json();if(!answer.ok)throw new Error(payload.error);

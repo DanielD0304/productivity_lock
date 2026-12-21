@@ -109,3 +109,27 @@ button.quiet { color: var(--accent); }
   .paper-work > :first-child, .paper-work > [hidden] + :not([hidden]) { margin-top: 0; padding-top: 0; border-top: 0; }
   .paper-work textarea { min-height: 150px; }
 }
+
+.paper-cover {
+  padding: 18px; background: linear-gradient(120deg,#1c1c38,#423b71); border-radius: 14px;
+  position: relative; overflow: hidden; color: white; isolation: isolate;
+}
+.paper-cover .wave { width: 65%; height: 70px; color: #b6b1ff; opacity: .46; position: absolute;
+  right: -2%; top: -4px; mask-image: linear-gradient(90deg,transparent,black); z-index: -1; }
+.paper-cover h2 { font-size: 22px; color: inherit; margin: 12px 0 6px; overflow-wrap: anywhere; }
+.paper-cover .meta, .paper-cover .source { color: #e1def8; font-size: 13px; }
+.paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.paper-actions > * { font-size: 14px; padding: 8px 13px; min-height: 38px; margin: 0; border-radius: 22px; }
+#p-link { background: #fffcf5; color: #211e33; text-decoration: none; font-weight: 600; }
+#write-mode { border: 1px solid #ffffff52; background: #ffffff10; color: white; }
+#p-route { display: inline-block; font-size: 14px; margin-top: 12px; }
+#draft-state:not(:empty), #restore-info { margin-top: 12px; }
+html:has(#writer[open]) { overflow: hidden; }
+#writer { padding: 0; border: 0; background: var(--surface); color: var(--ink); width: min(760px,95vw); max-width: none; max-height: 94dvh; border-radius: 18px; }
+#writer::backdrop { background: #08091ac9; backdrop-filter: blur(7px); }
+#writer .panel { position: static; display: block; overflow: visible; max-height: none; }
+#writer .paper-context, #writer #p-source, #writer #p-link, #write-mode span:last-child, #writer #write-mode span:first-child { display: none; }
+#writer #write-mode span:last-child { display: inline; }
+#writer .panel textarea { min-height: clamp(110px,22dvh,220px); font-size: 17px; }
+#writer .paper-cover h2 { font-size: 19px; }
+@media (max-width: 520px) { .panel { padding: 14px; } .paper-cover { padding: 14px; } }

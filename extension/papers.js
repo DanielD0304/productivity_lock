@@ -1,3 +1,77 @@
+// Both reading views share drafts, the distraction-free editor and status changes.
+const Reading = (() => {
+  const cache = new Map();
+  const panel = document.getElementById("panel");
+  const writer = document.createElement("dialog");
+  writer.id = "writer";
+  writer.setAttribute("aria-label", "Schreibmodus");
+  panel.after(writer);
+  let opener;
+  function close() {
+    if (!writer.open) return;
+    writer.close();
+    writer.before(panel);
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }
+  writer.addEventListener("cancel", e => { e.preventDefault(); close(); });
+  panel.addEventListener("click", e => {
+    const button = e.target.closest("#write-mode");
+    if (!button) return;
+    if (writer.open) return close();
+    opener = button;
+    writer.append(panel);
+    writer.showModal();
+    panel.scrollTop = writer.scrollTop = 0;
+    const field = [...panel.querySelectorAll("textarea")].find(el => el.offsetHeight && !el.readOnly);
+    field?.focus({ preventScroll: true });
+  });
+
+  // One key per paper and phase. A previous recall must never prefill the next review.
+  function key(data, id, type) {
+    return `reading:${id}:${type}:${type === "recall" ? data.review.next[id] : ""}`;
+  }
+  function draft(data, id, type) {
+    const k = key(data, id, type);
+    if (cache.has(k)) return cache.get(k);
+    try {
+      const current = JSON.parse(localStorage.getItem(k));
+      if (current) return current;
+      if (type === "new") return JSON.parse(localStorage.gehirnDraft || "{}")[id];
+    } catch { /* Storage can be disabled. */ }
+  }
+  function store(data, id, type, value) {
+    const k = key(data, id, type);
+    cache.set(k, value);
+    try {
+      if (value) localStorage.setItem(k, JSON.stringify(value));
+      else localStorage.removeItem(k);
+      if (!value && type === "new" && localStorage.gehirnDraft) {
+        const old = JSON.parse(localStorage.gehirnDraft);
+        delete old[id];
+        localStorage.gehirnDraft = JSON.stringify(old);
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  function confirmUndo() {
+    return confirm("Als ungelesen markieren? Das kann dein Tagesziel wieder öffnen. Notizen und Wiederholungen bleiben erhalten. Du kannst den ursprünglichen Stand jederzeit wiederherstellen.");
+  }
+  const waves = new Map();
+  function wave(index) {
+    if (waves.has(index)) return waves.get(index);
+    const lines = Array.from({ length: 22 }, (_, i) => {
+      const y = 16 + i * 0.94, bend = Math.sin(index * 2.4 + i * .092) * 40;
+      return `<path d="M-5 ${y} C42 ${y - 64 + i * 4}, 75 ${y + bend}, 113 ${y} S172 ${48 - i * 3}, 210 ${y + bend * .55}"/>`;
+    });
+    const svg = `<svg class="wave" viewBox="0 0 200 56" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor" stroke-width=".68">${lines.join("")}</svg>`;
+    waves.set(index, svg);
+    return svg;
+  }
+  return { writer, close, draft, store, confirmUndo, wave };
+})();
+
+if (document.getElementById("track")) {
 const API = PLOCK.api;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const WIDE = { width: 540, laneX0: 40, laneGap: 36, labelGap: 28, nodeR: 12 };
@@ -261,7 +335,10 @@ function renderPanel() {
   const elsewhere = paths().filter((entry) => entry !== inPath && entry.papers.some((other) => other.id === paper.id));
   $("panel").hidden = false;
   $("p-meta").textContent = `#${index + 1} · ${inPath.stages[String(paper.stage)] || `Stufe ${paper.stage}`} · ${lane ? lane.title : paper.lane}`;
-  $("p-meta").style.color = laneColor(inPath, paper.lane);
+  const cover = document.querySelector(".paper-cover");
+  cover.querySelector(".wave")?.remove();
+  cover.insertAdjacentHTML("afterbegin", Reading.wave(index));
+  $("p-route").href = `${API}/papers#${paper.id}`;
   $("p-title").textContent = paper.title;
   $("p-source").textContent = paper.source;
   $("p-link").href = paper.url;
@@ -307,7 +384,13 @@ function renderPanel() {
     $("r-old-takeaway").textContent = `Für ${data.project || "dein Projekt"}: ${read.takeaway}`;
   }
   $("r-error").hidden = true;
-  $("p-form").hidden = due || (Boolean(read) && !editing);
+  const paused = data.unmarked?.includes(paper.id);
+  $("mark").hidden = !data.unmarked || editing || comparing || (!read && !paused);
+  $("mark").textContent = paused ? "Lesestand wiederherstellen" : "Als ungelesen markieren";
+  $("restore-info").hidden = !paused;
+  $("mark-error").hidden = true;
+  $("p-form").hidden = paused || due || (Boolean(read) && !editing);
+  $("write-mode").hidden = $("p-form").hidden && !due;
   $("p-cancel").hidden = !read;
   $("p-submit").textContent = read ? "Notizen speichern" : "Als gelesen abhaken";
   $("p-error").hidden = true;
@@ -317,10 +400,13 @@ function select(id) {
   if (selected !== id) {
     editing = false;
     const read = data.progress[id];
-    $("p-summary-input").value = read ? read.summary : "";
-    $("p-takeaway-input").value = read ? read.takeaway : "";
+    const type = isDue(id) ? "recall" : read ? "edit" : "new";
+    const draft = Reading.draft(data, id, type);
+    $("draft-state").textContent = draft ? (type === "edit" ? "Entwurf zum Bearbeiten vorhanden" : "Entwurf auf diesem Gerät geladen") : "";
+    $("p-summary-input").value = draft?.m ?? read?.summary ?? "";
+    $("p-takeaway-input").value = draft?.n ?? read?.takeaway ?? "";
     comparing = false;
-    $("r-recall").value = "";
+    $("r-recall").value = draft?.text ?? "";
   }
   selected = id;
   updateCount($("p-summary-input"), "p-summary-count", data.min_summary_chars);
@@ -416,7 +502,7 @@ $("track").addEventListener("scroll", onScroll, { passive: true });
 $("prev").addEventListener("click", () => goTo(current - 1));
 $("next").addEventListener("click", () => goTo(current + 1));
 document.addEventListener("keydown", (event) => {
-  if (!data || (event.target instanceof Element && event.target.closest("textarea, input, button"))) return;
+  if (Reading.writer.open || event.altKey || event.ctrlKey || event.metaKey || !data || (event.target instanceof Element && event.target.closest("textarea, input, button"))) return;
   if (event.key === "ArrowLeft") goTo(current - 1);
   if (event.key === "ArrowRight") goTo(current + 1);
 });
@@ -434,6 +520,34 @@ window.addEventListener("resize", () => {
   }, 120);
 });
 
+$("panel").addEventListener("input", event => {
+  const recall = event.target.id === "r-recall";
+  const type = recall ? "recall" : data.progress[selected] ? "edit" : "new";
+  const value = recall ? {text:event.target.value} : {m:$("p-summary-input").value,n:$("p-takeaway-input").value};
+  const stored = Reading.store(data, selected, type, value);
+  $("draft-state").textContent = stored ? "Entwurf auf diesem Gerät gespeichert" : "Entwurf nur in diesem Tab verfügbar";
+});
+$("mark").addEventListener("click", async () => {
+  const id = selected;
+  const restore = data.unmarked.includes(id);
+  if (!restore && !Reading.confirmUndo()) return;
+  $("mark").disabled = true;
+  try {
+    const response = await fetch(`${API}/papers/${id}/${restore ? "restore" : "unread"}`,
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error);
+    data = payload;
+    if (selected === id) selected = null;
+    renderSummary();
+    renderReviewBox();
+    select(selected || id);
+    PLOCK.loadStatus();
+  } catch (error) {
+    $("mark-error").textContent = error.message;
+    $("mark-error").hidden = false;
+  } finally { $("mark").disabled = false; }
+});
 $("p-summary-input").addEventListener("input", (event) => updateCount(event.target, "p-summary-count", data.min_summary_chars));
 $("p-takeaway-input").addEventListener("input", (event) => updateCount(event.target, "p-takeaway-count", data.min_takeaway_chars));
 $("p-edit").addEventListener("click", () => {
@@ -442,12 +556,15 @@ $("p-edit").addEventListener("click", () => {
   $("p-summary-input").focus();
 });
 $("p-cancel").addEventListener("click", () => {
+  Reading.close();
   editing = false;
   renderPanel();
 });
 $("p-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("p-error").hidden = true;
+  const id = selected;
+  const type = editing ? "edit" : "new";
   try {
     const response = await fetch(`${API}/papers/${selected}/read`, {
       method: "POST",
@@ -456,8 +573,14 @@ $("p-form").addEventListener("submit", async (event) => {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error);
+    Reading.store(data, id, type, null);
     data = payload;
-    editing = false;
+    PLOCK.loadStatus();
+    if (selected === id) {
+      Reading.close();
+      $("draft-state").textContent = "";
+      editing = false;
+    }
     renderSummary();
     renderReviewBox();
     drawAll();
@@ -482,6 +605,7 @@ $("r-form").addEventListener("submit", (event) => {
 });
 for (const button of document.querySelectorAll(".ratings button")) {
   button.addEventListener("click", async () => {
+    const id = selected;
     try {
       const response = await fetch(`${API}/papers/${selected}/review`, {
         method: "POST",
@@ -490,9 +614,15 @@ for (const button of document.querySelectorAll(".ratings button")) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error);
+      Reading.store(data, id, "recall", null);
       data = payload;
-      comparing = false;
-      $("r-recall").value = "";
+      PLOCK.loadStatus();
+      if (selected === id) {
+        Reading.close();
+        $("draft-state").textContent = "";
+        comparing = false;
+        $("r-recall").value = "";
+      }
       renderSummary();
       renderReviewBox();
       drawAll();
@@ -507,3 +637,4 @@ for (const button of document.querySelectorAll(".ratings button")) {
 load();
 // Row titles are cut to their measured width, so measure again once the real font is there.
 document.fonts.ready.then(() => { if (data) drawAll(); });
+}

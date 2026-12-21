@@ -52,9 +52,17 @@
 
       <aside class="panel" id="panel" hidden>
         <div class="paper-info">
+        <header class="paper-cover">
         <p class="meta" id="p-meta"></p>
         <h2 id="p-title"></h2>
-        <p class="source"><span id="p-source"></span> · <a id="p-link" target="_blank" rel="noreferrer">Paper öffnen ↗</a></p>
+        <p class="source" id="p-source"></p>
+        <div class="paper-actions">
+          <a id="p-link" target="_blank" rel="noreferrer">Paper öffnen ↗</a>
+          <button type="button" id="write-mode"><span>Schreibmodus</span><span>Zurück zur Übersicht</span></button>
+        </div>
+        </header>
+        <div class="paper-context">
+        <a id="p-route">Im Lesepfad anzeigen →</a>
 
         <p class="meta" id="p-elsewhere" hidden></p>
 
@@ -66,6 +74,7 @@
           <ul class="related" id="p-related"></ul>
         </div>
 
+        </div>
         </div>
         <div class="paper-work">
         <div class="notes" id="p-notes" hidden>
@@ -111,6 +120,10 @@
           <button id="p-submit" type="submit">Als gelesen abhaken</button>
           <button class="quiet" id="p-cancel" type="button" hidden>Abbrechen</button>
         </form>
+        <p class="meta" id="draft-state" role="status"></p>
+        <p id="restore-info" hidden>Deine Notizen und Wiederholungen sind noch gespeichert.</p>
+        <button id="mark" class="quiet" type="button" hidden></button>
+        <p class="error" id="mark-error" role="alert" hidden></p>
         </div>
       </aside>
     </main>
