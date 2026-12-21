@@ -29,6 +29,7 @@ const ICONS = {
 
 const timerEnds = new Map();
 let wasUnlocked = false;
+let taskAnchor = location.hash.startsWith("#task-") ? location.hash.slice(1) : null;
 let shownMonth = null;
 let lastHistory = null;
 let lastCalendarKey = null;
@@ -56,7 +57,6 @@ function createRow(id, check, index) {
   row.id = `task-${id}`;
   const { tint, icon } = styleFor(id, check.kind, index);
   row.style.setProperty("--tint", tint);
-  row.dataset.tint = tint;
   row.querySelector(".icon").innerHTML = `<svg viewBox="0 0 24 24">${ICONS[icon]}</svg>`;
 
   const noteId = `note-${id}`;
@@ -162,7 +162,7 @@ function renderTask(id, check, index) {
   const jokerNote = check.joker.left > 0 ? "Joker frei diese Woche" : "Joker diese Woche verbraucht";
   const canJoker = !check.done && check.joker.left > 0 && check.joker.per_week > 0;
   const jokerOpen = canJoker && row.dataset.jokerOpen === "1";
-  row.classList.toggle("excused", check.joker_used);
+  row.classList.toggle("excused", Boolean(check.joker_used));
   row.querySelector(".joker-open").hidden = !canJoker || jokerOpen;
   row.querySelector(".joker-form").hidden = !jokerOpen;
   row.querySelector(".joker-open").title = jokerNote;
@@ -191,35 +191,34 @@ function tickTimers() {
   }
 }
 
-// One ring segment per task, in the task's colour, like the activity rings.
-function renderRing(ids, checks) {
+// Segments count toward the current unlock threshold, independent of which tasks were chosen.
+function renderRing({ rule, joker }) {
   const ring = $("ring");
-  const key = ids.join("|");
-  if (key !== ringKey) {
-    ringKey = key;
+  const goal = rule.required;
+  const free = joker.active || goal === 0;
+  const count = free ? 1 : goal;
+  $("count-done").textContent = free ? "Frei" : Math.min(rule.finished, goal);
+  $("count-total").textContent = free ? (joker.active ? "Tages-Joker" : "Heute") : `von ${goal}`;
+  if (ringKey !== count) {
+    ringKey = count;
     ring.replaceChildren();
-    const radius = 90;
-    const circumference = 2 * Math.PI * radius;
-    const gap = ids.length > 1 ? 20 : 0; // Covers the round caps plus a visible gap.
-    const length = Math.max(1, circumference / ids.length - gap);
-    ids.forEach((id, index) => {
-      const tint = $(`task-${id}`).dataset.tint;
-      const rotate = -90 + (360 * index) / ids.length + (gap / 2 / circumference) * 360;
-      const group = svg("g", { transform: `rotate(${rotate} 100 100)`, style: `--seg: ${tint}` });
-      group.append(
-        svg("circle", { class: "seg-track", cx: 100, cy: 100, r: radius, "stroke-dasharray": `${length} ${circumference}` }),
-        svg("circle", { class: "seg-fill", id: `seg-${id}`, cx: 100, cy: 100, r: radius,
-                        "stroke-dasharray": `${length} ${circumference}`, "stroke-dashoffset": length,
-                        "data-length": length }),
-      );
+    const radius = 90, circumference = 2 * Math.PI * radius;
+    const gap = count === 1 ? 0 : Math.min(20, circumference / count / 2);
+    const length = circumference / count - gap;
+    for (let i = 0; i < count; i++) {
+      const rotate = -90 + 360 * i / count + gap * 180 / circumference;
+      const group = svg("g", { transform: `rotate(${rotate} 100 100)` });
+      const arc = { cx: 100, cy: 100, r: radius, "stroke-dasharray": `${length} ${circumference}` };
+      group.append(svg("circle", { ...arc, class: "seg-track" }),
+        svg("circle", { ...arc, class: "seg-fill", "data-length": length }));
       ring.append(group);
-    });
+    }
   }
-  for (const id of ids) {
-    const seg = $(`seg-${id}`);
-    seg.setAttribute("stroke-dashoffset", checks[id].done ? 0 : seg.dataset.length);
-    seg.classList.toggle("empty", !checks[id].done); // An empty dash would still draw its round caps.
-  }
+  ring.querySelectorAll(".seg-fill").forEach((seg, i) => {
+    const filled = !free && i < rule.finished;
+    seg.setAttribute("stroke-dashoffset", filled ? 0 : seg.dataset.length);
+    seg.classList.toggle("empty", !filled);
+  });
 }
 
 function clearRing() {
@@ -316,28 +315,29 @@ function moveMonth(step) {
   renderCalendar(lastHistory);
 }
 
-function renderDate() {
-  $("date").textContent = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+function renderDate(day) {
+  $("date").textContent = (day ? PLOCK_TODO.parse(day) : new Date()).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 }
 
 async function render(status) {
   PLOCK_TODAY.prepare(status);
   const ids = Object.keys(status.checks);
-  const checks = Object.values(status.checks);
-  const finished = checks.filter((check) => check.done).length;
   $("offline").hidden = true;
-  $("count-done").textContent = finished;
-  $("count-total").textContent = `von ${checks.length}`;
   $("progress").textContent = PLOCK_TODAY.lede(status);
   $("state").textContent = status.unlocked ? "Frei" : "Gesperrt";
   $("title").textContent = PLOCK_TODAY.title(status);
   document.body.classList.toggle("unlocked", status.unlocked);
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
-  renderRing(ids, status.checks);
+  renderRing(status);
   PLOCK_TODAY.render(status);
+  if (taskAnchor) {
+    const target = $(taskAnchor);
+    if (target && !target.closest("details")) target.scrollIntoView({ block: "center" });
+    taskAnchor = null;
+  }
   PLOCK.showStatus(status);
   renderHistory(status.history, status.day);
-  renderDate();
+  renderDate(status.day);
   tickTimers();
   if (status.unlocked && !wasUnlocked && inExtension) {
     // Lift the block before offering the links.
@@ -357,7 +357,7 @@ async function refresh(force = false) {
     $("count-total").textContent = "";
     $("progress").textContent = "Keine Verbindung zum Lock-Dienst.";
     $("state").textContent = "Gesperrt";
-    $("title").textContent = "Erst lernen, dann der Rest.";
+    $("title").textContent = "Dienst nicht erreichbar";
     document.body.classList.remove("unlocked");
     clearRing();
     PLOCK.showStatus(null);

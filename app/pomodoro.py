@@ -239,6 +239,17 @@ class PomodoroMixin:
                 "title": timer["target"]["title"] if timer["target"]["category"] != "none" else None,
                 "today": {"seconds": sum(s["seconds"] for s in done), "full": sum(s["full"] for s in done)}}
 
+    def _pomo_credit(self, category):
+        """Show today's subject minutes independently of a direct task timer."""
+        if category.startswith("s:"):
+            for task in self._current_tasks():
+                choices = task.get("choices") or []
+                if task["kind"] == "timer" and any(choice["id"] == category[2:] for choice in choices):
+                    status = self._timer_status(task, self._today())
+                    return {"id": task["id"], "title": task["title"], "minutes": task["minutes"],
+                            "seconds": status["focus_seconds"], "state": status["state"]}
+        return None
+
     def pomodoro(self):
         with self.lock:
             summary = self._pomo_summary()
@@ -250,6 +261,7 @@ class PomodoroMixin:
             todos = [{**item, "estimate": self.pomo["estimates"].get(item["id"], 0), "full": counts.get(item["id"], 0)}
                      for item in self.todos()["items"] if not item["done_on"]]
             return {**summary, "length_seconds": self._pomo_length(), "round": timer["round"],
+                    "credit": self._pomo_credit(timer["target"]["category"]),
                     "target": dict(timer["target"]), "settings": dict(self.pomo["settings"]),
                     "subjects": self._subjects(), "todos": todos, "day": self._today()["day"],
                     "streak": self._focus_streak(), "logged_sessions": len(self.sessions)}

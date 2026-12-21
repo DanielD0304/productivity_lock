@@ -10,52 +10,65 @@ const PLOCK_TODAY = (() => {
   let refreshPage = null;
   const COLUMNS = matchMedia("(min-width: 1500px)");
 
-  function title(status) {
-    if (status.joker.active) return "Heute ist Pause. Morgen geht es weiter.";
-    if (status.rule.finished === status.rule.total) return "Alles geschafft. Stark!";
-    return status.unlocked ? "Geschafft. Viel Spaß!" : "Erst lernen, dann der Rest.";
+  function title({ joker, rule, unlocked }) {
+    if (joker.active) return "Heute ist Pause.";
+    if (rule.finished === rule.total) return "Alles geschafft!";
+    if (unlocked) return "Tagesziel erreicht";
+    const left = rule.required - rule.finished;
+    return left === 1 ? "Noch eine Aufgabe" : `Noch ${left} Aufgaben`;
   }
 
-  function lede(status) {
-    const { finished, required, total } = status.rule;
-    if (status.joker.active) return `Joker: ${status.joker.reason}`;
-    if (finished === total) return "Alles erledigt für heute.";
-    if (status.unlocked) return `${required} von ${total} reichen. Jede weitere Aufgabe bringt einen Einzel-Joker.`;
-    const open = required - finished;
-    const rest = open === 1 ? "Noch eine Aufgabe, dann ist alles offen." : `Noch ${open} Aufgaben, dann ist alles offen.`;
-    return required < total ? `${rest} ${required} von ${total} reichen.` : rest;
+  function lede({ joker, rule, unlocked }) {
+    const { finished, required, total, base, earned_today } = rule;
+    if (joker.active) return `Tages-Joker · ${joker.reason}`;
+    if (earned_today) return `${finished} von ${total} erledigt · ${earned_today} Einzel-Joker verdient.`;
+    if (finished === total) return "Alle Aufgaben für heute erledigt.";
+    if (unlocked) {
+      const threshold = base ?? required;
+      if (threshold === total) return `${finished} von ${total} erledigt.`;
+      return threshold > finished ? `Ab der ${threshold + 1}. Aufgabe verdienst du Einzel-Joker.`
+        : "Jede weitere Aufgabe bringt einen Einzel-Joker.";
+    }
+    return required < total ? `${required} von ${total} reichen zur Freigabe.`
+      : "Erledige die offenen Aufgaben für die Freigabe.";
   }
 
-  // Three columns: the middle one takes the history below focus and finished tasks.
+  // Keep the checklist intact. Only the supporting panels move between columns.
   function arrange() {
-    $(COLUMNS.matches ? "middle" : "side").append($("history"));
+    const wide = COLUMNS.matches;
+    const stacked = matchMedia("(max-width: 920px)").matches;
+    if (wide) $("middle").append($("week-panel"), $("history"));
+    else {
+      $("side").prepend($("week-panel"));
+      $(stacked ? "side" : "below-tasks").append($("history"));
+    }
   }
 
-  // Open tasks first, finished ones below a divider, each group in config order. With three columns the open task
-  // with subjects (Focused Work) moves to the middle.
-  function orderTasks(ids, checks) {
+  function orderTasks({ checks, day, unlocked }) {
+    const ids = Object.keys(checks);
     const open = ids.filter((id) => !checks[id].done);
     const done = ids.filter((id) => checks[id].done);
-    const wide = COLUMNS.matches;
-    const key = JSON.stringify([open, done, wide]);
+    $("list-title").textContent = unlocked && open.length ? "Bonusaufgaben" : "Heute";
+    const key = JSON.stringify([open, done, day]);
     if (key === orderKey) return;
     orderKey = key;
-    let divider = $("tasks-done-divider");
-    if (!divider) {
-      divider = document.createElement("li");
-      divider.id = "tasks-done-divider";
-      divider.className = "task-group";
-    }
-    divider.textContent = `Erledigt · ${done.length}`;
+    const completed = $("completed");
+    if (completed.dataset.day !== day) completed.open = false;
+    completed.dataset.day = day;
     const rows = (list) => list.map((id) => $(`task-${id}`));
-    const focus = wide ? open.filter((id) => checks[id].choices) : [];
-    const rest = open.filter((id) => !focus.includes(id));
-    divider.hidden = !done.length || !rest.length;
-    $("tasks").append(...rows(rest));
-    $("tasks-focus").append(...rows(focus));
-    $("tasks").append(divider, ...rows(done));
-    $("tasks").hidden = !rest.length && !done.length;
-    $("tasks-focus").hidden = !focus.length;
+    // Move only changed nodes, preserving text selection and keyboard focus during polling.
+    function sync(list, nodes) {
+      nodes.forEach((node, i) => {
+        if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null);
+      });
+      while (list.children.length > nodes.length) list.lastElementChild.remove();
+    }
+    const pending = rows(open), finished = rows(done);
+    sync($("finished-tasks"), finished);
+    sync($("tasks"), pending);
+    $("tasks").hidden = !open.length;
+    $("completed-label").textContent = `Erledigt · ${done.length}`;
+    completed.hidden = !done.length;
   }
 
   function element(tag, className, text) {
@@ -112,7 +125,7 @@ const PLOCK_TODAY = (() => {
     const box = row.querySelector(".choices");
     box.hidden = !check.choices || check.done;
     if (box.hidden) return;
-    const key = JSON.stringify([check.choices, check.choice, check.state, todoData.today]);
+    const key = JSON.stringify([check.choices, check.choice, check.state, todoData?.today]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.replaceChildren(...check.choices.map((choice) => {
@@ -120,7 +133,11 @@ const PLOCK_TODAY = (() => {
       button.type = "button";
       button.setAttribute("aria-pressed", String(choice.id === check.choice));
       button.append(element("span", "", choice.title));
-      if (check.state === "idle" && choice.last) button.append(element("small", "", lastDone(choice.last)));
+      if (check.state === "idle") {
+        button.classList.add("starts");
+        button.setAttribute("aria-label", `Timer für ${choice.title} starten`);
+      }
+      if (check.state === "idle" && choice.last && todoData) button.append(element("small", "", lastDone(choice.last)));
       button.addEventListener("click", async () => {
         const error = row.querySelector(".action-error");
         error.hidden = true;
@@ -144,14 +161,14 @@ const PLOCK_TODAY = (() => {
     const what = pomodoro.mode === "focus" && pomodoro.title ? pomodoro.title : phase;
     if (pomodoro.running) $("pomodoro-state").textContent = `${what}, ${left}`;
     else $("pomodoro-state").textContent = pomodoro.started ? `Angehalten, ${left}` : "Bereit";
-    $("pomodoro-today").textContent = `${Math.round(pomodoro.today.seconds / 60)} Min Fokus heute`;
+    $("pomodoro-today").textContent = `${PLOCK.duration(pomodoro.today.seconds)} Fokus heute`;
   }
 
   function renderWeek(week) {
     $("week-panel").hidden = !week;
     if (!week) return;
-    const hours = (seconds) => (Math.floor(seconds / 360) / 10).toLocaleString("de-DE");
-    $("week-focus").textContent = `${hours(week.seconds)} von ${hours(week.goal_seconds)} Std Fokus`;
+    $("week-focus").textContent = `${PLOCK.duration(week.seconds)} von ${PLOCK.duration(week.goal_seconds)} Fachzeit`;
+    $("week-fill").style.width = `${Math.min(100, 100 * week.seconds / week.goal_seconds)}%`;
     $("week-draw").textContent = week.draw ? "Ein Dreh wartet" : "";
   }
 
@@ -192,7 +209,7 @@ const PLOCK_TODAY = (() => {
   }
 
   function render(status) {
-    orderTasks(Object.keys(status.checks), status.checks);
+    orderTasks(status);
     renderTermine(status.termine);
     renderPomodoro(status.pomodoro);
     renderWeek(status.week);
@@ -204,10 +221,9 @@ const PLOCK_TODAY = (() => {
     postTo = post;
     refreshPage = refresh;
     arrange();
-    COLUMNS.addEventListener("change", () => {
-      arrange();
-      refresh();
-    });
+    document.querySelector(".month-details").open = COLUMNS.matches;
+    COLUMNS.addEventListener("change", arrange);
+    matchMedia("(max-width: 920px)").addEventListener("change", arrange);
     // The answer to a change holds all finished to-dos, the status only this week's: trim it to the same shape.
     const changed = (data, freshId = null) => {
       const monday = PLOCK_TODO.mondayOf(data.today);

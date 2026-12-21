@@ -7,9 +7,9 @@ const PLOCK = (() => {
   const onPhone = served && !["127.0.0.1", "localhost"].includes(location.hostname);
   const PAGES = [
     { path: "/", label: "Heute", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 5-5.4"/>' },
-    { path: "/woche", label: "Woche", icon: '<path d="M5 19v-6M10 19V9M15 19v-8M20 19V5"/>' },
     { path: "/pomodoro", label: "Pomodoro", icon: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.8h5"/>' },
     { path: "/papers", label: "Lesepfad", icon: '<circle cx="7" cy="5.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18.5" r="2"/><path d="M8.8 6.6l5.4 4M14.3 13.1l-4.6 4.2"/>' },
+    { path: "/woche", label: "Woche", icon: '<path d="M5 19v-6M10 19V9M15 19v-8M20 19V5"/>' },
     { path: "/termine", label: "Termine", icon: '<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>' },
     { path: "/log", label: "Log", icon: '<path d="M5 19.5l1-4L16.5 5a2.1 2.1 0 0 1 3 3L9 18.5zM14.5 7l3 3"/>' },
     { path: "/news", label: "AI News", icon: '<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 9.5h8M8 13h8M8 16h4.5"/>' },
@@ -36,7 +36,13 @@ const PLOCK = (() => {
   const SUBJECT_TINTS = ["blue", "amber", "violet", "sand", "indigo"].map((name) => `var(--t-${name})`);
 
   function renderNav(nav) {
-    const current = served ? location.pathname : "/";
+    const path = served ? location.pathname : "/";
+    const current = ["/vergleich", "/papers-liste"].includes(path) ? "/papers" : path;
+    const secondary = ["/termine", "/log", "/news"];
+    const more = document.createElement("details");
+    more.className = "nav-more";
+    more.innerHTML = '<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3" d="M5 12h.1M12 12h.1M19 12h.1"/></svg>Mehr</summary><div></div>';
+    more.classList.toggle("current", secondary.includes(current));
     for (const page of PAGES) {
       const link = document.createElement("a");
       link.href = api + page.path;
@@ -45,7 +51,30 @@ const PLOCK = (() => {
       link.append(page.label);
       if (page.path === current) link.setAttribute("aria-current", "page");
       nav.append(link);
+      if (secondary.includes(page.path)) {
+        link.classList.add("secondary-page");
+        more.lastElementChild.append(link.cloneNode(true));
+      }
     }
+    nav.append(more);
+    document.addEventListener("click", (event) => {
+      if (!more.contains(event.target) || event.target.closest("a")) more.open = false;
+    });
+    more.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        more.open = false;
+        more.firstElementChild.focus();
+      }
+    });
+    more.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && !more.contains(event.relatedTarget)) more.open = false;
+    });
+  }
+
+  function duration(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} Min`;
+    return `${Math.floor(minutes / 60)} Std${minutes % 60 ? ` ${minutes % 60} Min` : ""}`;
   }
 
   // Our own pages stay in the app; from the home screen a new tab would open Safari without our login.
@@ -177,7 +206,7 @@ const PLOCK = (() => {
       top.time.textContent = clock(seconds);
     } else {
       top.name.textContent = "Fokus heute";
-      top.time.textContent = `${Math.round(pomodoro.today.seconds / 60)} Min`;
+      top.time.textContent = duration(pomodoro.today.seconds);
     }
   }
 
@@ -193,9 +222,9 @@ const PLOCK = (() => {
     nav.querySelector('[data-path="/woche"]').classList.toggle("waiting", Boolean(status.week?.draw));
     drawTimer(status);
     if (!top.state) return;
-    const { finished, required, total } = status.rule;
+    const { finished, required } = status.rule;
     top.state.classList.toggle("free", status.unlocked);
-    top.state.textContent = status.unlocked ? "Frei" : `${finished} von ${total}`;
+    top.state.textContent = status.unlocked ? "Frei" : `${finished} von ${required}`;
     top.state.title = status.unlocked ? "" : `Noch ${required - finished}, dann ist alles offen`;
   }
 
@@ -223,5 +252,5 @@ const PLOCK = (() => {
     setInterval(tickTop, 500);
     loadStatus();
   }
-  return { api, onPhone, copyText, TASK_STYLE, FALLBACK_TINTS, SUBJECT_TINTS, showStatus, loadStatus };
+  return { api, onPhone, duration, copyText, TASK_STYLE, FALLBACK_TINTS, SUBJECT_TINTS, showStatus, loadStatus };
 })();

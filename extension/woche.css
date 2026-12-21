@@ -23,7 +23,8 @@
 .ring .enter { transform-origin: 50% 50%; animation: turn-in 620ms var(--ease); }
 @keyframes turn-in { from { opacity: 0; transform: rotate(-24deg); } }
 .mid { position: absolute; inset: 22%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.mid .num { font-size: 19cqi; font-weight: 650; line-height: 0.88; letter-spacing: -0.04em; }
+.mid .num { font-size: 12cqi; font-weight: 650; line-height: 0.88; letter-spacing: -0.04em; }
+.mid .num.long { font-size: 7.4cqi; white-space: nowrap; }
 .mid .unit { margin-top: 1.6cqi; color: var(--ink-2); font-size: max(15px, 2.6cqi); }
 .mid .word { max-width: 100%; font-size: 6.4cqi; font-weight: 650; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
 .mid .act { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 3.4cqi; }

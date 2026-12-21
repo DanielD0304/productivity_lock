@@ -34,11 +34,7 @@ async function call(path, body) {
 const pomodoros = (count) => `${count} ${count === 1 ? "Pomodoro" : "Pomodoros"}`;
 const clockTime = (date) => date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
-function duration(seconds) {
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} Min`;
-  return `${Math.floor(minutes / 60)} Std${minutes % 60 ? ` ${minutes % 60} Min` : ""}`;
-}
+const duration = PLOCK.duration;
 
 function clockText(seconds) {
   const whole = Math.max(0, Math.ceil(seconds - 0.05));
@@ -246,6 +242,27 @@ function drawWork() {
   if (active) [...document.querySelectorAll(".subjects button, #todos button")].find((node) => nameOf(node) === active)?.focus();
 }
 
+function drawCredit() {
+  const { target, credit, mode } = data;
+  let text = "Pausen zählen nicht als Fokuszeit.";
+  if (mode === "focus") {
+    if (credit) {
+      const minutes = Math.floor(credit.seconds / 60);
+      text = `${credit.title} · ${minutes} von ${credit.minutes} Min. Zählt fürs Wochenziel.`;
+      if (minutes >= credit.minutes) text = `${credit.title} · ${minutes} Min heute, auch fürs Wochenziel.`;
+      if (credit.state === "done") text = `${credit.title} erledigt. Weitere Fachzeit zählt fürs Wochenziel.`;
+    } else if (target.category.startsWith("s:")) {
+      text = "Fachzeit zählt fürs Wochenziel.";
+    } else {
+      text = target.todo ? "To-do-Runden zählen nur für die Statistik." : "Ohne Fach zählt die Runde nur für die Statistik.";
+    }
+  }
+  if ($("credit").textContent !== text) $("credit").textContent = text;
+  const link = $("credit-note");
+  link.hidden = credit?.state !== "note";
+  if (!link.hidden) link.href = `${PLOCK.api}/#task-${credit.id}`;
+}
+
 function render() {
   page.dataset.mode = data.mode;
   for (const tab of $("modes").children) tab.setAttribute("aria-pressed", String(tab.dataset.mode === data.mode));
@@ -260,6 +277,7 @@ function render() {
     ? `Heute ${duration(today.seconds)} Fokus · ${pomodoros(today.full)} · ${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge`
     : "Konzentriert arbeiten, kurz durchatmen, weiter.";
   drawWork();
+  drawCredit();
   drawFinish();
   drawClock();
 }

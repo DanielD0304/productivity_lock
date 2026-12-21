@@ -28,6 +28,18 @@ class PomodoroTest(test_study.ServiceBase):
         self.clock.advance(minutes * 60)
         return self.service.pomodoro()
 
+    def test_credit_tracks_subject_focus_and_note(self):
+        self.assertIsNone(self.service.pomodoro()["credit"])
+        self.do("target", subject="robotik")
+        credit = self.run_focus(10)["credit"]
+        self.assertEqual((credit["seconds"], credit["minutes"], credit["state"]), (600, 30, "idle"))
+        self.clock.advance(15 * 60)
+        self.service.pomodoro()
+        self.run_focus(5)
+        self.do("target", subject="ml")
+        credit = self.run_focus(5)["credit"]
+        self.assertEqual((credit["seconds"], credit["state"]), (1800, "note"))
+
     def test_focus_then_break_then_focus(self):
         data = self.do("start")
         self.assertEqual((data["mode"], data["running"], data["remaining_seconds"]), ("focus", True, 1500))

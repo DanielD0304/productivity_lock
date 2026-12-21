@@ -298,7 +298,8 @@ class StudyMixin:
         due = sorted((when, pid) for pid, when in schedule.items() if when and when <= day)
         if due:
             more = f" (+{len(due) - 1} weitere)" if len(due) > 1 else ""
-            return {"done": False, "detail": f"Fällig: {short(due[0][1])}{more}", "error": None}
+            return {"done": False, "detail": f"Fällig: {short(due[0][1])}{more}",
+                    "link": f"{PAPERS_LINK}#{due[0][1]}", "error": None}
         upcoming = sorted(when for when in schedule.values() if when)
         detail = "Nichts fällig"
         if upcoming:
@@ -476,8 +477,9 @@ class StudyMixin:
     def termine(self):
         with self.lock:
             today = self._calendar_today()
-            events = sorted(self._load_termine(), key=lambda event: (event["date"], event.get("end") or ""))
-            return {"today": today.isoformat(), "kinds": TERMIN_KINDS,
+            events = sorted(self._load_termine(), key=lambda event: (
+                event["date"], event.get("time") or "", event.get("end") or ""))
+            return {"today": today.isoformat(), "kinds": TERMIN_KINDS, "supports_time": True,
                     "events": [self._with_countdown(event, today) for event in events]}
 
     def termine_page(self):
@@ -496,6 +498,9 @@ class StudyMixin:
         title = " ".join(str(body.get("title") or "").split())
         note = " ".join(str(body.get("note") or "").split())
         kind = body.get("kind") or "frist"
+        time = body.get("time")
+        if time not in (None, "") and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", str(time)):
+            raise ValueError("Ungültige Uhrzeit")
         try:
             start = dt.date.fromisoformat(str(body.get("date")))
             end = dt.date.fromisoformat(str(body["end"])) if body.get("end") else None
@@ -510,6 +515,8 @@ class StudyMixin:
         if not self.termine_path:
             raise ValueError("Keine Termin-Datei eingerichtet")
         event = {"id": os.urandom(4).hex(), "date": start.isoformat(), "title": title, "kind": kind}
+        if time:
+            event["time"] = time
         if end and end != start:
             event["end"] = end.isoformat()
         if note:

@@ -439,6 +439,7 @@ class LockService(StudyMixin, TodoMixin, PomodoroMixin, WeekMixin):
         choice_id = self._timer_choice(timer, focus) if by_focus else timer.get("choice")
         chosen = next((choice["title"] for choice in choices if choice["id"] == choice_id), None)
         if choices:
+            base["focus_seconds"] = focused
             base["choice"] = choice_id
             base["choices"] = [{**choice, "last": self.choice_days.get((task["id"], choice["id"]))}
                                for choice in choices]
@@ -543,7 +544,7 @@ class LockService(StudyMixin, TodoMixin, PomodoroMixin, WeekMixin):
             **result,
             "title": task["title"],
             "kind": task["kind"],
-            "link": task.get("link"),
+            "link": result.get("link", task.get("link")),
             "link_text": task.get("link_text"),
             "action_path": task.get("action_path"),
             "action_text": task.get("action_text"),

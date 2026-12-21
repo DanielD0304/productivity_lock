@@ -34,6 +34,16 @@
 
     <main id="content" hidden>
       <section class="card pomo" aria-label="Timer">
+        <div class="pick">
+          <div class="work-head">
+            <h2>Woran arbeitest du?</h2>
+            <button class="icon" id="settings-open" type="button" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
+          </div>
+          <div class="subjects" id="subjects"></div>
+          <p id="credit" aria-live="polite"></p>
+          <a id="credit-note" hidden>Abschlussnotiz schreiben</a>
+        </div>
+
         <div class="clock">
           <div class="segmented" id="modes" role="group" aria-label="Phase">
             <button type="button" data-mode="focus">Fokus</button>
@@ -56,11 +66,7 @@
         </div>
 
         <div class="work">
-          <div class="work-head">
-            <h2>Woran arbeitest du?</h2>
-            <button class="icon" id="settings-open" type="button" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
-          </div>
-          <div class="subjects" id="subjects"></div>
+          <h2>To-dos</h2>
           <form class="td-add" id="todo-add">
             <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">
             <button class="td-btn td-plus" type="submit" aria-label="To-do hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>

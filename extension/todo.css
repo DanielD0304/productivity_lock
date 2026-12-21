@@ -43,7 +43,7 @@
 }
 .td-row .td-check::after { content: ""; position: absolute; inset: -9px; } /* 44 px tap target */
 .td-row .td-check:hover { opacity: 1; background: color-mix(in srgb, var(--tint) 28%, transparent); }
-.td-row .td-check svg, .td-count svg {
+.td-row .td-check svg {
   width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
 }
 .td-row.done .td-check { background: var(--tint); color: var(--surface); animation: td-pop 380ms var(--ease); }
@@ -65,9 +65,10 @@
 .td-due { flex: none; color: var(--ink-2); font-size: 13px; }
 
 .td-count {
-  display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; align-content: center; flex: none; width: 42px; height: 42px; border-radius: 11px; line-height: 1.1;
   background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); font-size: 14px; font-weight: 650;
 }
+.td-count small { font-size: 11px; font-weight: 550; }
 .td-row.event { align-items: flex-start; padding: 9px 0; }
 .td-body { display: grid; flex: 1 1 0; min-width: 0; gap: 1px; }
 .td-title { font-size: 15px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }

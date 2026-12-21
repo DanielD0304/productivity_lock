@@ -60,16 +60,7 @@ function shift(iso, days) {
 }
 const euros = (amount) => `${amount.toLocaleString("de-DE", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })} €`;
 const label = (prize) => prize.gift ?? euros(prize.euro);
-// Rounded down, so the goal never looks reached before it is.
-const hours = (seconds) => (Math.floor(seconds / 360) / 10).toLocaleString("de-DE");
-const hourWord = (text) => (text === "1" ? "Stunde" : "Stunden");
-
-function duration(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} Min`;
-  return `${Math.floor(minutes / 60)} Std${minutes % 60 ? ` ${minutes % 60} Min` : ""}`;
-}
-
+const duration = PLOCK.duration;
 const tintOf = (subject) => PLOCK.SUBJECT_TINTS[subject.slot % PLOCK.SUBJECT_TINTS.length];
 const daySeconds = (parts) => Object.values(parts).reduce((a, b) => a + b, 0);
 const needsPot = (draw) => Boolean(draw) && draw.won.euro !== undefined && !draw.pot;
@@ -141,16 +132,17 @@ function middle() {
       button(title, "secondary", () => act(() => call("/woche/pot", { week: data.week, pot }), true)));
     return center(el("p", "word", label(data.draw.won)), el("p", "unit", "Wohin damit?"), el("div", "act", ...choices));
   }
-  const total = hours(data.seconds);
+  const total = duration(data.seconds);
   const number = el("p", "num", total);
-  if (data.draw) return center(number, el("p", "unit", `${hourWord(total)} Fokus`));
+  number.classList.toggle("long", total.length > 7);
+  if (data.draw) return center(number, el("p", "unit", "Fachzeit"));
   if (data.reached) {
     const percent = Math.floor(100 * data.seconds / data.goal_seconds);
-    return center(number, el("p", "unit", `${hourWord(total)}, ${percent} % vom Ziel`),
+    return center(number, el("p", "unit", `${percent} % vom Ziel`),
       el("div", "act", button("Drehen", "", spin)), button("Chancen", "quiet", showOdds));
   }
-  const goal = hours(data.goal_seconds);
-  const box = center(number, el("p", "unit", `von ${goal} ${hourWord(goal)}`));
+  const goal = duration(data.goal_seconds);
+  const box = center(number, el("p", "unit", `von ${goal}`));
   if (data.current && !data.seconds) {
     const start = el("a", "primary", "Pomodoro starten");
     start.href = `${PLOCK.api}/pomodoro`;
@@ -179,7 +171,7 @@ function headline() {
 function lead() {
   const { current, seconds, before_seconds: before, tasks, papers } = data;
   if (current && !seconds) {
-    return `Starte einen Pomodoro auf ein Fach, dann füllt sich der Ring. Ab ${hours(data.goal_seconds)} Stunden darfst du drehen.`;
+    return `Starte einen Pomodoro auf ein Fach, dann füllt sich der Ring. Ab ${duration(data.goal_seconds)} darfst du drehen.`;
   }
   const parts = [];
   const gap = Math.abs(seconds - before);
@@ -192,7 +184,7 @@ function lead() {
   if (papers) extra.push(papers === 1 ? "ein Paper" : `${papers} Paper`);
   if (extra.length) parts.push(`Dazu ${extra.join(" und ")}.`);
   const next = data.steps.find((step) => step > seconds);
-  if (current && data.reached && !data.draw && next) parts.push(`Ab ${hours(next)} Stunden steigen deine Chancen.`);
+  if (current && data.reached && !data.draw && next) parts.push(`Ab ${duration(next)} steigen deine Chancen.`);
   return parts.join(" ");
 }
 
@@ -388,7 +380,7 @@ function travel(parts, at) {
 
 function showOdds() {
   const { settings, month, steps } = data;
-  $("odds-text").textContent = `Du gewinnst immer etwas. Ab ${hours(steps[0])} Stunden steigen die Chancen, ab ${hours(steps[1])} sind sie am besten. `
+  $("odds-text").textContent = `Du gewinnst immer etwas. Ab ${duration(steps[0])} steigen die Chancen, ab ${duration(steps[1])} sind sie am besten. `
     + `Im ${MONTHS[Number(month.key.slice(5)) - 1]} sind ${euros(month.given)} von höchstens ${euros(settings.cap)} verteilt.`;
   $("odds-list").replaceChildren(...data.odds.map((percent, tier) => {
     const prizes = data.wheel.filter((part) => part.tier === tier).map(label);

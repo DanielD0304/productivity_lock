@@ -10,7 +10,8 @@ let selected = null;
 let month = null;
 
 function rangeText(event) {
-  return event.end ? `${T.shortDate(event.date)} – ${T.shortDate(event.end)}` : T.shortDate(event.date);
+  const start = T.shortDate(event.date) + (event.time ? `, ${event.time} Uhr` : "");
+  return event.end ? `${start} – ${T.shortDate(event.end)}` : start;
 }
 
 function eventItem(event) {
@@ -227,6 +228,7 @@ async function removeEvent(event) {
 async function load() {
   try {
     data = await call("/termine/data");
+    $("t-time").parentElement.hidden = !data.supports_time;
   } catch (error) {
     $("summary").textContent = "";
     $("load-error").textContent = `Termine nicht erreichbar: ${error.message}`;
@@ -270,6 +272,7 @@ $("form").addEventListener("submit", async (event) => {
       title: $("t-title").value,
       date,
       end: $("t-end").value || null,
+      time: $("t-time").value || null,
       kind: $("t-kind").value,
       note: $("t-note").value,
     });

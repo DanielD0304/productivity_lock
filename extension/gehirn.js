@@ -23,9 +23,13 @@ welt:['Weltmodelle',[-1.0,.26,.2],'Liegt im präfrontalen Kortex, wo geplant wir
 eval:['Auswertung',[-.56,.5,.05],'Liegt beim Gyrus cinguli, der auf Fehler reagiert.'],
 agent:['Agenten',[-.98,-.14,.1],'Liegt ganz vorn im Stirnhirn: Entscheiden und Steuern.']};
 const TR=Object.keys(A),K=Object.keys(N),$=i=>document.getElementById(i),col=k=>`var(--${N[k].t})`,css=getComputedStyle(document.getElementById('hero')),RGB={};
+const available=TR.filter(t=>K.some(k=>N[k].t===t));
 for(const t of TR)RGB[t]=css.getPropertyValue('--'+t).trim();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),par=k=>E.filter(e=>e[1]===k).map(e=>e[0]),memo={},anc=k=>memo[k]??=new Set(par(k).flatMap(p=>[p,...anc(p)]));
 const isM=k=>+N[k].o>0,isL=k=>N[k].o[0]==='L',isC=k=>isM(k)||isL(k),isV=k=>N[k].o==='V',same=(a,b)=>(N[a].t==='lean')===(N[b].t==='lean'),ord=k=>isV(k)?0:isL(k)?+N[k].o.slice(1):+N[k].o||99,nm=k=>(isC(k)?N[k].o+'. ':'')+N[k].n,core=K.filter(isM).sort((a,b)=>ord(a)-ord(b)),lean=K.filter(isL).sort((a,b)=>ord(a)-ord(b)),CC=[...lean,...core],pc=t=>t?CC.filter(k=>N[k].t===t):CC;
+const mobile=matchMedia('(max-width:900px)');
+const scrollToPart=id=>$(id).scrollIntoView({behavior:still?'auto':'smooth',block:'nearest'});
+$('show-brain').onclick=()=>scrollToPart('brain');
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,FONT='"Host Grotesk",system-ui,sans-serif';
 
 // ---- Stand: kommt vom Lock und wird nur dort gespeichert
@@ -40,7 +44,7 @@ let all=false,sel=null,area=null,prev=false,quiz=0,edit=false,recall='',hover=nu
 const keepDrafts=()=>{try{localStorage.gehirnDraft=JSON.stringify(drafts)}catch{}};
 const born={},read=k=>isV(k)||!!S[k]?.r,due=k=>!!data.review?.due.includes(k),next=()=>pc(area).find(k=>!read(k));
 for(const k of K)if(read(k))born[k]=-1e9;
-sel=N[location.hash.slice(1)]?location.hash.slice(1):next()||CC[0];
+sel=Object.hasOwn(N,location.hash.slice(1))?location.hash.slice(1):next()||CC[0];
 const shown=k=>all||N[k].o!=='E'||read(k)||k===sel||(area&&N[k].t===area);let view='road';
 function reduced(V){const s=new Set(V),r=[];for(const k of V){const a=[...anc(k)].filter(x=>s.has(x));for(const p of a){if(a.some(q=>q!==p&&anc(q).has(p)))continue;const d=E.find(e=>e[0]===p&&e[1]===k);r.push([p,k,d?d[2]:1])}}return r}
 
@@ -107,7 +111,7 @@ function draw(t){
 const hit=e=>{const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let m=null,d=26;for(const k in P){const l=Math.hypot(P[k][0]-x,P[k][1]-y);if(l<d){d=l;m=k}}return m};
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};try{cv.setPointerCapture(e.pointerId)}catch{}});
 cv.addEventListener('pointermove',e=>{if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);vy=-dx*.006;yaw+=vy;pitch=Math.max(-.6,Math.min(.9,pitch+dy*.004));drag.x=e.clientX;drag.y=e.clientY;dirty=true}else{const h=hit(e);if(h!==hover){hover=h;cv.style.cursor=h?'pointer':'grab';dirty=true}}});
-cv.addEventListener('pointerup',e=>{if(drag&&drag.m<8){const k=hit(e);if(k)pick(k)}drag=null});cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('pointerup',e=>{if(drag&&drag.m<8){const k=hit(e);if(k){pick(k);if(mobile.matches)scrollToPart("panel")}}drag=null});cv.addEventListener('pointercancel',()=>drag=null);
 
 // ---- Belohnung
 let tt;const toast=(s,ms=5200)=>{$('toast').textContent=s;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),ms)};
@@ -172,7 +176,7 @@ function laneHTML(segs,nx){const per=perR(),o=[];for(let i=0;i<segs.length;i+=pe
   const gr=area&&N[x].t!==area,hk=gr?A[N[x].t][0]:hook(x);return`<button class="st${isC(x)?'':' ex'}${gr?' gr':''}${read(x)?' done':x===nx?' now':''}" data-r="${x}" data-s="1" style="--c:${col(x)}" aria-expanded="${anch===x}"><i>${isC(x)?N[x].o:''}</i><b>${N[x].n}</b>${hk?`<span>${hk}</span>`:''}${x===nx?'<em>Als Nächstes</em>':''}</button>${one()&&open&&anch===x?card():''}`}).join('')}</div></div>`).join('')}${!one()&&open&&g.some(s=>s[2].includes(anch))?card():''}</div>`)}
  return`<div class="lane" data-p="${per*4}"><svg aria-hidden="true"></svg>${o.join('')}</div>`}
 function road(){const un=a=>a.find(k=>!read(k));
- $('tabs').innerHTML=[null,...TR].map(t=>`<button data-t="${t||''}" aria-pressed="${area===t}"${t?` style="--c:var(--${t})"`:''}>${t?A[t][0]:'Alles'}</button>`).join('');
+ $('tabs').innerHTML=[null,...available].map(t=>`<button data-t="${t||''}" aria-pressed="${area===t}"${t?` style="--c:var(--${t})"`:''}>${t?A[t][0]:'Alles'}</button>`).join('');
  for(const b of $('sw').children)b.setAttribute('aria-pressed',b.dataset.v===view);$('road').hidden=view!=='road';$('net').hidden=view!=='map';
  const P=area&&pathOf(area);$('rh').textContent=area?'Dein Pfad: '+A[area][0]:'Deine Route';
  $('ri').textContent=view==='map'?(area?'Dein Pfad ist farbig, alles andere grau. ':'Tippe ein Paper an, um seinen Weg zu sehen. ')+'Durchgezogen: Zitation belegt. Gestrichelt: Empfehlung oder unbestätigte Verbindung.'+(area==='lean'?'':' Den Netzplan zum Projekt findest du im Tab Projekt.')+''
@@ -190,7 +194,12 @@ $('sw').onclick=e=>{const b=e.target.closest('button');if(b){view=b.dataset.v;ro
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){pick(b.dataset.go);$('hero').scrollIntoView({behavior:still?'auto':'smooth'})}});
 function refresh(){const R0=CC.filter(read),me=K.filter(k=>!isV(k)&&read(k)),con=E.filter(([a,b])=>read(a)&&read(b)&&!(isV(a)&&isV(b))).length,d=me.filter(due);
  edges=reduced(K.filter(k=>prev||shown(k)));$('cnt').textContent=me.length?`${R0.length} von ${CC.length} Kernpapern gelesen, ${con} Verbindungen aktiv.${d.length?` ${d.length===1?'Ein Neuron verblasst':d.length+' Neuronen verblassen'}.`:''}`:'Jedes Neuron ist ein Paper. Lies eins, schreib die Kernaussage auf, und es fängt an zu feuern.';
- const sx=$('areas').scrollLeft;$('areas').innerHTML=['',...TR].map(t=>{const c=K.filter(k=>t?N[k].t===t&&(t==='agent'?!isV(k):isC(k)):isC(k)),r=c.filter(read).length;return`<button data-t="${t}" style="--c:var(--${t||'ink'})" aria-pressed="${(area||'')===t}">${t?A[t][0]:'Alles'}<br><span class="mut">${r} von ${c.length}</span><i><b style="width:${r/c.length*100}%"></b></i></button>`}).join('');$('areas').scrollLeft=sx;
+ const sx=$('areas').scrollLeft;$('areas').innerHTML=['',...available].map(t=>{
+  const papers=K.filter(k=>(!t||N[k].t===t)&&!isV(k));
+  const main=t==='agent'?papers:papers.filter(isC);
+  const c=main.length?main:papers,r=c.filter(read).length;
+  if(!c.length)return '';
+  return`<button data-t="${t}" style="--c:var(--${t||'ink'})" aria-pressed="${(area||'')===t}">${t?A[t][0]:'Alles'}<br><span class="mut">${r} von ${c.length}</span><i><b style="width:${r/c.length*100}%"></b></i></button>`}).join('');$('areas').scrollLeft=sx;
  road();
  const M=me.sort((a,b)=>due(b)-due(a)||S[b].r-S[a].r);$('mem').innerHTML=M.length?`<div class="two">${M.map(k=>`<div style="--c:${col(k)}"><h3 style="color:var(--c)">${N[k].n}</h3><small class="mut">${fd(S[k].r)}${due(k)?', heute wiederholen':''}</small><p class="note" style="margin-top:6px">${due(k)?'Verdeckt, bis du es aus dem Kopf aufgeschrieben hast.':esc(S[k].g?S[k].g.map(i=>i.text).join(' '):S[k].m)}</p><button data-go="${k}">${due(k)?'Wiederholen':'Öffnen'}</button></div>`).join('')}</div>`:'<p>Hier sammeln sich deine Kernaussagen.</p>';
  $('due').innerHTML=d.map(k=>`<button data-k="${k}" style="border-color:${col(k)}">↻ ${N[k].n} wiederholen</button>`).join('');panel();map();dirty=true}
@@ -199,7 +208,7 @@ $('ba').onclick=()=>{all=!all;$('ba').setAttribute('aria-pressed',all);refresh()
 function setPrev(v){prev=v;$('pv').setAttribute('aria-pressed',v);$('pv').textContent=v?'Vorschau beenden':'Vorschau: alles gelesen';const t=performance.now();
  if(v){let i=0;for(const k of[...CC,...K.filter(k=>N[k].o==='E')])if(!read(k)){born[k]=still?-1e9:t+i*(isC(k)?130:60);if(isC(k))fx.push({a:k,t:born[k],d:1300,r:110});i++}toast('Vorschau. So sieht dein Gehirn aus, wenn alles gelesen ist.')}
  else{for(const k of K)if(!read(k))delete born[k];fx=[]}edges=reduced(K.filter(k=>prev||shown(k)));dirty=true}
-$('pv').onclick=()=>setPrev(!prev);
+$('pv').onclick=()=>{setPrev(!prev);if(mobile.matches&&prev)scrollToPart('brain')};
 refresh();requestAnimationFrame(frame);
 
 $('due').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)};

@@ -42,7 +42,7 @@
             <p class="ring-count" aria-live="polite"><strong id="count-done">–</strong><span id="count-total"></span></p>
           </div>
           <div class="hero-text">
-            <h1 id="title">Erst lernen, dann der Rest.</h1>
+            <h1 id="title">Dein Tagesziel</h1>
             <p class="lede" id="progress">Wird geprüft …</p>
           </div>
         </div>
@@ -65,10 +65,14 @@
         </div>
 
         <div class="today-head" id="tasks-title">
-          <h2 class="section-title">Heute</h2>
+          <h2 class="section-title" id="list-title">Heute</h2>
           <span class="date" id="date"></span>
         </div>
         <ul class="tasks" id="tasks"></ul>
+        <details class="completed" id="completed" hidden>
+          <summary><span id="completed-label">Erledigt</span></summary>
+          <ul class="tasks" id="finished-tasks"></ul>
+        </details>
 
         <div class="jokers">
           <div id="day-joker" hidden>
@@ -92,6 +96,7 @@
           <p class="error" id="joker-error" hidden></p>
         </div>
 
+        <div id="below-tasks"></div>
         <template id="task-template">
           <li class="task">
             <div class="row">
@@ -101,14 +106,14 @@
                 <p class="detail"></p>
                 <p class="error check-error" hidden></p>
                 <p class="hint hint-text" hidden></p>
-                <a class="hint-link" target="_blank" rel="noreferrer" hidden></a>
               </div>
               <div class="controls">
                 <span class="timer" hidden></span>
                 <div class="actions">
+                  <a class="hint-link" target="_blank" rel="noreferrer" hidden></a>
                   <button class="btn btn-primary action" type="button" hidden></button>
                   <button class="btn btn-primary start" type="button" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9.5-6z"/></svg>Timer starten
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9.5-6z"/></svg><span class="start-label">Timer starten</span><span class="start-short">Start</span>
                   </button>
                   <button class="btn btn-quiet pause" type="button" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h3v12H8zM13 6h3v12h-3z"/></svg>Pause
@@ -148,17 +153,32 @@
         </template>
       </section>
 
-      <!-- Only filled from 1500px up, see arrange() in today.js. -->
-      <div class="middle" id="middle">
-        <ul class="tasks" id="tasks-focus" aria-label="Fokus" hidden></ul>
-      </div>
+      <div class="middle" id="middle"></div>
 
       <aside class="side" id="side">
+        <section class="panel" id="week-panel" aria-labelledby="week-panel-title" hidden>
+          <div class="panel-head">
+            <h2 class="section-title" id="week-panel-title">Diese Woche</h2>
+            <a class="panel-link" data-page="/woche" href="/woche">Öffnen</a>
+          </div>
+          <p class="pomo-line"><strong id="week-focus"></strong><span id="week-draw"></span></p>
+          <div class="week-track" aria-hidden="true"><div id="week-fill"></div></div>
+        </section>
+
+        <section class="panel" id="termine" aria-labelledby="termine-title" hidden>
+          <div class="panel-head">
+            <h2 class="section-title" id="termine-title">Termine</h2>
+            <a class="panel-link" data-page="/termine" href="/termine">Alle</a>
+          </div>
+          <ul class="td-list" id="termine-list"></ul>
+        </section>
+
         <section class="panel" id="todos" aria-labelledby="todos-title">
           <div class="panel-head">
             <h2 class="section-title" id="todos-title">To-dos</h2>
             <a class="panel-link" data-page="/termine" href="/termine">Kalender</a>
           </div>
+          <p class="panel-note">Unabhängig vom Tagesziel</p>
           <div class="td-calendar" id="todo-week"></div>
           <form class="td-add" id="todo-add">
             <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">
@@ -176,22 +196,6 @@
             <a class="panel-link" data-page="/pomodoro" href="/pomodoro">Öffnen</a>
           </div>
           <p class="pomo-line"><strong id="pomodoro-state"></strong><span id="pomodoro-today"></span></p>
-        </section>
-
-        <section class="panel" id="week-panel" aria-labelledby="week-panel-title" hidden>
-          <div class="panel-head">
-            <h2 class="section-title" id="week-panel-title">Woche</h2>
-            <a class="panel-link" data-page="/woche" href="/woche">Öffnen</a>
-          </div>
-          <p class="pomo-line"><strong id="week-focus"></strong><span id="week-draw"></span></p>
-        </section>
-
-        <section class="panel" id="termine" aria-labelledby="termine-title" hidden>
-          <div class="panel-head">
-            <h2 class="section-title" id="termine-title">Termine</h2>
-            <a class="panel-link" data-page="/termine" href="/termine">Alle</a>
-          </div>
-          <ul class="td-list" id="termine-list"></ul>
         </section>
 
         <section class="panel" id="news" aria-labelledby="news-title" hidden>
@@ -221,6 +225,8 @@
           </dl>
           <p class="footnote" id="week"></p>
 
+          <details class="month-details">
+            <summary>Monatsverlauf</summary>
           <div class="month-nav">
             <h3 class="month-label" id="month-label"></h3>
             <div class="month-buttons">
@@ -239,6 +245,7 @@
             <li><span class="swatch lv0"></span>Nichts</li>
             <li><span class="swatch joker"></span>Joker</li>
           </ul>
+          </details>
         </section>
       </aside>
     </main>

@@ -176,7 +176,8 @@ code {
 .ring-wrap {
   position: relative;
   flex: none;
-  width: clamp(152px, 15vw, 180px);
+  width: clamp(124px, 11vw, 148px);
+  --seg: var(--go);
   aspect-ratio: 1;
 }
 
@@ -234,7 +235,7 @@ code {
 }
 
 h1 {
-  max-width: 10em;
+  max-width: 16em;
   font-size: var(--display);
   font-weight: 650;
   line-height: 1.06;
@@ -334,7 +335,7 @@ h1 {
   position: relative;
   --inset: 22px;
   --indent: 56px;
-  padding: 19px var(--inset);
+  padding: 14px var(--inset);
   overflow-wrap: anywhere;
 }
 
@@ -502,12 +503,17 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 5px;
+  padding: 6px 12px;
+  min-height: 36px;
+  background: color-mix(in srgb, var(--tint) 9%, transparent);
+  border-radius: 999px;
   color: color-mix(in srgb, var(--tint) 70%, var(--ink));
   font-size: 14px;
   font-weight: 550;
   text-decoration: none;
 }
+
+.hint-link:hover { background: color-mix(in srgb, var(--tint) 16%, transparent); }
 
 .hint-link::after {
   content: "→";
@@ -797,7 +803,7 @@ h1 {
 
 /* Move the controls below their text when the task column gets narrow. */
 @container (max-width: 620px) {
-  .task { --inset: 16px; --indent: 50px; padding-block: 16px; }
+  .task { --inset: 16px; --indent: 50px; padding-block: 13px; }
   .row { grid-template-columns: 38px minmax(0, 1fr) 24px; column-gap: 12px; }
   .icon { width: 38px; height: 38px; }
   .controls { grid-column: 2 / -1; flex-wrap: wrap; max-width: none; }
@@ -815,9 +821,9 @@ h1 {
 @media (max-width: 640px) {
   .layout { margin-top: 24px; }
   .hero { gap: 18px; }
-  .ring-wrap { width: clamp(88px, 28vw, 128px); }
-  .ring-count strong { font-size: 34px; }
-  .ring-count span { margin-top: 3px; font-size: 12px; }
+  .ring-wrap { width: clamp(90px, 24vw, 122px); }
+  .ring-count strong { font-size: 28px; }
+  .ring-count span { margin-top: 3px; font-size: 11px; }
   h1 { font-size: clamp(22px, 6.6vw, 30px); }
   .lede { margin-top: 8px; font-size: 14px; }
   .today-head { margin: 26px 2px 10px; }

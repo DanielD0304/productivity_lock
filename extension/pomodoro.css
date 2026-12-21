@@ -3,7 +3,14 @@
 .pomo-page { --phase: var(--t-rose); }
 .pomo-page[data-mode="short"] { --phase: var(--t-green); }
 .pomo-page[data-mode="long"] { --phase: var(--t-blue); }
-.pomo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; padding: 28px; }
+.pomo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 40px; padding: 28px; }
+@media (min-width: 801px) and (max-width: 1499px) {
+  .pomo { grid-template-rows: auto 1fr; }
+  .clock { grid-column: 2; grid-row: 1 / 3; }
+}
+#credit { margin-top: 12px; font-size: 15px; color: var(--ink-2); overflow-wrap: anywhere; }
+#credit-note { display: inline-block; margin-top: 6px; font-weight: 600; }
+.pick { min-width: 0; }
 
 .segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); }
 .segmented button {
@@ -124,16 +131,31 @@ dialog input[type="range"] { padding: 0; background: none; box-shadow: none; acc
 dialog .muted { margin-top: 16px; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
-@media (max-width: 800px) { .pomo { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+@media (max-width: 800px) { .pomo { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 @media (max-width: 560px) {
-  .pomo { padding: 18px; }
-  .dial { width: min(100%, 260px); }
-  .dial-time { font-size: 56px; }
-  .segmented button { padding: 0 11px; }
+  .pomo-page { padding-top: 14px; }
+  .pomo-page > header { gap: 4px; margin-bottom: 14px; }
+  .pomo-page > header h1 { margin: 0; }
+  .pomo { padding: 14px 16px; gap: 12px; }
+  .work-head { margin-bottom: 6px; }
+  #credit { margin-top: 8px; font-size: 14px; }
+  .clock { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dial { width: min(100%, 180px); }
+  .dial-time { font-size: 40px; }
+  .dial-time.long { font-size: 32px; }
+  .segmented button { padding: 0 clamp(6px, 2.4vw, 11px); font-size: 13px; }
+  .clock-buttons .start { min-width: 124px; }
+  .clock-target:empty { display: none; }
   .chart { grid-template-columns: 36px minmax(0, 1fr); }
   .chart .tick { right: 6px; font-size: 11px; }
   .chart-legend { margin-left: 0; }
   .figures { gap: 12px 28px; }
+}
+@media (max-width: 370px), (max-width: 560px) and (max-height: 780px) {
+  .clock-target { grid-row: 2; }
+  .clock-buttons { grid-row: 3; }
+  .dial { grid-row: 4; width: 156px; }
+  .dial-time { font-size: 36px; }
 }
 @media (pointer: coarse) {
   .segmented button { min-height: 38px; }

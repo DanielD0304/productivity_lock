@@ -16,7 +16,7 @@
 .choice:active { transform: scale(0.97); }
 .choice[aria-pressed="true"] { background: var(--tint); color: var(--surface); }
 .choice small { color: var(--ink-2); font-size: 12.5px; font-weight: 450; }
-@media (pointer: coarse) { .choice { min-height: 40px; } }
+@media (pointer: coarse) { .choice { min-height: 44px; } }
 
 .pomo-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; font-size: 14px; }
 .pomo-line strong { font-weight: 600; overflow-wrap: anywhere; }
@@ -29,8 +29,56 @@
 .news-points span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .news-meta { margin: -8px 0 12px; color: var(--ink-2); font-size: 13px; }
 
-.task-group { padding: 9px 18px; background: var(--fill); color: var(--ink-2); font-size: 13px; font-weight: 550; }
-.task-group + .task::before { display: none; }
+.completed { margin-top: 10px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.completed > summary, .month-details > summary {
+  display: flex; justify-content: space-between; gap: 10px; align-items: center; min-height: 46px; cursor: pointer;
+  font-size: 14px; font-weight: 550; color: var(--ink-2); list-style: none;
+}
+.completed > summary { padding: 0 20px; }
+.completed summary::-webkit-details-marker, .month-details summary::-webkit-details-marker { display: none; }
+.completed summary::after, .month-details summary::after {
+  content: ""; height: 7px; width: 7px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg);
+}
+.completed[open] summary::after, .month-details[open] summary::after { transform: rotate(225deg); }
+.completed .tasks { box-shadow: none; }
+.completed .task { padding-block: 10px; }
+#below-tasks:not(:empty) { margin-top: var(--section-gap); }
+.month-details { margin-top: 12px; border-top: 1px solid var(--hair); }
+.month-details .month-nav { margin: 0 0 12px; padding: 0; border-top: none; }
+.week-track { margin-top: 12px; border-radius: 4px; background: var(--track); overflow: hidden; }
+#week-fill { height: 7px; background: var(--go); border-radius: inherit; }
+#week-draw { color: var(--go); font-weight: 600; }
+.panel-note { color: var(--ink-2); font-size: 13px; margin: -10px 0 12px; }
+.choice.starts::before { content: ""; border: 5px solid transparent; border-right: 0; border-left: 8px solid var(--tint); }
+@media (max-width: 640px) {
+  .side { gap: 16px; }
+  .side .section-title { margin-bottom: 14px; }
+  .jokers .line { font-size: 13px; }
+  .choices { gap: 6px; margin-left: calc(-1 * var(--indent)); }
+  .choice { padding-inline: 10px; font-size: 13px; flex-wrap: wrap; }
+  .choice small { font-size: 12px; }
+}
+@container (max-width: 332px) { #tasks .choices { margin-left: 0; } }
+/* Only finished rows have a checkmark. The open rows end with their actual action. */
+#tasks .mark { display: none; }
+#tasks .row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+@container (max-width: 620px) {
+  #tasks .row { grid-template-columns: 38px minmax(0, 1fr); gap: 8px 12px; }
+  #tasks .row:has(.start:not([hidden])):not(:has(.joker-open:not([hidden]), .hint-link:not([hidden]))) {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+  }
+  #tasks .row:has(.start:not([hidden])):not(:has(.joker-open:not([hidden]), .hint-link:not([hidden]))) .controls { grid-column: auto; }
+}
+@container (min-width: 480px) and (max-width: 620px) {
+  #tasks .row:has(.hint-link:not([hidden])):not(:has(button:not([hidden]))) { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  #tasks .row:has(.hint-link:not([hidden])):not(:has(button:not([hidden]))) .controls { grid-column: auto; }
+}
+.start-short { display: none; }
+@container (max-width: 419px) {
+  #tasks .start { padding-inline: 12px; }
+  #tasks .start-label { display: none; }
+  #tasks .start-short { display: inline; }
+}
 
 .jokers { display: grid; gap: 4px; margin: 14px 4px 0; color: var(--ink-2); font-size: 14px; }
 .jokers .line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 34px; }
@@ -39,7 +87,7 @@
 
 @media (max-width: 920px) { .side { margin-top: 32px; } }
 @media (min-width: 641px) and (max-width: 920px) {
-  /* iPad upright: to-dos first, deadlines and news side by side, history below. */
+  /* iPad upright: weekly focus and deadlines side by side, history below. */
   .side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .side #todos, .side #history { grid-column: 1 / -1; }
 }
@@ -50,7 +98,7 @@
 @media (min-width: 1500px) {
   .layout { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--section-gap); margin-top: 24px; }
   .middle { display: grid; gap: var(--section-gap); min-width: 0; }
-  #week-panel { display: none; }
+  .middle .section-title { margin-bottom: 12px; }
   /* Everything on one screen: a smaller ring and tighter rows than the two-column layout needs. */
   .hero .lede { max-width: none; }
   .ring-wrap { width: 132px; }
@@ -66,13 +114,13 @@
   .news-points span { -webkit-line-clamp: 2; }
   .jokers { gap: 0; margin-top: 6px; }
   .jokers .line { min-height: 30px; }
-  .task-group { padding-block: 6px; }
+  .completed { margin-top: 8px; }
   /* Open to-dos matter more than headlines: the more of them, the fewer headlines; a long list scrolls in its panel. */
   #todo-list { max-height: 190px; overflow: hidden auto; scrollbar-width: thin; padding-inline: 10px; margin-inline: -10px; }
   .side:has(#todo-list > li:nth-child(2)) .news-points li:nth-child(3),
   .side:has(#todo-list > li:nth-child(3)) .news-points li:nth-child(2) { display: none; }
   /* Buttons stay at the right of the row as in the wide card, and a note takes one line until it is written in. */
-  #tasks .row { grid-template-columns: 38px minmax(0, 1fr) auto 24px; }
+  #tasks .row { grid-template-columns: 38px minmax(0, 1fr) auto; }
   #tasks .controls { grid-column: auto; flex-wrap: nowrap; }
   #tasks .note-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; }
   #tasks .note-form[hidden] { display: none; }

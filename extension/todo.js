@@ -282,17 +282,17 @@ const PLOCK_TODO = (() => {
     return event.days === 1 ? "morgen" : `in ${event.days} Tagen`;
   }
 
-  /** A deadline in the same row as a to-do: its circle holds the days left. */
   function eventRow(event) {
     const line = element("li", `td-row event ${event.state}`);
     line.style.setProperty("--tint", kindTint(event.kind));
-    const left = event.state === "running" ? event.end_days : event.days;
-    const circle = element("span", "td-count", event.state === "past" ? "" : left > 99 ? "99+" : String(left));
-    if (event.state === "past") circle.innerHTML = CHECK;
-    circle.setAttribute("aria-hidden", "true");
+    const date = parse(event.date);
+    const stamp = element("time", "td-count", String(date.getDate()));
+    stamp.dateTime = event.date + (event.time ? `T${event.time}` : "");
+    stamp.append(element("small", "", date.toLocaleString("de-DE", { month: "short" }).replace(".", "")));
     const body = element("div", "td-body");
-    body.append(element("span", "td-title", event.title), element("span", "td-meta", countdown(event)));
-    line.append(circle, body);
+    const time = event.time ? ` · ${event.time} Uhr` : "";
+    body.append(element("span", "td-title", event.title), element("span", "td-meta", countdown(event) + time));
+    line.append(stamp, body);
     return line;
   }
 

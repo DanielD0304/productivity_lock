@@ -237,6 +237,7 @@ class ReviewTest(ServiceBase):
         self.days(1)
         self.assertFalse(self.review_task()["done"])
         self.assertEqual(self.review_task()["detail"], "Fällig: A")
+        self.assertTrue(self.review_task()["link"].endswith("/papers#a"))
         self.assertEqual(self.service.papers()["review"]["due"], ["a"])
 
     def test_good_review_moves_to_the_next_interval(self):
@@ -329,6 +330,17 @@ class TermineTest(ServiceBase):
 
     def add(self, date, title, **extra):
         return self.service.add_termin({"date": date, "title": title, **extra})
+
+    def test_optional_start_time(self):
+        self.add("2026-11-02", "Later", time="15:30")
+        self.add("2026-11-02", "All day")
+        self.add("2026-11-02", "Early", time="09:00")
+        events = self.service.status(network=False)["termine"]
+        self.assertEqual([event.get("time") for event in events], [None, "09:00", "15:30"])
+        self.assertNotIn("time", events[0])
+        for invalid in ("24:00", "12:60", "9:00", "12:00:00", 12):
+            with self.assertRaises(ValueError):
+                self.add("2026-11-02", "Invalid", time=invalid)
 
     def test_countdown_and_state(self):
         self.add("2026-11-02", "Abgabe", kind="frist")
