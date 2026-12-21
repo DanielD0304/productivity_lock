@@ -1,5 +1,5 @@
-// Served by the service (PC or phone) the page asks its own origin; inside the extension it asks the PC.
-const API = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:47615";
+// Where the service is (PC, phone or the extension's own copy) comes from shell.js.
+const API = PLOCK.api;
 const POLL_MS = 3000;
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -7,25 +7,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
 const inExtension = Boolean(globalThis.chrome?.runtime?.id);
 
-// Each task gets a colour and glyph; the colours are theme tokens, so light and dark each get their own shade.
+// Colours and glyphs of the tasks are in shell.js, the sidebar needs them too.
 // Unknown tasks fall back by kind, then by position.
-const TASK_STYLE = {
-  anki: { tint: "var(--t-indigo)", icon: "cards" },
-  leetcode: { tint: "var(--t-amber)", icon: "code" },
-  reading: { tint: "var(--t-green)", icon: "book" },
-  lernchat: { tint: "var(--t-violet)", icon: "chat" },
-  sprachchat: { tint: "var(--t-rose)", icon: "globe" },
-  wochenreview: { tint: "var(--t-blue)", icon: "check" },
-  projekt: { tint: "var(--t-graphite)", icon: "branch" },
-  paper: { tint: "var(--t-blue)", icon: "route" },
-  pruefung: { tint: "var(--t-violet)", icon: "chat" },
-  tippen: { tint: "var(--t-graphite)", icon: "keyboard" },
-  wiederholen: { tint: "var(--t-rose)", icon: "repeat" },
-  log: { tint: "var(--t-sand)", icon: "pen" },
-};
+const { TASK_STYLE, FALLBACK_TINTS } = PLOCK;
 const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
-const FALLBACK_TINTS = ["var(--t-blue)", "var(--t-sand)", "var(--t-green)", "var(--t-amber)", "var(--t-violet)", "var(--t-graphite)"];
-const THEME_KEY = "plock-theme";
 const ICONS = {
   cards: '<rect x="4" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A2.5 2.5 0 0 1 20 6.5V16"/>',
   code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/>',
@@ -39,6 +24,7 @@ const ICONS = {
   repeat: '<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 5v4h-4M19 12a7 7 0 0 1-12 4.9L5 15M5 19v-4h4"/>',
   pen: '<path d="M5 19.5l1-4L16.5 5a2.1 2.1 0 0 1 3 3L9 18.5zM14.5 7l3 3"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  focus: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>',
 };
 
 const timerEnds = new Map();
@@ -92,7 +78,7 @@ function createRow(id, check, index) {
     row.querySelector(".joker-error").hidden = true;
     row.querySelector(".joker-open").hidden = open;
     jokerForm.hidden = !open;
-    if (open) row.querySelector(".joker-reason").focus();
+    row.querySelector(open ? ".joker-reason" : ".joker-open").focus();
   };
   row.querySelector(".joker-open").addEventListener("click", () => setJokerOpen(true));
   row.querySelector(".joker-cancel").addEventListener("click", () => setJokerOpen(false));
@@ -111,10 +97,19 @@ function createRow(id, check, index) {
       error.hidden = false;
     }
   });
-  row.querySelector(".start").addEventListener("click", async () => {
-    await post(`/tasks/${id}/start`);
-    await refresh();
-  });
+  for (const step of ["start", "pause", "resume"]) {
+    row.querySelector(`.${step}`).addEventListener("click", async () => {
+      const error = row.querySelector(".action-error");
+      error.hidden = true;
+      try {
+        await post(`/tasks/${id}/${step}`);
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+      await refresh();
+    });
+  }
   row.querySelector(".note-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const error = row.querySelector(".note-error");
@@ -145,14 +140,19 @@ function renderTask(id, check, index) {
 
   const hint = row.querySelector(".hint-text");
   // A task that is only free today keeps its idea and link, so it can still be done early in the week.
-  const finished = check.done && !check.optional;
+  const finished = check.done;
   hint.hidden = !check.hint || finished;
   hint.textContent = check.hint || "";
 
   const link = row.querySelector(".hint-link");
   link.hidden = !check.link || finished;
   link.textContent = check.link_text || "";
-  if (check.link) link.href = check.link;
+  if (check.link) {
+    // "/papers" and the like are the service's own pages: same window, on the PC or the phone.
+    const own = check.link.startsWith("/");
+    link.href = own ? API + check.link : check.link;
+    link.target = own ? "" : "_blank";
+  }
 
   const action = row.querySelector(".action");
   action.hidden = !check.action_path;
@@ -167,14 +167,20 @@ function renderTask(id, check, index) {
   row.querySelector(".joker-form").hidden = !jokerOpen;
   row.querySelector(".joker-open").title = jokerNote;
 
-  row.querySelector(".start").hidden = check.state !== "idle";
+  row.querySelector(".start").hidden = check.state !== "idle" || Boolean(check.choices);
+  PLOCK_TODAY.renderChoices(row, id, check);
   row.querySelector(".note-form").hidden = check.state !== "note";
   row.querySelector(".note-label").textContent = check.prompt || "";
-  row.querySelector(".timer").hidden = check.state !== "running";
+  const timer = row.querySelector(".timer");
+  row.querySelector(".pause").hidden = check.state !== "running";
+  row.querySelector(".resume").hidden = check.state !== "paused";
+  row.classList.toggle("paused", check.state === "paused");
+  timer.hidden = check.state !== "running" && check.state !== "paused";
   if (check.state === "running") {
     timerEnds.set(id, Date.now() + check.remaining_seconds * 1000);
   } else {
     timerEnds.delete(id);
+    if (check.state === "paused") timer.textContent = formatTime(check.remaining_seconds);
   }
 }
 
@@ -194,7 +200,7 @@ function renderRing(ids, checks) {
     ring.replaceChildren();
     const radius = 90;
     const circumference = 2 * Math.PI * radius;
-    const gap = ids.length > 1 ? 24 : 0; // Covers the round caps plus a visible gap.
+    const gap = ids.length > 1 ? 20 : 0; // Covers the round caps plus a visible gap.
     const length = Math.max(1, circumference / ids.length - gap);
     ids.forEach((id, index) => {
       const tint = $(`task-${id}`).dataset.tint;
@@ -315,6 +321,7 @@ function renderDate() {
 }
 
 async function render(status) {
+  PLOCK_TODAY.prepare(status);
   const ids = Object.keys(status.checks);
   const checks = Object.values(status.checks);
   const finished = checks.filter((check) => check.done).length;
@@ -328,6 +335,7 @@ async function render(status) {
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
   renderRing(ids, status.checks);
   PLOCK_TODAY.render(status);
+  PLOCK.showStatus(status);
   renderHistory(status.history, status.day);
   renderDate();
   tickTimers();
@@ -352,6 +360,7 @@ async function refresh(force = false) {
     $("title").textContent = "Erst lernen, dann der Rest.";
     document.body.classList.remove("unlocked");
     clearRing();
+    PLOCK.showStatus(null);
     $("links").hidden = true;
     wasUnlocked = false;
   }
@@ -378,36 +387,6 @@ $("refresh").addEventListener("click", async () => {
 });
 $("month-prev").addEventListener("click", () => moveMonth(-1));
 
-// Light, dark or whatever the system says; the choice is remembered on this device.
-function applyTheme(choice) {
-  if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
-  else delete document.documentElement.dataset.theme;
-  for (const button of document.querySelectorAll("[data-theme-choice]")) {
-    button.setAttribute("aria-checked", String(button.dataset.themeChoice === (choice || "system")));
-  }
-}
-
-function storedTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) || "system";
-  } catch {
-    return "system";
-  }
-}
-
-for (const button of document.querySelectorAll("[data-theme-choice]")) {
-  button.addEventListener("click", () => {
-    const choice = button.dataset.themeChoice;
-    try {
-      if (choice === "system") localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, choice);
-    } catch {
-      // Storage blocked: the choice holds until the page reloads.
-    }
-    applyTheme(choice);
-  });
-}
-applyTheme(storedTheme());
 $("month-next").addEventListener("click", () => moveMonth(1));
 
 PLOCK_TODAY.wire(post, refresh);

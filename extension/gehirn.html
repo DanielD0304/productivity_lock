@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lesepfad</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="gehirn.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <p class="load" id="load" role="status">Lesepfad wird geladen …</p>
+  <div id="app" hidden>
+<section id="hero">
+<canvas id="brain" role="img" aria-label="Drehbares Gehirn. Jedes Neuron ist ein Paper, gelesene leuchten. Alle Paper stehen auch in der Route darunter."></canvas>
+<div id="top"><h1>Lesepfad</h1><p id="cnt"></p>
+<div class="bar"><button id="ba" aria-pressed="false">Auch Vertiefung</button><button id="pv" aria-pressed="false">Vorschau: alles gelesen</button></div><div id="due"></div></div>
+<aside id="panel"></aside><nav id="areas" aria-label="Areale"></nav><div id="toast" role="status"></div></section>
+<main>
+<h2 id="rh">Deine Route</h2>
+<div id="bar"><div id="tabs" role="group" aria-label="Pfad wählen"></div><div id="sw" role="group" aria-label="Ansicht"><button data-v="road">Roadmap</button><button data-v="map">Netzplan</button></div></div>
+<p class="mut" id="ri" style="max-width:none;font-size:15px;margin:8px 0 4px"></p>
+<div id="road"></div>
+<div id="net" hidden><div class="scroll"><svg id="map" role="img" aria-label="Abhängigkeitsgraph der Paper. Die Reihenfolge steht auch in der Roadmap."></svg></div></div>
+<h2>Dein Gedächtnis</h2><div id="mem"></div>
+<footer class="mut"><p>Jedes Paper, das du hier abhakst, zählt für „Paper lesen“. Kreise und Reihenfolge sind Empfehlungen: Die meisten Paper außerhalb deines Projekts sind nach Abstract eingeordnet, nicht nach Volltext. Zitationszahlen von Semantic Scholar, Stand 19. Dezember 2026.</p><p><a href="/papers-liste">Zur alten Listenansicht</a></p></footer></main>
+
+  </div>
+  <script src="shell.js"></script>
+  <script src="gehirn.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vergleich mit KI</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="vergleich.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <main>
+    <p><a href="/papers" id="back">Zurück zum Gehirn</a></p>
+    <h1 id="title">Vergleich mit KI</h1>
+    <p class="mut" id="sub" role="status">Wird geladen …</p>
+    <div id="begin"></div>
+    <div class="grid" id="grid" hidden>
+      <section aria-label="Vergleich"><div id="rows"></div><div class="foot" id="foot"></div></section>
+      <aside aria-label="Gemeinsame Fassung">
+        <h2>Gemeinsame Fassung</h2>
+        <ol id="out"></ol>
+        <button id="add">Eigenen Satz hinzufügen</button>
+        <button class="go" id="save">Ins Gehirn schreiben</button>
+        <p id="done" role="status"></p>
+      </aside>
+    </div>
+  </main>
+  <script src="shell.js"></script>
+  <script src="vergleich.js"></script>
+</body>
+</html>

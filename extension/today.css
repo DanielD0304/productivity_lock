@@ -1,20 +1,31 @@
-/* What Livien's checklist adds to Daniel's page: deadlines, AI news, open tasks first, joker for the day. */
-.side { position: static; display: grid; gap: 16px; }
+/* Checklist additions: deadlines, AI news, open tasks first, joker for the day. */
+.side { display: grid; gap: var(--section-gap); }
 .panel { min-width: 0; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .panel-link { color: var(--ink-2); font-size: 13px; font-weight: 550; text-decoration: none; white-space: nowrap; }
 .panel-link:hover { color: var(--ink); }
 .panel-link::after { content: " →"; }
 
-.termine-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.termin { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; font-size: 14px; }
-.termin-when { color: var(--ink-2); }
-.termin.soon .termin-when { color: var(--ink); font-weight: 600; }
-.termin-title { overflow-wrap: anywhere; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--tint) 12%, transparent); color: var(--ink); font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: background-color 150ms ease, transform 100ms ease-out;
+}
+.choice:hover { background: color-mix(in srgb, var(--tint) 22%, transparent); }
+.choice:active { transform: scale(0.97); }
+.choice[aria-pressed="true"] { background: var(--tint); color: var(--surface); }
+.choice small { color: var(--ink-2); font-size: 12.5px; font-weight: 450; }
+@media (pointer: coarse) { .choice { min-height: 40px; } }
+
+.pomo-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; font-size: 14px; }
+.pomo-line strong { font-weight: 600; overflow-wrap: anywhere; }
+.pomo-line span { color: var(--ink-2); }
 
 .news-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; }
 .news-points li { overflow-wrap: anywhere; }
 .news-points li + li { padding-top: 10px; border-top: 1px solid var(--hair); }
+.side .section-title { margin: 0 0 16px; font-size: 18px; }
 .news-points span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .news-meta { margin: -8px 0 12px; color: var(--ink-2); font-size: 13px; }
 
@@ -28,7 +39,46 @@
 
 @media (max-width: 920px) { .side { margin-top: 32px; } }
 @media (min-width: 641px) and (max-width: 920px) {
-  /* iPad upright: deadlines and news side by side, history below. */
+  /* iPad upright: to-dos first, deadlines and news side by side, history below. */
   .side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .side #history { grid-column: 1 / -1; }
+  .side #todos, .side #history { grid-column: 1 / -1; }
+}
+
+/* The top bar shows the timer from 1041px, so the page does not repeat it. */
+.middle { display: none; }
+@media (min-width: 1041px) { #pomodoro { display: none; } }
+@media (min-width: 1500px) {
+  .layout { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--section-gap); margin-top: 24px; }
+  .middle { display: grid; gap: var(--section-gap); min-width: 0; }
+  #week-panel { display: none; }
+  /* Everything on one screen: a smaller ring and tighter rows than the two-column layout needs. */
+  .hero .lede { max-width: none; }
+  .ring-wrap { width: 132px; }
+  .ring-count strong { font-size: 38px; }
+  .ring-count span { margin-top: 3px; font-size: 12.5px; }
+  .today-head { margin: 18px 4px 10px; }
+  .task { padding-block: 9px; }
+  .panel { padding: 16px 20px 18px; }
+  .layout, .middle, .side { gap: 18px; }
+  .side .section-title { margin-bottom: 12px; }
+  .news-points { gap: 8px; }
+  .news-points li + li { padding-top: 8px; }
+  .news-points span { -webkit-line-clamp: 2; }
+  .jokers { gap: 0; margin-top: 6px; }
+  .jokers .line { min-height: 30px; }
+  .task-group { padding-block: 6px; }
+  /* Open to-dos matter more than headlines: the more of them, the fewer headlines; a long list scrolls in its panel. */
+  #todo-list { max-height: 190px; overflow: hidden auto; scrollbar-width: thin; padding-inline: 10px; margin-inline: -10px; }
+  .side:has(#todo-list > li:nth-child(2)) .news-points li:nth-child(3),
+  .side:has(#todo-list > li:nth-child(3)) .news-points li:nth-child(2) { display: none; }
+  /* Buttons stay at the right of the row as in the wide card, and a note takes one line until it is written in. */
+  #tasks .row { grid-template-columns: 38px minmax(0, 1fr) auto 24px; }
+  #tasks .controls { grid-column: auto; flex-wrap: nowrap; }
+  #tasks .note-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; }
+  #tasks .note-form[hidden] { display: none; }
+  #tasks .note-form > :is(.note-label, .note-error) { grid-column: 1 / -1; margin: 0; }
+  #tasks .note-form .actions { margin: 0; }
+  #tasks .note { min-height: 0; height: 40px; margin: 0; padding-block: 9px; }
+  #tasks .note:is(:focus, :not(:placeholder-shown)) { height: 84px; }
+  .shell { padding-bottom: 14px; }
 }

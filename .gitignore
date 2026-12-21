@@ -17,4 +17,5 @@ android/local.properties
 # Persönliche Einstellungen, Leseliste und Termine (config.local.json geht vor config.json)
 config.local.json
 papers.json
+gehirn.json
 termine.json

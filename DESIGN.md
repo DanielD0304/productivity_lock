@@ -2,31 +2,31 @@
 name: Productivity Lock
 description: A calm daily checklist that keeps distractions locked until the learning is done.
 colors:
-  ground: "#f5f5f7"
-  surface: "#ffffff"
-  ink: "#1d1d1f"
-  ink-secondary: "#6e6e73"
-  ink-tertiary: "#8e8e93"
+  ground: "#f7f1e5"
+  surface: "#fffcf5"
+  ink: "#29231e"
+  ink-secondary: "#605b53"
+  ink-tertiary: "#6b655b"
   ground-dark: "#161618"
   surface-dark: "#232326"
   ink-dark: "#ececef"
   ink-secondary-dark: "#a1a1a6"
   switch-shadow: "rgb(0 0 0 / 0.12)"
-  fill: "rgba(118, 118, 128, 0.1)"
-  fill-strong: "rgba(118, 118, 128, 0.18)"
+  fill: "rgb(101 79 46 / 0.065)"
+  fill-strong: "rgb(101 79 46 / 0.14)"
   fill-dark: "rgba(118, 118, 128, 0.2)"
   fill-strong-dark: "rgba(118, 118, 128, 0.32)"
   danger: "#c4161c"
   danger-dark: "#ff6b63"
-  go: "#248a3d"
+  go: "#287b42"
   go-dark: "#4fb873"
-  task-indigo: "#5754d0"
-  task-amber: "#b26a00"
-  task-green: "#2f8a4f"
-  task-violet: "#8a4fbf"
-  task-rose: "#c63a5d"
-  task-blue: "#2b6fd6"
-  task-sand: "#94744a"
+  task-indigo: "#504bb8"
+  task-amber: "#975912"
+  task-green: "#327747"
+  task-violet: "#8145a2"
+  task-rose: "#b23a55"
+  task-blue: "#315fbc"
+  task-sand: "#836036"
   task-indigo-dark: "#8f8cf5"
   task-amber-dark: "#e7a542"
   task-green-dark: "#5ec27f"
@@ -132,7 +132,7 @@ components:
 
 The lock page is met in an interrupted moment: a blocked site or app was just closed and the page takes its place. It
 answers one question first, how much of today is still open, and makes the next task one tap away. The look follows
-the restraint of Apple's own apps: neutral grounds, white or graphite grouped lists, ink-coloured actions, and colour
+the restraint of Apple's own apps: a warm paper or graphite ground, grouped lists on it, ink-coloured actions, and colour
 spent only where it identifies a task. Light and dark are equal citizens: the page follows the system, and a switch in
 the top bar pins either one on that device.
 
@@ -144,16 +144,16 @@ the top bar pins either one on that device.
 
 ## Colors
 
-Neutral greys carry the page; muted jewel tints identify tasks and nothing else.
+Warm paper tones carry the page in light mode, neutral graphite in dark; muted jewel tints identify tasks and nothing else.
 
 ### Primary
-- **Ink** (#1d1d1f light / #ececef dark): text, primary buttons, today's calendar ring.
+- **Ink** (#29231e light / #ececef dark): text, primary buttons, today's calendar ring.
 
 ### Neutral
-- **Ground** (#f5f5f7 / #161618 graphite, never pure black): page background.
-- **Surface** (#ffffff / #232326): grouped lists and panels.
-- **Secondary ink** (#6e6e73 / #a1a1a6): details, hints, labels, quiet buttons.
-- **Fills** (rgb(118 118 128) at 10–32%): pill backgrounds, inputs, ring track, hover states.
+- **Ground** (#f7f1e5 paper / #161618 graphite, never pure black): page background.
+- **Surface** (#fffcf5 / #232326): grouped lists and panels.
+- **Secondary ink** (#605b53 / #a1a1a6): details, hints, labels, quiet buttons.
+- **Fills** (a brown at 6–14% in light mode, grey in dark): pill backgrounds, inputs, ring track, hover states.
 
 ### Task tints
 Indigo (Anki), amber (LeetCode), green (Lesen), violet (Lernchat), rose (Sprachchat); blue, sand and graphite for
@@ -161,7 +161,7 @@ custom tasks. Each tint appears as a 14% chip behind the task icon, the icon its
 timer, the input caret and focus ring, and the task's ring segment. Dark mode uses lighter variants of the same hues.
 
 ### State
-- **Danger** (#c4161c / #ff6b63): errors and the "Gesperrt" dot. **Go** (#248a3d / #4fb873): the "Frei" dot and the
+- **Danger** (#c4161c / #ff6b63): errors and the "Gesperrt" dot. **Go** (#287b42 / #4fb873): the "Frei" dot and the
   calendar's completion ramp.
 
 ### Named Rules
@@ -185,14 +185,19 @@ system-ui. Tabular numerals everywhere, so timers and counts never jitter.
 
 ## Layout
 
-A centred column up to 1120px. On wide screens two columns: today's work (ring, list) and a 340px sticky history panel;
+Every page shares one frame (`--frame`, 92vw up to 1500px) under the top bar, whose current page is underlined. From
+1500px the checklist has three columns: greeting, open and finished tasks / Focused Work and history / to-dos,
+deadlines and news. At 1905x950 checklist, week, Pomodoro, deadlines and log fit without scrolling. Text gets more
+columns, never longer lines.
+
+Below that two columns: today's work (ring, list) and the side panels;
 below 920px one column with history under the tasks; below 640px the ring shrinks to 128px, the brand name and date
 hide, task actions span the row's full width and buttons grow to 40px for touch. Safe-area insets are respected for the
 phone's WebView.
 
 ## Elevation & Depth
 
-Mostly tonal: white surfaces on a light grey ground. In light mode lists and panels carry one soft ambient shadow
+Mostly tonal: cream surfaces on a paper ground. In light mode lists and panels carry one soft ambient shadow
 (`0 1px 2px rgb(0 0 0 / .04), 0 6px 20px -8px rgb(0 0 0 / .08)`); in dark mode none, the lighter surface on the graphite ground is
 enough. Never a border and a shadow together.
 
@@ -221,14 +226,38 @@ site links and the theme switch. Circles for checks and calendar days.
 - Do test both themes and a 390px width before shipping a change.
 - Don't add cards around individual tasks or nest panels.
 - Don't put a label or badge above the main heading.
-- Don't reintroduce teal, a coloured page background or pure black in dark mode.
+- Don't reintroduce teal, a page background other than paper and graphite, or pure black in dark mode.
 
-## Livien's pages
+## Study pages
 
 Reading path, research log, deadlines and AI news share the tokens (`extension/tokens.css`) and the top bar
 (`extension/shell.css`, `shell.js`).
 
-- **Navigation:** pills in the top bar from 641px up; below that a tab bar at the bottom, clear of the home indicator.
+- **Navigation:** The top bar from 641px, with the day's state beside the name and a pill for today's focus or the
+  running timer (from 1041px); below 641px a tab bar at the bottom, clear of the home indicator.
 - **Open first:** open tasks come first in the checklist, finished ones follow under a grey divider.
-- **Reading path lanes** use the task tints. Colour never stands alone: every lane is named in the legend.
+- **To-dos and deadlines** (`extension/todo.js`, `todo.css`) share one row: a coloured circle, then the text. A to-do's
+  circle is its check, a deadline's holds the days left. In calendar days the ring is for to-dos (one segment each,
+  filled once done) and the filled disc for a deadline. The big month on the deadlines page names its deadlines in tinted
+  pills below the ringed number instead; on phones the pills shrink to dots and the chosen day lists them. To-dos never count for the lock.
+- **Strip of 12 weeks** under the month: one dot per deadline, a numbered one where they would overlap; a tap names them.
+- **Pausing:** a running timer offers a quiet "Pause", a paused one greys its time and offers the ink pill "Weiter".
+- **Finishing a to-do** sends its colour into today's ring; the last one makes the day jump once. Nothing for reduced motion.
+- **Subjects of a timer** (`choices` in the config) are tinted pills in the task's own colour; picking one starts the timer.
+- **Pomodoro** (`app/pomodoro.py`, `extension/pomodoro.*`): the service runs the clock, the page only draws it. The dial
+  reuses the segmented ring, one segment per round; its colour marks the phase (rose focus, green short, blue long break).
+  In the statistics every subject keeps its colour for good; to-dos are green, focus without a task is grey. Focus on
+  a subject counts towards the timer task offering it; to-dos and focus without a task never count for the lock.
+- **Week** (`app/week.py`, `extension/woche.*`): one ring and one screen on a PC. A lap is the weekly goal of Pomodoro focus on
+  the subjects, more runs over the first lap; green stays "achieved". For the draw the same ring turns into the wheel in
+  shades of ink, and only the win is green. The service settles each draw once and stores it. A new goal holds from next
+  Monday. Nothing here counts for the lock, and no money moves: a transfer is ticked off by hand, then the pot grows.
+  Phones reach it through the card on "Heute", the tab bar stays at six; a green dot in the top bar means a draw waits.
+- **Reading path** (`extension/gehirn.*`): a brain of neurons, one per paper, then a roadmap and a net plan below. The
+  brain sits in a rounded field of night blue, dark in both themes because the neurons glow. The roadmap below follows the theme with muted lane colours on paper. Ticking a paper off makes its neuron
+  grow and fire; a due review fades it. The main list comes live from `papers.json`, the second route (robotics, RL,
+  LLMs) from `gehirn.json` next to it. The old list stays at `/papers-liste`.
+- **Comparison** (`extension/vergleich.*`): the reader's notes in violet, Claude's claims in orange, checked quotes in green,
+  always with a label, never colour alone. The reader's own points come first. On a PC the list scrolls inside its column.
+- **Reading path lanes** (old list) use the task tints. Colour never stands alone: every lane is named in the legend.
 - **iPhone and iPad:** fields use at least 16px type, otherwise Safari zooms in on focus.

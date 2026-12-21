@@ -6,7 +6,7 @@
   <title>Termine</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Lock">
-  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script src="theme.js"></script>
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="todo.css">
 </head>
 <body>
   <header class="topbar">
@@ -25,72 +26,99 @@
   </header>
   <div class="page">
     <header>
-      <h1>Termine</h1>
-      <p class="summary" id="summary">Wird geladen …</p>
+      <div>
+        <h1>Termine</h1>
+        <p class="summary" id="summary">Wird geladen …</p>
+      </div>
+      <button type="button" id="add" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>Neuer Termin</button>
       <p class="error" id="load-error" hidden></p>
     </header>
 
-    <main id="content" hidden>
-      <section class="card hero" id="hero" hidden>
-        <div>
-          <div class="hero-number" id="hero-days"></div>
-          <div class="hero-unit" id="hero-unit"></div>
+    <main class="calendar-page" id="content" hidden>
+      <section class="planner" aria-label="Kalender">
+        <div class="month-bar">
+          <h2 id="month-label" aria-live="polite"></h2>
+          <button class="td-btn" id="month-today" type="button">Heute</button>
+          <button class="td-btn month-step" id="month-prev" type="button" aria-label="Voriger Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+          <button class="td-btn month-step" id="month-next" type="button" aria-label="Nächster Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
         </div>
-        <div>
-          <span class="chip" id="hero-kind"></span>
-          <h2 id="hero-title"></h2>
-          <p class="muted" id="hero-date"></p>
-          <p class="muted" id="hero-note"></p>
-        </div>
+        <div class="td-calendar month-grid" id="calendar" role="group" aria-labelledby="month-label"></div>
       </section>
 
-      <section class="card">
-        <h2>Die nächsten 12 Wochen</h2>
+      <div class="agenda">
+        <section class="card" id="day" aria-labelledby="day-title">
+          <h2 id="day-title" aria-live="polite"></h2>
+          <form class="td-add" id="day-add">
+            <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">
+            <button class="td-btn td-plus" type="submit" aria-label="To-do hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+            <p class="td-error" role="alert" hidden></p>
+          </form>
+          <ul class="td-list" id="day-events"></ul>
+          <ul class="td-list" id="day-todos"></ul>
+          <p class="td-empty" id="day-empty">Nichts eingetragen.</p>
+        </section>
+
+        <section class="card" id="later-card" hidden>
+          <h2>Geplante To-dos</h2>
+          <ul class="td-list" id="later"></ul>
+        </section>
+
+        <section class="card">
+          <h2>Anstehend</h2>
+          <ul class="td-list" id="upcoming"></ul>
+          <p class="td-empty" id="upcoming-empty" hidden>Keine anstehenden Termine.</p>
+          <details id="past-box" hidden>
+            <summary id="past-summary"></summary>
+            <ul class="td-list" id="past"></ul>
+          </details>
+        </section>
+      </div>
+
+      <section class="strip-card" aria-labelledby="strip-title">
+        <div class="strip-head">
+          <h2 id="strip-title">Die nächsten 12 Wochen</h2>
+          <ul class="td-legend" id="legend"></ul>
+        </div>
         <div class="strip" id="strip" role="group" aria-label="Zeitstrahl der nächsten 12 Wochen"></div>
         <p class="strip-caption" id="strip-caption" aria-live="polite"></p>
       </section>
+    </main>
 
-      <section class="card">
-        <h2>Alle Termine</h2>
-        <ul class="events" id="upcoming"></ul>
-        <details id="past-box" hidden>
-          <summary id="past-summary"></summary>
-          <ul class="events" id="past"></ul>
-        </details>
-      </section>
-
-      <section class="card">
-        <h2>Termin hinzufügen</h2>
-        <form id="form" class="form-grid">
-          <div class="wide">
-            <label for="t-title">Titel</label>
-            <input id="t-title" maxlength="120" autocomplete="off" placeholder="z. B. Mündliche Prüfung">
-          </div>
-          <div>
-            <label for="t-date">Datum</label>
-            <input id="t-date" type="date" required>
-          </div>
-          <div>
-            <label for="t-end">Bis (optional, für Zeiträume)</label>
-            <input id="t-end" type="date">
-          </div>
-          <div>
-            <label for="t-kind">Art</label>
-            <select id="t-kind"></select>
-          </div>
-          <div>
-            <label for="t-note">Notiz (optional)</label>
-            <input id="t-note" maxlength="300" autocomplete="off">
-          </div>
-          <div class="wide">
-            <p class="error" id="form-error" hidden></p>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <h2 id="editor-title">Neuer Termin</h2>
+      <form id="form" class="form-grid">
+        <div class="wide">
+          <label for="t-title">Titel</label>
+          <input id="t-title" maxlength="120" required autofocus autocomplete="off" placeholder="z. B. Mündliche Prüfung">
+        </div>
+        <div>
+          <label for="t-date">Datum</label>
+          <input id="t-date" type="date" required>
+        </div>
+        <div>
+          <label for="t-end">Bis (optional)</label>
+          <input id="t-end" type="date">
+        </div>
+        <div>
+          <label for="t-kind">Art</label>
+          <select id="t-kind"></select>
+        </div>
+        <div>
+          <label for="t-note">Notiz (optional)</label>
+          <input id="t-note" maxlength="300" autocomplete="off">
+        </div>
+        <div class="wide">
+          <p class="error" id="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button type="button" id="cancel" class="secondary">Abbrechen</button>
             <button type="submit">Hinzufügen</button>
           </div>
-        </form>
-      </section>
-    </main>
+        </div>
+      </form>
+    </dialog>
   </div>
   <script src="shell.js"></script>
+  <script src="todo.js"></script>
   <script src="termine.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Livien's tasks, pages, rules and the access for iPhone and iPad. Daniel's own tests are in test_lock.py."""
+"""Study tasks, pages, rules and the access for iPhone and iPad. Core tests are in test_lock.py."""
 import json
 import os
 import plistlib
@@ -122,6 +122,26 @@ class PapersTest(ServiceBase):
         with self.assertRaisesRegex(ValueError, "Unbekanntes"):
             self.service.read_paper("zzz", SUMMARY, TAKEAWAY)
         self.assertFalse(self.paper_task()["done"])
+
+    def write_brain(self, text):
+        with open(os.path.join(self.dir, "gehirn.json"), "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def test_second_route_can_be_ticked_off_too(self):
+        self.write_brain(json.dumps({"nodes": {"vit": {"n": "ViT", "o": "2"}, "attn": {"n": "Transformer", "o": "V"}}}))
+        self.assertEqual(self.paper_task()["detail"], "Als Nächstes: A")
+        with self.assertRaisesRegex(ValueError, "Unbekanntes"):
+            self.service.read_paper("attn", SUMMARY, TAKEAWAY)
+        self.service.read_paper("vit", SUMMARY, TAKEAWAY)
+        self.assertEqual(self.paper_task()["detail"], "Heute gelesen: ViT")
+        self.assertEqual(self.service.papers()["brain"]["nodes"]["vit"]["n"], "ViT")
+
+    def test_missing_or_broken_second_route_changes_nothing(self):
+        self.assertIsNone(self.service.papers()["brain"])
+        for broken in ("{kaputt", "[]", '{"nodes": []}'):
+            self.write_brain(broken)
+            self.assertIsNone(self.service.papers()["brain"])
+            self.assertEqual(self.paper_task()["detail"], "Als Nächstes: A")
 
     def test_progress_survives_a_restart(self):
         self.service.read_paper("a", SUMMARY, TAKEAWAY)
@@ -800,13 +820,14 @@ class IosAccessTest(unittest.TestCase):
 
     def test_all_pages_work_with_the_cookie_and_none_without(self):
         cookie = self.pair()
-        for path in ("/", "/papers", "/termine", "/log", "/news", "/papers/data", "/termine/data", "/shell.js", "/today.js", "/theme.css"):
+        for path in ("/", "/papers", "/papers-liste", "/vergleich", "/termine", "/log", "/news", "/pomodoro", "/papers/data", "/termine/data",
+                     "/pomodoro/data", "/pomodoro/stats?span=year", "/pomodoro/export.csv", "/shell.js", "/today.js", "/theme.css"):
             self.assertEqual(self.request(path, cookie=cookie)[0], 200, path)
             self.assertEqual(self.request(path)[0], 403, path)
 
     def test_everything_the_pages_load_is_served(self):
         cookie = self.pair()
-        for page in ("/", "/papers", "/termine", "/log", "/news"):
+        for page in ("/", "/papers", "/papers-liste", "/vergleich", "/termine", "/log", "/news", "/pomodoro"):
             html = self.request(page, cookie=cookie)[1].decode()
             for asset in re.findall(r'(?:src|href)="(/?[\w/.-]+\.(?:js|css|png))"', html):
                 self.assertEqual(self.request("/" + asset.lstrip("/"), cookie=cookie)[0], 200, f"{page}: {asset}")
@@ -821,6 +842,14 @@ class IosAccessTest(unittest.TestCase):
         self.assertEqual(self.request("/status?token=falsch")[0], 403)
         self.assertEqual(self.request(f"/joker?token={self.TOKEN}", body={"reason": "krank"})[0], 403)
         self.assertEqual(self.request(f"/papers/data?token={self.TOKEN}")[0], 403)
+
+    def test_pomodoro_runs_from_the_phone(self):
+        cookie = self.pair()
+        origin = f"http://127.0.0.1:{self.PORT}"
+        code, body, _ = self.request("/pomodoro/start", {}, cookie, origin)
+        self.assertEqual((code, json.loads(body)["running"]), (200, True))
+        self.assertEqual(self.request("/pomodoro/settings", {"focus": 0}, cookie, origin)[0], 400)
+        self.assertEqual(self.request("/pomodoro/pause", {})[0], 403)
 
     def test_reading_path_and_joker_work_from_the_ipad(self):
         cookie = self.pair()

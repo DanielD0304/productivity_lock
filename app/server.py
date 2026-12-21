@@ -19,7 +19,7 @@ FIREFOX_ORIGIN_PREFIX = "moz-extension://"
 MAX_BODY_BYTES = 10_000
 PHONE_PORT = 47616
 TOKEN_COOKIE = "plock_token"
-TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|finish|joker)$")
+TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker)$")
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 STATIC_FILES = {
     "/": ("locked.html", "text/html; charset=utf-8"),
@@ -206,7 +206,11 @@ class Handler(StudyRoutes, BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("Ungültige Anfrage")
             if task_route and task_route[2] == "start":
-                self._send_json(200, service.start_task(task_route[1]))
+                self._send_json(200, service.start_task(task_route[1], body.get("choice")))
+            elif task_route and task_route[2] == "pause":
+                self._send_json(200, service.pause_task(task_route[1]))
+            elif task_route and task_route[2] == "resume":
+                self._send_json(200, service.resume_task(task_route[1]))
             elif (task_route and task_route[2] == "finish" and self.server.token
                   and service.task_kind(task_route[1]) == "browser_time"):
                 raise ValueError("Diese Aufgabe zählt nur am PC")

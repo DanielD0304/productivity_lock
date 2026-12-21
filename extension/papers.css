@@ -99,3 +99,13 @@ button.quiet { color: var(--accent); }
 
 /* Below the graph the panel grows with its text; a scroll area inside the page is hard to use by touch. */
 @media (max-width: 860px) { .panel { position: static; max-height: none; } }
+
+@media (min-width: 1500px) {
+  :root { --page: 1680px; }
+  .page { padding-left: 40px; padding-right: 40px; }
+  main { grid-template-columns: minmax(0, 680px) minmax(0, 1fr); }
+  /* About the paper on the left, your own words on the right. */
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; padding: 26px 28px; }
+  .paper-work > :first-child, .paper-work > [hidden] + :not([hidden]) { margin-top: 0; padding-top: 0; border-top: 0; }
+  .paper-work textarea { min-height: 150px; }
+}

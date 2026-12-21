@@ -98,6 +98,9 @@ def run_tray(service, url, reminder_times, stop=None):
                 icon.icon = draw_icon(status)
                 icon.title = tooltip(status)
                 icon.update_menu()
+            notice = service.take_pomodoro_notice()
+            if notice:
+                icon.notify(notice[1], notice[0])
             _remind_if_due(icon, status, reminder_times, sent_by_day)
         except Exception:
             logging.exception("Tray-Schleife fehlgeschlagen")

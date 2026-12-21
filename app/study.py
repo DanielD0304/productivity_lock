@@ -1,4 +1,4 @@
-"""Livien's own tasks and pages: reading path, paper review, research log, AI news, deadlines, typing.
+"""Study tasks and pages: reading path, paper review, research log, AI news, deadlines, typing.
 
 Kept apart from service.py, so updates of the shared code merge without conflicts. LockService inherits StudyMixin.
 """
@@ -6,6 +6,8 @@ import datetime as dt
 import json
 import os
 import re
+
+from .paper_merge import PaperMerge
 
 TYPING_MAX_REPORT_SECONDS = 60
 TYPING_LINK = "https://www.edclub.com/"
@@ -30,7 +32,7 @@ def study_task(custom):
                 "link": custom.get("link", TYPING_LINK), "link_text": custom.get("link_text", "Zu edclub")}
     if kind == "papers":
         return {**base, "kind": "papers", "file": custom["file"], "path": custom.get("path"),
-                "project": custom.get("project"),
+                "project": custom.get("project"), "merge": custom.get("merge", {}),
                 "min_summary_chars": custom.get("min_summary_chars", 150),
                 "min_takeaway_chars": custom.get("min_takeaway_chars", 60),
                 "link": PAPERS_LINK, "link_text": "Zum Lesepfad"}
@@ -50,6 +52,8 @@ class StudyMixin:
     def _init_study(self, config, data_dir):
         self.papers_path = os.path.join(data_dir, "papers_progress.json")
         self.paper_progress = self._load_json(self.papers_path)
+        papers_task = next((task for task in config.get("custom_tasks", []) if task.get("type") == "papers"), {})
+        self.paper_merge = PaperMerge(data_dir, papers_task.get("merge"))
         self.research_log_path = os.path.join(data_dir, "research_log.json")
         self.research_log = self._load_json(self.research_log_path)
         self.termine_path = config.get("termine_file")
@@ -109,6 +113,28 @@ class StudyMixin:
         return {"paths": paths, "default": default}
 
     @staticmethod
+    def _brain(task):
+        """The optional second route in gehirn.json next to the reading plan; None when missing or broken.
+
+        Never raises: the project's reading plan has to keep working without it.
+        """
+        try:
+            with open(os.path.join(os.path.dirname(task["file"]), "gehirn.json"), encoding="utf-8") as file:
+                brain = json.load(file)
+        except (OSError, ValueError):
+            return None
+        return brain if isinstance(brain, dict) and isinstance(brain.get("nodes"), dict) else None
+
+    def _known_papers(self, task, plan):
+        """Everything that can be ticked off: the reading plan first, then the second route without lecture topics."""
+        papers = self._all_papers(plan)
+        for pid, node in ((self._brain(task) or {}).get("nodes") or {}).items():
+            if node.get("o") != "V":
+                url = node.get("u") or (f"https://arxiv.org/abs/{node['a']}" if node.get("a") else "")
+                papers.setdefault(pid, {"id": pid, "short": node.get("n", pid), "title": node.get("T"), "url": url})
+        return papers
+
+    @staticmethod
     def _all_papers(plan):
         papers = {}
         for path in plan["paths"]:
@@ -119,7 +145,7 @@ class StudyMixin:
     def _papers_status(self, task, today):
         try:
             plan = self._reading_plan(task)
-            papers = self._all_papers(plan)
+            papers = self._known_papers(task, plan)
             path = next(path for path in plan["paths"] if path["id"] == plan["default"])
         except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
             return {"done": False, "detail": "Leseliste konnte nicht gelesen werden", "error": str(error)}
@@ -159,7 +185,9 @@ class StudyMixin:
                 }
             return {
                 "plan": self._reading_plan(task),
+                "brain": self._brain(task),
                 "progress": self.paper_progress,
+                "merged": self.paper_merge.merged(),
                 "today": today["day"],
                 "min_summary_chars": task["min_summary_chars"],
                 "min_takeaway_chars": task["min_takeaway_chars"],
@@ -172,7 +200,7 @@ class StudyMixin:
         task = self._papers_task()
         summary = " ".join((summary or "").split())
         takeaway = " ".join((takeaway or "").split())
-        if paper_id not in self._all_papers(self._reading_plan(task)):
+        if paper_id not in self._known_papers(task, self._reading_plan(task)):
             raise ValueError("Unbekanntes Paper")
         if len(summary) < task["min_summary_chars"]:
             raise ValueError(f"Die Kernaussage braucht mindestens {task['min_summary_chars']} Zeichen")
@@ -184,6 +212,49 @@ class StudyMixin:
             entry.update({"summary": summary, "takeaway": takeaway})
             self._save_json(self.papers_path, self.paper_progress)
         return self.papers()
+
+    # --- Comparison with Claude ------------------------------------------------------------------
+
+    def _merge_paper(self, paper_id):
+        """Paper and notes, once it is read and no review is due: the comparison would give the answer away."""
+        task = self._papers_task()
+        paper = self._known_papers(task, self._reading_plan(task)).get(paper_id)
+        entry = self.paper_progress.get(paper_id)
+        if not paper or not entry:
+            raise ValueError("Hak das Paper erst mit deinen eigenen Worten ab")
+        review = self._find_task("paper_review")
+        due = self._next_review(review, entry) if review else None
+        if due and due <= self._today()["day"]:
+            raise ValueError("Wiederhole das Paper erst aus dem Kopf, dann kannst du vergleichen")
+        return paper, entry
+
+    def paper_comparison(self, paper_id):
+        with self.lock:
+            paper, entry = self._merge_paper(paper_id)
+            return {"id": paper_id, "short": paper["short"], "title": paper.get("title") or paper["short"],
+                    "notes": {key: entry.get(key, "") for key in ("summary", "takeaway")},
+                    "project": self._papers_task().get("project"), **self.paper_merge.state(paper_id)}
+
+    def start_comparison(self, paper_id):
+        with self.lock:
+            paper, entry = self._merge_paper(paper_id)
+            self.paper_merge.start(paper_id, paper.get("url"), entry)
+        return self.paper_comparison(paper_id)
+
+    def save_comparison(self, paper_id, items):
+        with self.lock:
+            self._merge_paper(paper_id)
+            self.paper_merge.save(paper_id, items, self._today()["day"])
+        return self.paper_comparison(paper_id)
+
+    def paper_pdf(self, paper_id):
+        """Path of the PDF a comparison was made from."""
+        task = self._papers_task()
+        paper = self._known_papers(task, self._reading_plan(task)).get(paper_id) or {}
+        path, _ = self.paper_merge.pdf_path(paper.get("url"))
+        if not path or not os.path.isfile(path):
+            raise ValueError("Zu diesem Paper liegt kein PDF hier")
+        return path
 
     def _find_task(self, kind):
         return next((task for task in self.tasks if task["kind"] == kind), None)
@@ -211,7 +282,7 @@ class StudyMixin:
     def _review_status(self, task, today):
         papers_task = self._find_task("papers")
         try:
-            papers = self._all_papers(self._reading_plan(papers_task)) if papers_task else {}
+            papers = self._known_papers(papers_task, self._reading_plan(papers_task)) if papers_task else {}
         except (OSError, ValueError, KeyError, TypeError) as error:
             return {"done": False, "detail": "Leseliste konnte nicht gelesen werden", "error": str(error)}
 
@@ -409,6 +480,10 @@ class StudyMixin:
             return {"today": today.isoformat(), "kinds": TERMIN_KINDS,
                     "events": [self._with_countdown(event, today) for event in events]}
 
+    def termine_page(self):
+        """Deadlines and to-dos share one calendar."""
+        return {**self.termine(), "todos": self.todos()}
+
     def _upcoming_termine(self, limit=3):
         try:
             events = self.termine()["events"]
@@ -443,7 +518,7 @@ class StudyMixin:
             events = self._load_termine()
             events.append(event)
             self._save_json(self.termine_path, events)
-        return self.termine()
+        return self.termine_page()
 
     def delete_termin(self, termin_id):
         with self.lock:
@@ -452,7 +527,8 @@ class StudyMixin:
             if len(kept) == len(events):
                 raise ValueError("Unbekannter Termin")
             self._save_json(self.termine_path, kept)
-        return self.termine()
+        return self.termine_page()
+
     def add_typing(self, seconds):
         """Credits seconds of real typing, as counted by the extension, to every typing task."""
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds <= 0:

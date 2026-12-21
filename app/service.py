@@ -9,7 +9,10 @@ from urllib.parse import urlsplit
 
 from . import checks, history
 from .chats import CHATS, read_sessions, status as chat_status
+from .pomodoro import PomodoroMixin
+from .week import WeekMixin
 from .study import STUDY_TYPES, StudyMixin, study_task
+from .todos import TodoMixin
 
 LEETCODE_TTL_SECONDS = 120
 GITHUB_TTL_SECONDS = 300
@@ -51,8 +54,20 @@ def _custom_task(custom):
         "kind": "timer",
         "minutes": custom["minutes"] if kind == "timer" else 0,
         "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen",
+        "choices": _choices(custom),
         **_note_rules(custom),
     }
+
+
+def _choices(custom):
+    """Subjects of a timer, like [{"id": "robotik", "title": "Robotik"}]: one of them is picked at the start."""
+    choices = custom.get("choices") or []
+    if choices and custom["type"] != "timer":
+        raise ValueError(f"choices von {custom['id']} gehen nur bei einem Timer")
+    ids = [choice.get("id") for choice in choices if choice.get("title")]
+    if len(ids) != len(choices) or len(set(ids)) != len(ids) or not all(TASK_ID.match(str(i)) for i in ids):
+        raise ValueError(f"choices von {custom['id']} brauchen eindeutige id und title")
+    return [{"id": choice["id"], "title": choice["title"]} for choice in choices]
 
 
 def _note_rules(custom):
@@ -260,7 +275,7 @@ def validate_config(config):
         build_tasks(config, start)
 
 
-class LockService(StudyMixin):
+class LockService(StudyMixin, TodoMixin, PomodoroMixin, WeekMixin):
     def __init__(self, config, data_dir, clock=time.time, anki_check=None, leetcode_check=None):
         self.config = config
         self.clock = clock
@@ -281,6 +296,10 @@ class LockService(StudyMixin):
         os.makedirs(data_dir, exist_ok=True)
         self.state = self._load_state()
         self._init_study(config, data_dir)
+        self._init_todos(data_dir)
+        self._init_pomodoro(data_dir)
+        self._init_week(data_dir)
+        self.choice_days = self._read_choice_days()
 
     def _now(self):
         return dt.datetime.fromtimestamp(self.clock())
@@ -413,16 +432,58 @@ class LockService(StudyMixin):
         minutes = task["minutes"]
         timer = today.setdefault("timers", {}).get(task["id"], {})
         base = {"error": None, "minutes": minutes, "prompt": task["prompt"]}
+        choices = task.get("choices") or []
+        focus = self._pomo_focus([choice["id"] for choice in choices])
+        focused = sum(focus.values())
+        by_focus = bool(choices) and focused >= minutes * 60
+        choice_id = self._timer_choice(timer, focus) if by_focus else timer.get("choice")
+        chosen = next((choice["title"] for choice in choices if choice["id"] == choice_id), None)
+        if choices:
+            base["choice"] = choice_id
+            base["choices"] = [{**choice, "last": self.choice_days.get((task["id"], choice["id"]))}
+                               for choice in choices]
         if timer.get("note"):
-            return {**base, "done": True, "detail": timer["note"], "state": "done", "remaining_seconds": 0}
+            detail = f"{chosen}: {timer['note']}" if chosen else timer["note"]
+            return {**base, "done": True, "detail": detail, "state": "done", "remaining_seconds": 0}
+        if by_focus:
+            return {**base, "done": False, "remaining_seconds": 0, "state": "note", "detail": task["prompt"]}
         started = timer.get("started_at")
         if minutes and started is None:
-            return {**base, "done": False, "detail": f"{minutes} Minuten, dann ein Satz dazu",
+            detail = f"{minutes} Minuten, dann ein Satz dazu"
+            if focused >= 60:
+                detail = f"{int(focused // 60)} von {minutes} Min per Pomodoro"
+            return {**base, "done": False, "detail": detail,
                     "state": "idle", "remaining_seconds": minutes * 60}
-        remaining = max(0, round(started + minutes * 60 - self.clock())) if minutes else 0
+        # A pause pushes the end back by its length; while paused, time stands still at paused_at.
+        now = timer.get("paused_at", self.clock())
+        remaining = max(0, round(started + minutes * 60 + timer.get("paused_seconds", 0) - now)) if minutes else 0
+        if remaining and "paused_at" in timer:
+            return {**base, "done": False, "remaining_seconds": remaining, "state": "paused",
+                    "detail": f"{chosen} angehalten" if chosen else "Timer angehalten"}
         return {**base, "done": False, "remaining_seconds": remaining,
                 "state": "running" if remaining else "note",
-                "detail": "Timer läuft" if remaining else task["prompt"]}
+                "detail": (f"{chosen} läuft" if chosen else "Timer läuft") if remaining else task["prompt"]}
+
+    @staticmethod
+    def _timer_choice(timer, focus):
+        """The subject picked by hand, else the one the Pomodoro focus of today mostly went to."""
+        return timer.get("choice") or (max(focus, key=focus.get) if any(focus.values()) else None)
+
+    def _read_choice_days(self):
+        """(task, choice) -> last day it was done, from the notes log."""
+        days = {}
+        try:
+            with open(self.log_path, encoding="utf-8") as file:
+                for line in file:
+                    try:
+                        entry = json.loads(line)
+                        if entry.get("choice"):
+                            days[entry["task"], entry["choice"]] = entry["day"]
+                    except (ValueError, KeyError, AttributeError):
+                        continue
+        except OSError:
+            pass
+        return days
 
     def _browser_status(self, task, today):
         """Minutes the extension saw the site in front; then a sentence, like after a timer."""
@@ -615,6 +676,9 @@ class LockService(StudyMixin):
                 "rule": rule,
                 "history": history.summarize(today.get("history", {}), today["day"]),
                 "termine": self._upcoming_termine(),
+                "todos": self._todo_status(),
+                "pomodoro": self._pomo_summary(),
+                "week": self._week_summary(),
                 "news": self._news_teaser(),
             }
 
@@ -686,11 +750,43 @@ class LockService(StudyMixin):
             return self._browser_status(task, today)
         return self._timer_status(task, today)
 
-    def start_task(self, task_id):
+    def start_task(self, task_id, choice=None):
+        """With choices, a second start only changes the subject; the timer keeps running. A paused one goes on."""
+        task = self._timer_task(task_id)
+        choices = [known["id"] for known in task.get("choices") or []]
+        if choices and choice not in choices:
+            raise ValueError("Wähl zuerst ein Fach")
+        with self.lock:
+            today = self._today()
+            timer = today.setdefault("timers", {}).setdefault(task_id, {})
+            timer.setdefault("started_at", self.clock())
+            if choices and not timer.get("note"):
+                timer["choice"] = choice
+            self._end_pause(timer)
+            self._save_state()
+            return self._timer_status(task, today)
+
+    def _end_pause(self, timer):
+        if "paused_at" in timer:
+            timer["paused_seconds"] = timer.get("paused_seconds", 0) + self.clock() - timer.pop("paused_at")
+
+    def pause_task(self, task_id):
         task = self._timer_task(task_id)
         with self.lock:
             today = self._today()
-            today.setdefault("timers", {}).setdefault(task_id, {}).setdefault("started_at", self.clock())
+            if self._timer_status(task, today)["state"] != "running":
+                raise ValueError("Der Timer läuft gerade nicht")
+            today["timers"][task_id]["paused_at"] = self.clock()
+            self._save_state()
+            return self._timer_status(task, today)
+
+    def resume_task(self, task_id):
+        task = self._timer_task(task_id)
+        with self.lock:
+            today = self._today()
+            if self._timer_status(task, today)["state"] != "paused":
+                raise ValueError("Der Timer ist nicht angehalten")
+            self._end_pause(today["timers"][task_id])
             self._save_state()
             return self._timer_status(task, today)
 
@@ -714,6 +810,14 @@ class LockService(StudyMixin):
             today.setdefault("timers", {}).setdefault(task_id, {})["note"] = note
             self._save_state()
             entry = {"day": today["day"], "task": task_id, "note": note}
+            # Reached by Pomodoro alone, the timer never got a subject: it is the one the focus went to.
+            focus = self._pomo_focus([known["id"] for known in task.get("choices") or []])
+            choice = self._timer_choice(today["timers"][task_id], focus)
+            if choice:
+                today["timers"][task_id]["choice"] = choice
+                self._save_state()
+                entry["choice"] = choice
+                self.choice_days[task_id, choice] = today["day"]
             with open(self.log_path, "a", encoding="utf-8") as file:
                 file.write(json.dumps(entry, ensure_ascii=False) + "\n")
             return self._note_status(task, today)

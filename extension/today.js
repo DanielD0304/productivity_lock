@@ -1,8 +1,14 @@
-// Livien's additions to the checklist, kept out of Daniel's locked.js, which only calls PLOCK_TODAY.
+// Checklist additions. The main script calls PLOCK_TODAY.
 const PLOCK_TODAY = (() => {
   const $ = (id) => document.getElementById(id);
   let orderKey = null;
   let jokerOpen = false;
+  let todoKey = null;
+  let todoData = null;
+  let todoList = null;
+  let postTo = null;
+  let refreshPage = null;
+  const COLUMNS = matchMedia("(min-width: 1500px)");
 
   function title(status) {
     if (status.joker.active) return "Heute ist Pause. Morgen geht es weiter.";
@@ -20,12 +26,18 @@ const PLOCK_TODAY = (() => {
     return required < total ? `${rest} ${required} von ${total} reichen.` : rest;
   }
 
-  // Open tasks first, finished ones below a divider, each group in config order.
-  // Rows only move when the split changes, so a focused note field keeps its focus.
+  // Three columns: the middle one takes the history below focus and finished tasks.
+  function arrange() {
+    $(COLUMNS.matches ? "middle" : "side").append($("history"));
+  }
+
+  // Open tasks first, finished ones below a divider, each group in config order. With three columns the open task
+  // with subjects (Focused Work) moves to the middle.
   function orderTasks(ids, checks) {
     const open = ids.filter((id) => !checks[id].done);
     const done = ids.filter((id) => checks[id].done);
-    const key = JSON.stringify([open, done]);
+    const wide = COLUMNS.matches;
+    const key = JSON.stringify([open, done, wide]);
     if (key === orderKey) return;
     orderKey = key;
     let divider = $("tasks-done-divider");
@@ -35,17 +47,15 @@ const PLOCK_TODAY = (() => {
       divider.className = "task-group";
     }
     divider.textContent = `Erledigt · ${done.length}`;
-    divider.hidden = !done.length || !open.length;
-    $("tasks").append(...open.map((id) => $(`task-${id}`)), divider, ...done.map((id) => $(`task-${id}`)));
-  }
-
-  function countdown(event) {
-    if (event.state === "running") {
-      if (!event.end) return "heute";
-      if (event.end_days === 0) return "endet heute";
-      return `noch ${event.end_days} ${event.end_days === 1 ? "Tag" : "Tage"}`;
-    }
-    return event.days === 1 ? "morgen" : `in ${event.days} Tagen`;
+    const rows = (list) => list.map((id) => $(`task-${id}`));
+    const focus = wide ? open.filter((id) => checks[id].choices) : [];
+    const rest = open.filter((id) => !focus.includes(id));
+    divider.hidden = !done.length || !rest.length;
+    $("tasks").append(...rows(rest));
+    $("tasks-focus").append(...rows(focus));
+    $("tasks").append(divider, ...rows(done));
+    $("tasks").hidden = !rest.length && !done.length;
+    $("tasks-focus").hidden = !focus.length;
   }
 
   function element(tag, className, text) {
@@ -57,12 +67,92 @@ const PLOCK_TODAY = (() => {
 
   function renderTermine(events = []) {
     $("termine").hidden = events.length === 0;
-    $("termine-list").replaceChildren(...events.map((event) => {
-      const item = element("li", "termin");
-      item.classList.toggle("soon", event.state === "running" || event.days <= 7);
-      item.append(element("span", "termin-when", countdown(event)), element("span", "termin-title", event.title));
-      return item;
+    $("termine-list").replaceChildren(...events.map(PLOCK_TODO.eventRow));
+  }
+
+  // To-dos: this week as rings, the list below. `freshId` is the one just ticked off.
+  function renderTodos(todos, freshId = null) {
+    const key = JSON.stringify(todos);
+    if (key === todoKey) return;
+    todoKey = key;
+    todoData = todos;
+    const { today, items, events } = todos;
+    const monday = PLOCK_TODO.mondayOf(today);
+    const now = PLOCK_TODO.todosOn(today, todos);
+    const open = now.filter((item) => !item.done_on);
+    const done = now.filter((item) => item.done_on);
+    // Every open to-do stays in sight until it is done or struck off, also those planned for a later day.
+    const later = items.filter((item) => !item.done_on && item.day > today);
+    $("todo-week").replaceChildren(...PLOCK_TODO.weekdayHeads(), ...Array.from({ length: 7 }, (_, index) => {
+      const iso = PLOCK_TODO.addDays(monday, index);
+      const cell = PLOCK_TODO.dayCell(iso, todos, events, { tag: "a", freshId });
+      cell.href = `${PLOCK.api}/termine?day=${iso}`;
+      cell.classList.toggle("complete", iso === today && Boolean(freshId) && !open.length);
+      return cell;
     }));
+    todoList.render([...open, ...later, ...done], today);
+    $("todo-empty").hidden = open.length > 0;
+    if (done.length) {
+      const count = done.length === 1 ? "Ein To-do" : `${done.length} To-dos`;
+      $("todo-empty").replaceChildren(element("strong", "", later.length ? "Für heute alles weg." : "Alles weg. Kopf frei."), `${count} heute erledigt.`);
+    } else {
+      $("todo-empty").textContent = "Was steht heute an?";
+    }
+    const week = items.filter((item) => item.done_on >= monday).length;
+    $("todo-foot").textContent = week ? `${week} diese Woche erledigt` : "";
+  }
+
+  function lastDone(day) {
+    const ago = Math.round((PLOCK_TODO.parse(todoData.today) - PLOCK_TODO.parse(day)) / 86400000);
+    return ago <= 0 ? "heute" : ago === 1 ? "gestern" : `vor ${ago} Tagen`;
+  }
+
+  // A timer with subjects: picking one starts it, picking another while it runs only changes the subject.
+  function renderChoices(row, id, check) {
+    const box = row.querySelector(".choices");
+    box.hidden = !check.choices || check.done;
+    if (box.hidden) return;
+    const key = JSON.stringify([check.choices, check.choice, check.state, todoData.today]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.replaceChildren(...check.choices.map((choice) => {
+      const button = element("button", "choice");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(choice.id === check.choice));
+      button.append(element("span", "", choice.title));
+      if (check.state === "idle" && choice.last) button.append(element("small", "", lastDone(choice.last)));
+      button.addEventListener("click", async () => {
+        const error = row.querySelector(".action-error");
+        error.hidden = true;
+        try {
+          await postTo(`/tasks/${id}/start`, { choice: choice.id });
+          await refreshPage();
+        } catch (failure) {
+          error.textContent = failure.message;
+          error.hidden = false;
+        }
+      });
+      return button;
+    }));
+  }
+
+  function renderPomodoro(pomodoro) {
+    $("pomodoro").hidden = !pomodoro;
+    if (!pomodoro) return;
+    const phase = { focus: "Fokus", short: "Kurze Pause", long: "Lange Pause" }[pomodoro.mode];
+    const left = `noch ${Math.ceil(pomodoro.remaining_seconds / 60)} Min`;
+    const what = pomodoro.mode === "focus" && pomodoro.title ? pomodoro.title : phase;
+    if (pomodoro.running) $("pomodoro-state").textContent = `${what}, ${left}`;
+    else $("pomodoro-state").textContent = pomodoro.started ? `Angehalten, ${left}` : "Bereit";
+    $("pomodoro-today").textContent = `${Math.round(pomodoro.today.seconds / 60)} Min Fokus heute`;
+  }
+
+  function renderWeek(week) {
+    $("week-panel").hidden = !week;
+    if (!week) return;
+    const hours = (seconds) => (Math.floor(seconds / 360) / 10).toLocaleString("de-DE");
+    $("week-focus").textContent = `${hours(week.seconds)} von ${hours(week.goal_seconds)} Std Fokus`;
+    $("week-draw").textContent = week.draw ? "Ein Dreh wartet" : "";
   }
 
   function renderNews(news) {
@@ -94,14 +184,39 @@ const PLOCK_TODAY = (() => {
     $("single-joker-use").hidden = unlocked || !rule.left;
   }
 
+  /** Runs before the tasks are drawn: the subject buttons need the current learning day. */
+  function prepare(status) {
+    // A service from before the to-dos sends none; the checklist must work all the same.
+    $("todos").hidden = !status.todos;
+    if (status.todos) renderTodos(status.todos);
+  }
+
   function render(status) {
     orderTasks(Object.keys(status.checks), status.checks);
     renderTermine(status.termine);
+    renderPomodoro(status.pomodoro);
+    renderWeek(status.week);
     renderNews(status.news);
     renderJokers(status);
   }
 
   function wire(post, refresh) {
+    postTo = post;
+    refreshPage = refresh;
+    arrange();
+    COLUMNS.addEventListener("change", () => {
+      arrange();
+      refresh();
+    });
+    // The answer to a change holds all finished to-dos, the status only this week's: trim it to the same shape.
+    const changed = (data, freshId = null) => {
+      const monday = PLOCK_TODO.mondayOf(data.today);
+      const items = data.items.filter((item) => !item.done_on || item.done_on >= monday);
+      renderTodos({ today: data.today, items, events: todoData?.events || [] }, freshId);
+      return $("todo-week").querySelector(".td-day.today");
+    };
+    todoList = PLOCK_TODO.list($("todo-list"), { send: post, changed });
+    PLOCK_TODO.adder($("todo-add"), { send: post, changed });
     const error = $("joker-error");
     const setOpen = (open) => {
       jokerOpen = open;
@@ -136,5 +251,5 @@ const PLOCK_TODAY = (() => {
     for (const link of document.querySelectorAll("a[data-page]")) link.href = PLOCK.api + link.dataset.page;
   }
 
-  return { title, lede, render, wire };
+  return { title, lede, prepare, render, renderChoices, wire };
 })();

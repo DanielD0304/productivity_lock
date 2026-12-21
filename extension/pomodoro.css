@@ -1,0 +1,158 @@
+/* The Pomodoro page. Rows of to-dos come from todo.css, base elements from theme.css.
+   --phase is the colour of the running phase and only ever marks the dial. */
+.pomo-page { --phase: var(--t-rose); }
+.pomo-page[data-mode="short"] { --phase: var(--t-green); }
+.pomo-page[data-mode="long"] { --phase: var(--t-blue); }
+.pomo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; padding: 28px; }
+
+.segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); }
+.segmented button {
+  min-height: 32px; margin: 0; padding: 0 14px; background: none; color: var(--ink-2); font-size: 13.5px; white-space: nowrap;
+}
+.segmented button:hover { opacity: 1; color: var(--ink); }
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+:root[data-theme="dark"] .segmented button[aria-pressed="true"] { background: var(--fill-strong); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .segmented button[aria-pressed="true"] { background: var(--fill-strong); }
+}
+
+button.icon {
+  flex: none; width: 40px; min-height: 40px; margin: 0; padding: 0; background: none; color: var(--ink-2);
+}
+button.icon:hover { opacity: 1; background: var(--fill); color: var(--ink); }
+button.icon:disabled { opacity: 0.3; background: none; }
+button.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Clock */
+.clock { display: grid; justify-items: center; align-content: start; gap: 18px; min-width: 0; }
+.dial { position: relative; width: min(100%, 300px); aspect-ratio: 1; }
+.dial svg { width: 100%; height: 100%; transform: rotate(-90deg); fill: none; }
+.dial circle { fill: none; stroke-width: 12; stroke-linecap: round; }
+.dial .track { stroke: var(--track); }
+.dial .fill { stroke: var(--phase); transition: stroke 400ms var(--ease); }
+.dial.landed { animation: dial-land 800ms var(--ease); }
+@keyframes dial-land { 30% { transform: scale(1.06); } 60% { transform: scale(0.985); } }
+.dial-text { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; }
+.dial-time { font-size: 64px; font-weight: 600; line-height: 1; letter-spacing: -0.035em; }
+.dial-time.long { font-size: 52px; }
+.dial-round { color: var(--ink-2); font-size: 14px; }
+.clock-target { max-width: 320px; min-height: 24px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.clock-buttons { display: flex; align-items: center; gap: 12px; }
+.clock-buttons .start { min-width: 150px; min-height: 48px; margin: 0; font-size: 16px; }
+
+/* What the focus goes to */
+.work { min-width: 0; }
+.work-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.card .work-head h2, .card .stats-head h2 { margin: 0; }
+.subjects { display: flex; flex-wrap: wrap; gap: 8px; }
+.subjects:empty { display: none; }
+.subjects button {
+  min-height: 36px; margin: 0; background: color-mix(in srgb, var(--tint) 12%, transparent); color: var(--ink);
+}
+.subjects button:hover { opacity: 1; background: color-mix(in srgb, var(--tint) 22%, transparent); }
+.subjects button[aria-pressed="true"] { background: var(--tint); color: var(--surface); }
+.work .td-row { margin: 0 -10px; padding: 6px 10px; border-radius: var(--radius-sm); }
+.work .td-row.chosen { background: var(--fill); }
+.work .td-row .td-text { cursor: pointer; }
+.work .td-row.chosen .td-text { font-weight: 650; }
+.estimate { display: flex; align-items: center; flex: none; color: var(--ink-2); font-size: 13px; }
+.estimate span { min-width: 34px; text-align: center; }
+.estimate strong { color: var(--ink); font-weight: 650; }
+.estimate button { width: 28px; min-height: 28px; margin: 0; padding: 0; background: none; color: var(--ink-2); font-size: 17px; font-weight: 500; }
+.estimate button:hover { opacity: 1; background: var(--fill-strong); color: var(--ink); }
+
+/* Statistics */
+.stats-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.period { display: flex; align-items: center; gap: 4px; margin: 10px 0 10px -10px; font-weight: 600; }
+.period span { min-width: 168px; text-align: center; }
+.figures { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 0 0 22px; }
+.figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.figures dt { color: var(--ink-2); font-size: 13px; }
+.figures dd { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; }
+
+.chart { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); height: 220px; margin-bottom: 34px; }
+.chart .ticks, .chart .plot { position: relative; }
+.chart .tick { position: absolute; right: 10px; transform: translateY(50%); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.chart .grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hair); }
+.chart .columns { position: absolute; inset: 0; display: flex; }
+.chart .column {
+  position: relative; display: flex; flex: 1 1 0; flex-direction: column-reverse; align-items: center; gap: 2px;
+  min-width: 0; outline-offset: -2px;
+}
+.chart .column i { display: block; flex: none; width: min(24px, 68%); background: var(--tint); }
+.chart .column i.top { border-radius: 4px 4px 0 0; }
+.chart .column:hover i, .chart .column:focus-visible i { filter: brightness(1.12); }
+.chart .label { position: absolute; top: calc(100% + 7px); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.chart .now .label { color: var(--ink); font-weight: 650; }
+.chart .nothing { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); font-size: 14px; text-align: center; }
+.tip {
+  position: absolute; z-index: 5; display: grid; gap: 3px; width: max-content; max-width: 270px; padding: 9px 12px;
+  border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 0 0 1px var(--hair), 0 8px 24px -6px rgb(0 0 0 / 0.25);
+  color: var(--ink-2); font-size: 13px; pointer-events: none;
+}
+.tip strong { flex: none; color: var(--ink); font-weight: 650; }
+.tip .part { display: flex; align-items: center; gap: 7px; }
+.tip .part::before { content: ""; flex: none; width: 12px; height: 3px; border-radius: 2px; background: var(--tint); }
+.chart-legend { margin: 0 0 22px 44px; }
+.chart-legend li::before { border-radius: 3px; }
+
+.share { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 14px; padding: 9px 0; font-size: 15px; }
+.share span:first-child { overflow-wrap: anywhere; }
+.share .amount { color: var(--ink-2); font-size: 14px; }
+.share .bar { grid-column: 1 / -1; height: 6px; border-radius: 0 3px 3px 0; background: var(--tint); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--hair); text-align: right; white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 550; }
+th:first-child { text-align: left; }
+.export-line { margin-top: 16px; font-size: 14px; }
+.export-line a { color: var(--ink-2); }
+
+/* Settings */
+dialog {
+  width: min(440px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--radius); background: var(--surface);
+  color: var(--ink); box-shadow: 0 24px 80px -12px rgb(0 0 0 / 0.4);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog h2 { margin: 0 0 6px; font-size: 20px; }
+dialog input, dialog select { margin-top: 6px; font-weight: 400; }
+dialog .minutes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+dialog .sound { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+dialog label.check { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 15px; }
+dialog label.check input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
+dialog input[type="range"] { padding: 0; background: none; box-shadow: none; accent-color: var(--ink); }
+dialog .muted { margin-top: 16px; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+@media (max-width: 800px) { .pomo { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+@media (max-width: 560px) {
+  .pomo { padding: 18px; }
+  .dial { width: min(100%, 260px); }
+  .dial-time { font-size: 56px; }
+  .segmented button { padding: 0 11px; }
+  .chart { grid-template-columns: 36px minmax(0, 1fr); }
+  .chart .tick { right: 6px; font-size: 11px; }
+  .chart-legend { margin-left: 0; }
+  .figures { gap: 12px 28px; }
+}
+@media (pointer: coarse) {
+  .segmented button { min-height: 38px; }
+  .subjects button, .estimate button { min-height: 40px; }
+  .estimate button { width: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .dial.landed { animation: none; } }
+
+@media (min-width: 1500px) {
+  .pomo-page main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 24px; align-items: start; }
+  .pomo { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .pomo-page .chart { height: 320px; }
+}
+@media (min-width: 1500px) { .pomo-page .card + .card { margin-top: 0; } }
+/* One screen on the PC; a long to-do list scrolls inside the card. */
+@media (min-width: 1500px) {
+  .pomo { gap: 22px; }
+  .clock { gap: 14px; }
+  .dial { width: min(100%, 256px); }
+  .dial-time { font-size: 56px; }
+  .work .td-list { max-height: 150px; overflow: hidden auto; scrollbar-width: thin; padding-inline: 10px; margin-inline: -10px; }
+}

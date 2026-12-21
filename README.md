@@ -6,7 +6,7 @@ siehe [IPHONE.md](IPHONE.md).
 
 ## Diese Version
 
-Liviens Aufgaben in Daniels Oberfläche. Der Rest der Datei beschreibt den Lock allgemein, oft mit Daniels Werten.
+Diese Version kombiniert die Checkliste mit Lernwerkzeugen. Die weiteren Beispiele verwenden teilweise andere Einstellungen.
 Persönliches gehört in `config.local.json`. Gibt es die Datei, gilt sie statt `config.json`. Sie steht wie `papers.json`
 und `termine.json` in `.gitignore`. Eine Leseliste zum Ausprobieren liegt in `papers.example.json`.
 
@@ -95,12 +95,13 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 "custom_tasks": [
   { "id": "sport", "title": "Sport", "type": "check", "prompt": "Was hast du gemacht?" },
   { "id": "studium", "title": "Studium", "type": "timer", "minutes": 45, "min_note_chars": 20 },
-  { "id": "code", "title": "GitHub", "type": "github", "username": "DanielD0304" }
+  { "id": "code", "title": "GitHub", "type": "github", "username": "example-user" }
 ]
 ```
 
 - `check`: nur eine kurze Notiz, ohne Timer.
-- `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`.
+- `timer`: Timer mit eigener Dauer und danach eine Notiz. Die Notizen stehen in `data/notes_log.jsonl`. Ein laufender
+  Timer lässt sich anhalten und später fortsetzen; die Pause zählt nicht mit.
 - `github`: mindestens ein Push oder ein geöffneter bzw. gemergter Pull Request seit 1 Uhr. Ist am PC die GitHub CLI angemeldet (`gh auth login`, Konto desselben
   Benutzers), liest der Dienst damit auch Pushes in **private** Repositories. Statt `gh` geht auch die
   Umgebungsvariable `GITHUB_TOKEN`. Ohne beides zählen nur öffentliche Repositories. Der Token wird nirgends
@@ -116,7 +117,7 @@ Jede eigene Aufgabe kann außerdem haben:
 - `weekdays`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`).
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
-- nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.
+- nur `github`: `ignore_repos`, Repositories wie `"example-user/productivity_lock"`, deren Pushes nicht zählen.
 
 Bei `check`, `timer` und `browser_time` gelten für die Notiz `prompt` (die Frage), `min_note_chars` und optional
 `note_pattern`: ein regulärer Ausdruck, den die Notiz enthalten muss, etwa `"\\d+"` für eine Lektionsnummer. Passt sie
@@ -133,7 +134,7 @@ eine Aufgabe: Liegt ein Deck einer Aufgabe unter dem Deck einer anderen (etwa `S
 nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Dein Deck `Norwegisch` muss
 in Anki ganz oben liegen, nicht unter `Sprachen`. Verschiebe die Norwegisch-Decks dorthin.
 
-Dazu kommen Liviens Typen:
+Weitere Aufgabentypen:
 
 - `typing`: Minuten echtes Tippen auf edclub/typingclub, gezählt von der Erweiterung (`"minutes": 10`).
 - `papers`: täglich ein Paper aus einer Leseliste abhaken, mit Kernaussage und Projektbezug in eigenen Worten.
@@ -148,6 +149,16 @@ Dazu kommen Liviens Typen:
 ```
 
 ### Leseliste (`papers`)
+
+`/papers` zeigt die Paper als Gehirn mit Roadmap und Netzplan. Liegt neben der Leseliste eine `gehirn.json`, kommt daraus
+eine zweite Route dazu; auch ihre Paper lassen sich abhaken und zählen. Der folgende Text beschreibt die alte Ansicht,
+jetzt unter `/papers-liste`.
+
+**Vergleich mit KI** (`/vergleich`, Knopf am gelesenen Paper): Claude fasst das PDF zusammen, ohne deine Notiz zu kennen.
+Der Lock behält nur Aussagen, deren Zitat wörtlich im PDF steht. Die gemeinsame Fassung schreibst du, KI-Sätze lassen
+sich nicht unverändert übernehmen. Für „Paper lesen“ zählt weiterhin nur dein eigener Text. Nötig sind `pdftotext` und ein
+angemeldetes Claude Code (`claude auth login`). Daten: `data/paper_merge/`. Modell und Pfad optional in der Aufgabe
+„papers“: `"merge": {"model": "opus", "claude_path": "…"}`.
 
 Die Seite <http://127.0.0.1:47615/papers> zeigt die Liste als Pfad: Zeilen in Lesereihenfolge, Spalten nach Thema,
 gestrichelte Bögen für Bezüge zwischen Papern. Mehrere Pfade lassen sich durchwischen (auch mit ←/→). Die Datei hat

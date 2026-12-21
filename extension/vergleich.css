@@ -1,0 +1,26 @@
+/* /vergleich: the reader's notes beside Claude's claims, and the common version. */
+:root{--bg:var(--ground);--mut:var(--ink-2);--soft:var(--surface);--line:var(--hair);--me:var(--t-indigo);--ai:var(--t-amber);--ok:var(--go)}
+*{box-sizing:border-box;min-width:0}html{background:var(--bg)}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Host Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:var(--frame);margin:auto;padding:18px var(--gutter) 40px}
+h1{font-size:clamp(26px,2.4vw,34px);line-height:1.1;font-weight:650;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:20px;margin:0;font-weight:650}h3{font-size:16px;margin:0}p{margin:0 0 8px}a{color:inherit;text-underline-offset:3px}.mut{color:var(--mut)}small{font-size:14px}.err{color:var(--danger)}
+button{font:600 14px/1.2 "Host Grotesk",system-ui,sans-serif;min-height:44px;padding:4px 16px;border-radius:22px;border:1.5px solid var(--mut);background:none;color:var(--ink);cursor:pointer}button:hover{border-color:var(--ink)}
+button.go{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}button:disabled{opacity:.45;cursor:default}
+textarea{width:100%;font:16px/1.45 "Host Grotesk",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;resize:vertical}
+#begin:not(:empty){max-width:72ch;margin-top:20px}.notes{background:var(--soft);border-radius:12px;padding:12px 16px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:36px;margin-top:16px;align-items:start}
+.group{margin:22px 0 4px}.group:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26px;border-top:1px solid var(--line);padding:12px 0}.row.one{grid-template-columns:minmax(0,1fr)}
+.who{display:block;font-size:13px;font-weight:700;color:var(--c)}.cl+.cl{margin-top:14px}.many{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26px}.many .cl{margin:0;border-top:1px solid var(--line);padding:12px 0}.own{--c:var(--me)}.cl{--c:var(--ai)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.ev{border-color:var(--ok);color:var(--ok)}.warn{border-left:3px solid var(--ai);padding-left:10px;margin:8px 0 0;font-size:15px}
+.q{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--fill);font-size:14px;color:var(--mut);overflow-wrap:anywhere}.q mark{background:none;color:var(--ink);font-weight:700}.q a{display:inline-block;margin-top:6px;color:var(--ok);min-height:24px}
+.write{grid-column:1/-1;background:var(--soft);border-radius:14px;padding:12px 14px;margin-top:10px}.write label{font-weight:700;display:block;margin-bottom:6px}
+aside{background:var(--soft);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;position:sticky;top:16px;max-height:calc(100svh - 32px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+ol{margin:12px 0;padding:0;list-style:none;display:grid;gap:8px}li{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:15px;overflow-wrap:anywhere}li small{display:block;color:var(--ok)}li small.mine{color:var(--me)}li .bar button{min-height:44px;padding:4px 12px;font-size:13px}li .write{padding:0;margin:0}
+aside>button{width:100%;margin-top:8px}#done{min-height:24px;margin:10px 0 0;font-weight:600}.foot{border-top:1px solid var(--line);padding-top:12px}
+/* On a PC the page itself never scrolls: the comparison moves inside its own column. */
+@media(min-width:1001px){html:has(#grid:not([hidden])),html:has(#grid:not([hidden])) body{height:100%;overflow:hidden}main:has(#grid:not([hidden])){height:calc(100svh - clamp(62px,8vh,76px));display:flex;flex-direction:column;padding-bottom:16px}main .grid{flex:1;min-height:0;align-items:stretch}.grid>section{overflow:auto;padding-right:10px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}aside{align-self:start;position:static;max-height:100%}}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}}
+@media(max-width:640px){.many{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr);gap:12px}}
+:focus-visible{outline:3px solid var(--vlm);outline-offset:2px}

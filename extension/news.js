@@ -207,7 +207,7 @@ function tldrCard(nodes) {
     if (node.tagName === "UL") items.push(...node.children);
   }
   if (!items.length) return null;
-  const card = el("section", "card news-card tldr");
+  const card = el("section", "news-card tldr");
   card.append(el("h2", "", "Das Wichtigste in 30 Sekunden"));
   const ol = el("ol");
   for (const item of items) {
@@ -238,7 +238,7 @@ function liftHeadline(nodes) {
 
 function sectionCard(section) {
   const kind = sectionKind(section.heading);
-  const card = el("section", `card news-card ${kind}`);
+  const card = el("section", `news-card ${kind}`);
   const [icon, text] = splitIcon(section.heading);
   const h2 = el("h2");
   const iconEl = icon ? iconNode(icon) : null;
@@ -246,6 +246,16 @@ function sectionCard(section) {
   h2.append(text);
   card.append(h2);
   if (kind === "top") liftHeadline(section.nodes);
+  for (const list of section.nodes.filter((node) => node.tagName === "UL")) {
+    for (const item of list.children) {
+      const lead = item.firstChild;
+      if (lead?.nodeName !== "STRONG") continue;
+      const heading = el("h3", "item-title");
+      heading.append(...lead.childNodes);
+      lead.replaceWith(heading);
+      item.classList.add("with-title");
+    }
+  }
   card.append(...section.nodes);
   return card;
 }
@@ -274,28 +284,60 @@ function render() {
 
   const intro = sections.shift();
   const tldr = tldrCard(intro.nodes);
-  if (tldr) main.append(tldr);
-
+  const index = $("sections");
+  index.replaceChildren();
+  const article = el("article", "stories");
   let footnote = null;
   for (const section of sections) {
     footnote = takeFootnote(section) || footnote;
-    main.append(sectionCard(section));
+    const story = sectionCard(section);
+    story.id = "story-" + index.childElementCount;
+    story.tabIndex = -1;
+    const link = el("a", "", splitIcon(section.heading)[1]);
+    link.href = "#" + story.id;
+    index.append(link);
+    article.append(story);
   }
-  if (footnote) main.append(footnote);
+  index.hidden = index.childElementCount < 2;
+  if (tldr) main.append(tldr);
+  if (!tldr && intro.nodes.length) article.prepend(...intro.nodes);
+  if (title && !sections.length && !intro.nodes.length) article.append(el("p", "empty", title));
+  if (footnote) article.append(footnote);
+  main.append(article);
   const end = el("p", "read-end");
   main.append(end);
   watchEnd(end);
 
   renderSummary();
   document.title = `AI News – ${shortDate(data.day)}`;
-  if (title && !sections.length) main.append(el("p", "card empty", title));
   main.hidden = false;
   renderNav();
+  markSection();
 }
+
+// Keep the contents in sync when the reader scrolls or jumps to another story.
+let ticking = false;
+function markSection() {
+  ticking = false;
+  const links = Array.from($("sections").children);
+  const cutoff = $("sections").offsetHeight + 50;
+  let active = links.findLast((link) => $(link.hash.slice(1)).getBoundingClientRect().top <= cutoff);
+  if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) active = links.at(-1);
+  for (const link of links) {
+    if (link === (active || links[0])) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+function queueSection() {
+  if (!ticking) requestAnimationFrame(markSection);
+  ticking = true;
+}
+window.addEventListener("scroll", queueSection, { passive: true });
+window.addEventListener("resize", queueSection);
 
 function renderSummary() {
   const summary = $("summary");
-  summary.replaceChildren(`${longDate(data.day)} · ca. ${readingMinutes(data.markdown)} Min. Lesezeit`);
+  summary.replaceChildren(el("span", "", longDate(data.day)), el("span", "duration", `ca. ${readingMinutes(data.markdown)} Min. Lesezeit`));
   if (data.read) summary.append(el("span", "read-badge", "✓ gelesen"));
   else if (data.day !== data.today && data.day === data.days[0]) {
     summary.append(el("span", "stale", "Heutiges Briefing kommt noch"));
@@ -358,6 +400,10 @@ async function load(day) {
     render();
     window.scrollTo({ top: 0 });
   } catch (error) {
+    if (error.message === "Noch kein Briefing vorhanden") {
+      $("summary").textContent = "Noch kein Briefing da. Die tägliche Claude-Aufgabe legt es als data/news/JJJJ-MM-TT.md ab.";
+      return;
+    }
     $("summary").textContent = "";
     $("load-error").textContent = error.message === "Failed to fetch"
       ? "Der Lock-Dienst läuft nicht." : error.message;
@@ -374,7 +420,7 @@ $("older").addEventListener("click", () => step(1));
 $("newer").addEventListener("click", () => step(-1));
 $("day-select").addEventListener("change", (event) => load(event.target.value));
 document.addEventListener("keydown", (event) => {
-  if (!data || event.target.closest("select, input, textarea")) return;
+  if (!data || event.defaultPrevented || event.target.closest("select, input, textarea, button")) return;
   if (event.key === "ArrowLeft") step(1);
   if (event.key === "ArrowRight") step(-1);
 });

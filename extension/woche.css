@@ -1,0 +1,138 @@
+/* The week page: one ring on the left, the week and the savings on the right. On a PC it fits on one screen,
+   so heights follow the window. Base elements come from theme.css. */
+.week-page {
+  --gap-y: clamp(10px, 1.9vh, 20px);
+  display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: clamp(24px, 3vw, 64px);
+  min-height: calc(100svh - clamp(62px, 8vh, 76px));
+}
+.page.week-page { padding-top: 12px; padding-bottom: 12px; }
+.week-loading { grid-column: 1 / -1; color: var(--ink-2); text-align: center; }
+.week-page button { margin: 0; }
+
+/* Ring */
+.ring { position: relative; width: min(92%, 84vh, 680px); aspect-ratio: 1; margin: 0 auto; container-type: inline-size; }
+.ring svg { display: block; width: 100%; height: 100%; }
+.ring path, .ring .turn, .ring .track { fill: none; stroke-width: 58; stroke-linecap: round; }
+.ring .track { stroke: color-mix(in srgb, var(--go) 20%, transparent); }
+.ring .turn { stroke: var(--go); }
+.ring .tip { fill: var(--go); filter: drop-shadow(0 0 13px rgb(0 0 0 / 0.6)); }
+.ring .seg { stroke-width: 44; }
+.ring .prize { fill: var(--ink-2); font-size: 16px; font-weight: 550; }
+.ring .prize.hit { fill: var(--ink); font-weight: 700; }
+.ring .ball { fill: #fff; filter: drop-shadow(0 2px 5px rgb(0 0 0 / 0.4)); }
+.ring .enter { transform-origin: 50% 50%; animation: turn-in 620ms var(--ease); }
+@keyframes turn-in { from { opacity: 0; transform: rotate(-24deg); } }
+.mid { position: absolute; inset: 22%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.mid .num { font-size: 19cqi; font-weight: 650; line-height: 0.88; letter-spacing: -0.04em; }
+.mid .unit { margin-top: 1.6cqi; color: var(--ink-2); font-size: max(15px, 2.6cqi); }
+.mid .word { max-width: 100%; font-size: 6.4cqi; font-weight: 650; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.mid .act { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 3.4cqi; }
+.mid .act > * { min-height: 48px; margin: 0; padding: 0 28px; font-size: 16px; }
+.mid .act .secondary { padding: 0 20px; background: var(--fill-strong); font-size: 15px; }
+.mid button.quiet { min-height: 44px; padding: 0 12px; font-size: 14px; }
+
+/* Heading */
+.week-bar { display: flex; align-items: center; gap: 2px; margin: 0 0 2px -10px; color: var(--ink-2); font-size: 15px; font-weight: 550; }
+.week-bar .settings { margin-left: auto; }
+button.plain { flex: none; width: 40px; min-height: 40px; padding: 0; background: none; color: var(--ink-2); }
+button.plain:hover { opacity: 1; background: var(--fill); color: var(--ink); }
+button.plain:disabled { opacity: 0.3; background: none; }
+button.plain svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.week-side { min-width: 0; }
+.week-side h1 { margin: 0; font-size: clamp(28px, 2.5vw, 44px); letter-spacing: -0.035em; text-wrap: balance; }
+.week-side .lead { max-width: 66ch; margin: 8px 0 var(--gap-y); color: var(--ink-2); }
+.week-side .error { margin: 0 0 12px; }
+.group { margin: 0; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+.group + .group { margin-top: var(--gap-y); }
+
+/* Days */
+.week-focus { padding: clamp(12px, 2vh, 20px) 22px clamp(12px, 1.8vh, 18px); }
+.read small { display: block; color: var(--ink-2); font-size: 14px; }
+.read strong { font-size: 28px; font-weight: 650; line-height: 1.2; letter-spacing: -0.03em; }
+.week-chart {
+  position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 44px;
+  height: clamp(116px, 21vh, 220px); margin-top: clamp(8px, 1.4vh, 16px); padding-bottom: 26px;
+}
+.week-chart .line { position: absolute; left: 0; right: 0; bottom: calc(26px + (100% - 26px) * var(--at)); border-top: 1px solid var(--hair); }
+.week-chart .line span { position: absolute; right: 0; top: 5px; color: var(--ink-2); font-size: 12px; line-height: 1; }
+.week-chart .col { position: relative; display: flex; flex-direction: column-reverse; align-items: center; height: 100%; border-radius: 8px; }
+.week-chart .stack {
+  display: flex; flex-direction: column-reverse; width: min(34px, 62%); border-radius: 7px 7px 2px 2px; overflow: hidden;
+  transition: opacity 150ms;
+}
+.week-chart .stack i { min-height: 0; background: var(--tint); }
+.week-chart:has(.col[tabindex]:hover) .col:not(:hover) .stack,
+.week-chart:has(.col:focus-visible) .col:not(:focus-visible) .stack { opacity: 0.35; }
+.week-chart .name { position: absolute; top: calc(100% + 7px); color: var(--ink-2); font-size: 13px; line-height: 1.2; }
+.week-chart .now .name { color: var(--ink); font-weight: 700; }
+.key {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin: clamp(8px, 1.4vh, 14px) 0 0; padding: 0;
+  list-style: none; font-size: 14px; line-height: 1.4;
+}
+.key b { display: block; color: var(--tint); font-weight: 600; }
+.key span { color: var(--ink-2); }
+
+/* Pots, transfers and rewards */
+.week-list { max-height: 33vh; padding: 0; overflow: hidden auto; list-style: none; scrollbar-width: thin; }
+.week-list li { position: relative; display: flex; align-items: center; gap: 14px; min-height: clamp(44px, 6vh, 60px); padding: 0 16px 0 18px; }
+.week-list li + li::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; border-top: 1px solid var(--hair); }
+.tile { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--tint); color: var(--on-go); }
+.tile svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.week-list .grow { flex: 1; min-width: 0; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+.week-list small { color: var(--ink-2); font-size: 13px; font-weight: 400; }
+.week-list .grow small { display: block; }
+.week-list .sum { flex: none; font-weight: 550; }
+.save { display: block; height: 6px; margin-top: 7px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.save i { display: block; height: 100%; border-radius: 3px; background: var(--tint); }
+.week-list button { position: relative; flex: none; min-height: 32px; padding: 0 15px; background: var(--fill-strong); color: var(--ink); font-weight: 650; }
+.week-list button::after { content: ""; position: absolute; inset: -6px; }
+
+/* Dialogs */
+dialog {
+  width: min(440px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--radius); background: var(--surface);
+  color: var(--ink); box-shadow: 0 24px 80px -12px rgb(0 0 0 / 0.4);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog h2 { margin: 0 0 6px; font-size: 20px; }
+dialog input { margin-top: 6px; font-weight: 400; }
+dialog .muted { margin-top: 8px; }
+dialog fieldset { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+dialog legend { padding: 0; font-weight: 650; }
+.settings-dialog { width: min(560px, calc(100vw - 32px)); }
+#odds > p { color: var(--ink-2); }
+#odds ul { margin: 14px 0 0; padding: 0; list-style: none; }
+#odds li { display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid var(--hair); }
+#odds li i { flex: none; width: 10px; height: 22px; border-radius: 3px; background: var(--tint); }
+#odds li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.three, .two { display: grid; align-items: end; gap: 0 12px; }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reward { display: grid; grid-template-columns: 48px minmax(0, 1fr) 76px 12px; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; }
+.reward input { margin: 0; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.dialog-buttons button { margin: 0; }
+
+@media (max-width: 900px) {
+  .week-page { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; min-height: 0; }
+  .page.week-page { padding-top: 20px; padding-bottom: 40px; }
+  .ring { width: min(100%, 520px); }
+  .ring .prize { font-size: 24px; }
+  .mid .act > * { min-height: 44px; padding: 0 22px; }
+  .mid .act .secondary { padding: 0 14px; }
+  .week-side h1 { font-size: 28px; }
+  .week-list { max-height: none; }
+}
+@media (max-width: 560px) { .three { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 901px) and (max-height: 800px) {
+  .week-page { --gap-y: 10px; }
+  .ring { width: min(92%, 78vh); }
+  .week-bar { margin-bottom: 0; }
+  .week-bar .plain { min-height: 34px; }
+  .week-side h1 { font-size: 28px; }
+  .week-side .lead { margin-top: 4px; font-size: 15px; }
+  .read strong { font-size: 24px; }
+  .week-chart { height: clamp(92px, 15vh, 130px); }
+  .week-list li { min-height: 43px; }
+  .week-list small { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .ring .enter { animation: none; } }

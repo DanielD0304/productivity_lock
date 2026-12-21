@@ -1,30 +1,131 @@
-/* Navigation between the pages, shared by Daniel's checklist (locked.css) and the subpages (theme.css).
-   Wide screens: pills in the top bar. Phones: a tab bar at the bottom, like a native iOS app. */
-.nav { display: flex; gap: 2px; min-width: 0; }
-.nav a {
-  display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
-  color: var(--ink-2); font-size: 14px; font-weight: 550; text-decoration: none; white-space: nowrap;
-  transition: background-color 150ms ease, color 150ms ease;
+/* Keep navigation in the same position on the checklist and the reading pages. */
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  max-width: var(--frame);
+  min-height: calc(clamp(62px, 8vh, 76px) + env(safe-area-inset-top));
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+  position: relative;
 }
-.nav a:hover { background: var(--fill); color: var(--ink); }
-.nav a[aria-current="page"] { background: var(--fill-strong); color: var(--ink); }
+.topbar::after {
+  content: ""; position: absolute; bottom: 0; inset-inline: var(--gutter); height: 1px; background: var(--hair);
+}
+.topbar .date { display: none; }
+.brand, .topbar-end { display: flex; align-items: center; gap: 10px; }
+.brand {
+  justify-self: start; min-height: 44px; color: var(--ink);
+  font-size: 16px; font-weight: 650; letter-spacing: -0.02em; text-decoration: none; white-space: nowrap;
+}
+.brand-mark {
+  flex: none; width: 32px; height: 32px; padding: 5px; background: var(--ink); color: var(--on-ink);
+  border-radius: var(--radius-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.topbar-end { justify-self: end; }
+.nav { display: flex; align-self: stretch; gap: clamp(12px, 1.6vw, 28px); }
+.nav a {
+  position: relative; display: flex; align-items: center; gap: 6px;
+  color: var(--ink-2); font-size: 14px; font-weight: 550; text-decoration: none; white-space: nowrap;
+  transition: color 150ms ease;
+}
+.nav a:hover, .nav a[aria-current="page"] { color: var(--ink); }
+.nav a[aria-current="page"]::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 2px; border-radius: 1px; background: currentColor;
+}
 .nav svg {
-  display: none; width: 24px; height: 24px; fill: none; stroke: currentColor;
+  width: 19px; height: 19px; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
 
-@media (max-width: 1100px) { .topbar .date { display: none; } }
-@media (max-width: 900px) { .topbar .brand-name { display: none; } }
+.theme-switch {
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+
+.theme-switch button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color 200ms var(--ease), color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+
+.theme-switch button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.theme-switch .fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.theme-switch button:hover {
+  color: var(--ink);
+}
+
+.theme-switch button[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+/* The day's state beside the name, on every page */
+.topbar .state { display: flex; align-items: center; gap: 7px; margin-left: 4px; color: var(--ink-2); font-size: 13px; font-weight: 550; letter-spacing: 0; white-space: nowrap; }
+.topbar .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--stop); }
+.topbar .state.free::before, .unlocked .topbar .state::before { background: var(--go); }
+/* Focus of today, or the running timer */
+.top-timer {
+  display: flex; align-items: center; gap: 8px; max-width: 220px; min-height: 34px; padding: 0 13px; border-radius: 999px;
+  background: var(--fill); color: var(--ink-2); font-size: 13px; text-decoration: none; white-space: nowrap;
+}
+.top-timer:hover { background: var(--fill-strong); }
+.top-timer span { overflow: hidden; text-overflow: ellipsis; }
+.top-timer strong { color: var(--ink); font-weight: 600; }
+.top-timer.running { background: var(--ink); color: var(--on-ink); }
+.top-timer.running strong { color: inherit; }
+/* A draw waits on the week page. */
+.nav a.waiting::before { content: ""; position: absolute; top: calc(50% - 14px); right: -9px; width: 7px; height: 7px; border-radius: 50%; background: var(--go); }
+
+@media (max-width: 1440px) { .topbar .brand-name, .top-timer span { display: none; } }
+@media (max-width: 1240px) { .nav svg { display: none; } }
+@media (max-width: 1040px) { .top-timer, .topbar .state { display: none; } }
+@media (min-width: 641px) and (max-width: 840px) {
+  .nav { gap: 11px; } .nav a { font-size: 13px; }
+  .topbar { grid-template-columns: auto 1fr auto; } .nav { justify-self: center; }
+  .nav svg { display: none; }
+}
 @media (pointer: coarse) {
   .nav a { min-height: 40px; }
-  /* Below 16 px iOS zooms into a field as soon as it gets the focus. */
+  /* Below 16 px phones zoom into a field as soon as it gets the focus. */
   input, textarea, select, .field { font-size: 16px !important; }
   .theme-switch button { width: 38px; height: 36px; }
   .icon-btn, .icon-btn.small { width: 40px; height: 40px; }
 }
 
 @media (max-width: 640px) {
+  html { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .topbar { min-height: calc(64px + env(safe-area-inset-top)); grid-template-columns: 1fr auto; }
+  .topbar .brand-name { display: none; }
+  .topbar .state { display: flex; }
+  .topbar-end { grid-column: 2; }
   .nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; justify-content: space-around; gap: 0;
     padding: 6px max(6px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
@@ -38,5 +139,7 @@
   }
   .nav a:hover, .nav a[aria-current="page"] { background: none; }
   .nav a[aria-current="page"] { color: var(--ink); font-weight: 650; }
-  .nav svg { display: block; }
+  .nav a[aria-current="page"]::after { display: none; }
+  .nav svg { display: block; width: 23px; height: 23px; }
+  .nav a[data-path="/woche"] { display: none; } /* Six tabs are the limit; on the phone a card on "Heute" leads there. */
 }

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Woche</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="woche.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <main class="page week-page">
+    <p class="week-loading" id="loading">Wird geladen …</p>
+    <section class="ring" id="ring" aria-label="Wochenziel" hidden></section>
+    <section class="week-side" id="side" aria-labelledby="title" hidden>
+      <div class="week-bar">
+        <button class="plain" id="earlier" type="button" aria-label="Vorige Woche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+        <span id="range"></span>
+        <button class="plain" id="later" type="button" aria-label="Nächste Woche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+        <button class="plain settings" id="settings-open" type="button" aria-label="Ziel und Belohnungen einstellen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+      </div>
+      <h1 id="title"></h1>
+      <p class="lead" id="lead"></p>
+      <p class="error" id="error" role="alert" hidden></p>
+      <div class="group week-focus">
+        <p class="read" id="read"></p>
+        <div class="week-chart" id="chart"></div>
+        <ul class="key" id="key"></ul>
+      </div>
+      <ul class="group week-list" id="list"></ul>
+    </section>
+  </main>
+
+  <dialog id="odds" aria-labelledby="odds-title">
+    <h2 id="odds-title">Deine Chancen</h2>
+    <p id="odds-text"></p>
+    <ul id="odds-list"></ul>
+    <div class="dialog-buttons"><button type="button" id="odds-close">Schließen</button></div>
+  </dialog>
+
+  <dialog class="settings-dialog" id="settings" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <h2 id="settings-title">Ziel und Belohnungen</h2>
+      <div class="three">
+        <label>Wochenziel (Std)<input name="goal" type="number" min="1" max="60" required></label>
+        <label>Fest je Woche (€)<input name="bonus" type="number" min="0" max="100" required></label>
+        <label>Höchstens im Monat (€)<input name="cap" type="number" min="0" max="1000" required></label>
+      </div>
+      <p class="muted">Ein neues Ziel gilt ab nächstem Montag.</p>
+      <fieldset>
+        <legend>Was du gewinnen kannst</legend>
+        <div class="reward"><span>Klein</span><input name="gift" aria-label="Kleine Belohnung" maxlength="40" required><input name="euro" aria-label="Kleiner Betrag in Euro" type="number" min="0" max="500" required><span>€</span></div>
+        <div class="reward"><span>Mittel</span><input name="gift" aria-label="Mittlere Belohnung" maxlength="40" required><input name="euro" aria-label="Mittlerer Betrag in Euro" type="number" min="0" max="500" required><span>€</span></div>
+        <div class="reward"><span>Groß</span><input name="gift" aria-label="Große Belohnung" maxlength="40" required><input name="euro" aria-label="Großer Betrag in Euro" type="number" min="0" max="500" required><span>€</span></div>
+      </fieldset>
+      <fieldset>
+        <legend>Töpfe</legend>
+        <div class="two">
+          <label>Du sparst auf<input name="pot" maxlength="40" required></label>
+          <label>Sparziel (€)<input name="target" type="number" min="1" max="100000" required></label>
+          <label>Schon gespart (€)<input name="saved" type="number" min="0" max="100000" step="0.01" required></label>
+          <label>Im Topf Spaß (€)<input name="fun" type="number" min="0" max="100000" step="0.01" required></label>
+        </div>
+        <p class="muted">Trag hier ein, was wirklich in deinen Revolut-Pockets liegt.</p>
+      </fieldset>
+      <p class="error" id="settings-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="secondary" id="settings-cancel" type="button">Abbrechen</button>
+        <button type="submit">Sichern</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="shell.js"></script>
+  <script src="woche.js"></script>
+</body>
+</html>

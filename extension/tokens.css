@@ -1,4 +1,4 @@
-/* Fonts and colours of Daniel's design, used by every page. Moved here from locked.css unchanged. */
+/* Fonts and colours of the design, used by every page (checklist and the pages beside it). See DESIGN.md. */
 @font-face {
   font-family: "Host Grotesk";
   font-style: normal;
@@ -19,32 +19,36 @@
 /* Light is the base; dark comes from the system unless the switch pinned light, or from the switch itself. */
 :root {
   color-scheme: light;
-  --ground: #f5f5f7;
-  --surface: #ffffff;
-  --fill: rgb(118 118 128 / 0.1);
-  --fill-strong: rgb(118 118 128 / 0.18);
-  --track: rgb(118 118 128 / 0.14);
-  --ink: #1d1d1f;
-  --ink-2: #6e6e73;
-  --ink-3: #8e8e93;
-  --hair: rgb(60 60 67 / 0.12);
+  --ground: #f7f1e5;
+  --surface: #fffcf5;
+  --fill: rgb(101 79 46 / 0.065);
+  --fill-strong: rgb(101 79 46 / 0.14);
+  --track: rgb(101 79 46 / 0.11);
+  --ink: #29231e;
+  --ink-2: #605b53;
+  --ink-3: #6b655b;
+  --hair: rgb(66 53 33 / 0.13);
   --on-ink: #ffffff;
   --danger: #c4161c;
-  --go: #248a3d;
+  --go: #287b42;
   --on-go: #ffffff;
   --stop: #c4161c;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -8px rgb(0 0 0 / 0.08);
+  --shadow: 0 1px 3px rgb(75 53 22 / 0.065), 0 9px 28px -14px rgb(75 53 22 / 0.12);
 
-  --t-indigo: #5754d0;
-  --t-amber: #b26a00;
-  --t-green: #2f8a4f;
-  --t-violet: #8a4fbf;
-  --t-rose: #c63a5d;
-  --t-blue: #2b6fd6;
-  --t-sand: #94744a;
+  --t-indigo: #504bb8;
+  --t-amber: #975912;
+  --t-green: #327747;
+  --t-violet: #8145a2;
+  --t-rose: #b23a55;
+  --t-blue: #315fbc;
+  --t-sand: #836036;
   --t-graphite: #636366;
 
   --radius: 16px;
+  --gutter: clamp(20px, 3vw, 52px);
+  --frame: clamp(1224px, 92vw, 1500px);
+  --section-gap: 24px;
+  --display: clamp(32px, 3.5vw, 44px);
   --radius-sm: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --font: "Host Grotesk", "Segoe UI Variable Text", system-ui, sans-serif;
@@ -59,8 +63,8 @@
     --fill-strong: rgb(118 118 128 / 0.32);
     --track: rgb(118 118 128 / 0.26);
     --ink: #ececef;
-    --ink-2: #a1a1a6;
-    --ink-3: #7c7c80;
+    --ink-2: #b0b0b8;
+    --ink-3: #a3a3ab;
     --hair: rgb(84 84 88 / 0.45);
     --on-ink: #161618;
     --danger: #ff6b63;
@@ -88,8 +92,8 @@
   --fill-strong: rgb(118 118 128 / 0.32);
   --track: rgb(118 118 128 / 0.26);
   --ink: #ececef;
-  --ink-2: #a1a1a6;
-  --ink-3: #7c7c80;
+  --ink-2: #b0b0b8;
+  --ink-3: #a3a3ab;
   --hair: rgb(84 84 88 / 0.45);
   --on-ink: #161618;
   --danger: #ff6b63;
@@ -106,4 +110,18 @@
   --t-blue: #69a3fa;
   --t-sand: #c9a678;
   --t-graphite: #98989d;
+}
+
+/* Deadline kinds, on the checklist and on /termine. */
+:root {
+  --kind-frist: var(--t-amber);
+  --kind-pruefung: var(--t-rose);
+  --kind-treffen: var(--t-green);
+  --kind-reise: var(--t-blue);
+  --kind-geburtstag: var(--t-violet);
+  --kind-meilenstein: var(--t-indigo);
+}
+
+@media (max-width: 640px) {
+  :root { --gutter: 16px; --section-gap: 16px; --display: 30px; }
 }

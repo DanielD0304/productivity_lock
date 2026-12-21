@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pomodoro</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lock">
+  <meta name="theme-color" content="#f7f1e5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="todo.css">
+  <link rel="stylesheet" href="pomodoro.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Productivity Lock, zur Checkliste">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <span class="brand-name">Productivity Lock</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+  </header>
+  <div class="page pomo-page">
+    <header>
+      <h1>Pomodoro</h1>
+      <p class="summary" id="summary">Wird geladen …</p>
+      <p class="error" id="load-error" role="alert" hidden></p>
+    </header>
+
+    <main id="content" hidden>
+      <section class="card pomo" aria-label="Timer">
+        <div class="clock">
+          <div class="segmented" id="modes" role="group" aria-label="Phase">
+            <button type="button" data-mode="focus">Fokus</button>
+            <button type="button" data-mode="short">Kurze Pause</button>
+            <button type="button" data-mode="long">Lange Pause</button>
+          </div>
+          <div class="dial">
+            <svg id="dial" viewBox="0 0 200 200" aria-hidden="true"></svg>
+            <div class="dial-text">
+              <span class="dial-time" id="time" role="timer">25:00</span>
+              <span class="dial-round" id="round"></span>
+            </div>
+          </div>
+          <p class="clock-target" id="target" aria-live="polite"></p>
+          <div class="clock-buttons">
+            <button class="icon" id="reset" type="button" aria-label="Phase neu beginnen" title="Phase neu beginnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5v4h4"/></svg></button>
+            <button class="start" id="toggle" type="button">Start</button>
+            <button class="icon" id="skip" type="button" aria-label="Zur nächsten Phase" title="Zur nächsten Phase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l7 5.5-7 5.5zM17.5 6.5v11"/></svg></button>
+          </div>
+        </div>
+
+        <div class="work">
+          <div class="work-head">
+            <h2>Woran arbeitest du?</h2>
+            <button class="icon" id="settings-open" type="button" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
+          </div>
+          <div class="subjects" id="subjects"></div>
+          <form class="td-add" id="todo-add">
+            <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">
+            <button class="td-btn td-plus" type="submit" aria-label="To-do hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+            <p class="td-error" role="alert" hidden></p>
+          </form>
+          <ul class="td-list" id="todos"></ul>
+          <p class="td-foot" id="finish"></p>
+          <p class="error" id="action-error" role="alert" hidden></p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="stats-title">
+        <div class="stats-head">
+          <h2 id="stats-title">Fokuszeit</h2>
+          <div class="segmented" id="spans" role="group" aria-label="Zeitraum">
+            <button type="button" data-span="week">Woche</button>
+            <button type="button" data-span="month">Monat</button>
+            <button type="button" data-span="year">Jahr</button>
+          </div>
+        </div>
+        <div class="period">
+          <button class="icon" id="older" type="button" aria-label="Zeitraum davor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+          <span id="period" aria-live="polite"></span>
+          <button class="icon" id="newer" type="button" aria-label="Zeitraum danach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+        </div>
+        <dl class="figures" id="figures"></dl>
+        <div class="chart" id="chart"></div>
+        <ul class="td-legend chart-legend" id="legend"></ul>
+        <div id="breakdown"></div>
+        <details id="table-box"><summary>Zahlen als Tabelle</summary><div class="table-wrap"><table id="table"></table></div></details>
+        <details id="sessions-box"><summary>Einzelne Einträge</summary><ul class="td-list" id="sessions"></ul><p class="td-foot" id="sessions-more"></p></details>
+        <p class="export-line"><a id="export" href="/pomodoro/export.csv" download="pomodoro.csv">Alles als CSV herunterladen</a></p>
+      </section>
+    </main>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form id="settings-form">
+        <h2 id="settings-title">Einstellungen</h2>
+        <div class="minutes">
+          <label>Fokus (Min)<input name="focus" type="number" min="1" max="180" required></label>
+          <label>Kurze Pause<input name="short" type="number" min="1" max="60" required></label>
+          <label>Lange Pause<input name="long" type="number" min="1" max="120" required></label>
+        </div>
+        <label>Runden bis zur langen Pause<input name="rounds" type="number" min="1" max="8" required></label>
+        <label class="check"><input name="auto_breaks" type="checkbox">Pausen starten von selbst</label>
+        <label class="check"><input name="auto_focus" type="checkbox">Fokus startet von selbst</label>
+        <div class="sound">
+          <label>Ton am Ende<select name="sound"><option value="glocke">Glocke</option><option value="klang">Klang</option><option value="digital">Digital</option><option value="aus">Aus</option></select></label>
+          <label>Lautstärke<input name="volume" type="range" min="0" max="100" step="5"></label>
+        </div>
+        <p class="muted">Eine laufende Phase behält ihre Länge.</p>
+        <p class="error" id="settings-error" role="alert" hidden></p>
+        <div class="dialog-buttons">
+          <button class="secondary" id="settings-cancel" type="button">Abbrechen</button>
+          <button type="submit">Sichern</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+  <script src="shell.js"></script>
+  <script src="todo.js"></script>
+  <script src="pomodoro.js"></script>
+</body>
+</html>

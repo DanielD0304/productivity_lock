@@ -1,4 +1,4 @@
-"""Routes for Livien's pages and for iPhone and iPad. server.py only hooks them in, so shared updates merge easily."""
+"""Routes for study pages and for iPhone and iPad. server.py only hooks them in, so shared updates merge easily."""
 import hmac
 import os
 import re
@@ -6,14 +6,26 @@ from urllib.parse import parse_qs
 
 NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|review)$")
+MERGE_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/merge(?:/(start|save))?$")
+PDF_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/pdf$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
-DATA_ROUTES = {"/papers/data": "papers", "/log/data": "log_data", "/termine/data": "termine"}
+DATA_ROUTES = {"/papers/data": "papers", "/log/data": "log_data", "/termine/data": "termine_page",
+               "/pomodoro/data": "pomodoro"}
+TODO_ROUTE = re.compile(r"^/todos/([a-f0-9]{8})/(done|edit|delete)$")
+POMODORO_ROUTE = re.compile(r"^/pomodoro/(start|pause|reset|skip|mode|target|estimate|settings)$")
+WEEK_ITEM_ROUTE = re.compile(r"^/woche/items/([a-f0-9]{8})/done$")
+SESSION_DELETE_ROUTE = re.compile(r"^/pomodoro/sessions/([a-f0-9]{8})/delete$")
 HTML, SCRIPT, STYLE = "text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/css; charset=utf-8"
 STUDY_FILES = {
-    **{f"/{page}": (f"{page}.html", HTML) for page in ("papers", "log", "termine", "news")},
-    **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("papers", "log", "termine", "news", "shell", "today")},
+    **{f"/{page}": (f"{page}.html", HTML) for page in ("papers", "log", "termine", "news", "pomodoro", "woche")},
+    **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("papers", "log", "termine", "news", "shell", "today", "todo", "pomodoro", "woche")},
     **{f"/{name}.css": (f"{name}.css", STYLE)
-       for name in ("papers", "news", "pages", "theme", "tokens", "shell", "today")},
+       for name in ("papers", "news", "pages", "theme", "tokens", "shell", "today", "todo", "pomodoro", "woche")},
+    # The reading path is the brain; the plain list it replaced stays reachable.
+    "/papers": ("gehirn.html", HTML), "/papers-liste": ("papers.html", HTML),
+    "/gehirn.js": ("gehirn.js", SCRIPT), "/gehirn.css": ("gehirn.css", STYLE),
+    "/vergleich": ("vergleich.html", HTML),
+    "/vergleich.js": ("vergleich.js", SCRIPT), "/vergleich.css": ("vergleich.css", STYLE),
 }
 # What iOS fetches without our cookie: the icon for the home screen and the profile. Neither holds anything private.
 PUBLIC_PHONE_FILES = {
@@ -116,12 +128,33 @@ class StudyRoutes:
 
     def _study_get(self, url):
         service = self.server.service
-        if url.path == "/news/data":
+        merge_route, pdf_route = MERGE_ROUTE.match(url.path), PDF_ROUTE.match(url.path)
+        if pdf_route:
+            try:
+                with open(service.paper_pdf(pdf_route[1]), "rb") as file:
+                    self._send_bytes(file.read(), "application/pdf", [("X-Content-Type-Options", "nosniff")])
+            except (OSError, ValueError) as error:
+                self._send_json(404, {"error": str(error)})
+            return True
+        if url.path == "/pomodoro/export.csv":
+            self._send_bytes(service.pomodoro_csv(), "text/csv; charset=utf-8",
+                             [("Content-Disposition", 'attachment; filename="pomodoro.csv"')])
+            return True
+        if url.path == "/pomodoro/stats":
+            query = parse_qs(url.query)
+            day = query.get("day", [None])[0]
+            load = lambda: service.pomodoro_stats(query.get("span", ["week"])[0], day)  # noqa: E731
+        elif url.path == "/woche/data":
+            monday = parse_qs(url.query).get("week", [None])[0]
+            load = lambda: service.week(monday)  # noqa: E731
+        elif url.path == "/news/data":
             day = parse_qs(url.query).get("day", [None])[0]
             if day is not None and not NEWS_DAY.match(day):
                 self._send_json(400, {"error": "Ungültiges Datum"})
                 return True
             load = lambda: service.news(day)  # noqa: E731
+        elif merge_route and not merge_route[2]:
+            load = lambda: service.paper_comparison(merge_route[1])  # noqa: E731
         elif url.path in DATA_ROUTES:
             load = getattr(service, DATA_ROUTES[url.path])
         else:
@@ -137,12 +170,41 @@ class StudyRoutes:
         service = self.server.service
         paper_route = PAPER_ROUTE.match(path)
         delete_route = TERMIN_DELETE_ROUTE.match(path)
-        if paper_route and paper_route[2] == "read":
+        todo_route = TODO_ROUTE.match(path)
+        pomodoro_route = POMODORO_ROUTE.match(path)
+        session_route = SESSION_DELETE_ROUTE.match(path)
+        week_item_route = WEEK_ITEM_ROUTE.match(path)
+        merge_route = MERGE_ROUTE.match(path)
+        if merge_route and merge_route[2] == "start":
+            result = service.start_comparison(merge_route[1])
+        elif merge_route and merge_route[2] == "save":
+            result = service.save_comparison(merge_route[1], body.get("items"))
+        elif pomodoro_route:
+            result = service.control_pomodoro(pomodoro_route[1], body)
+        elif session_route:
+            result = service.delete_pomodoro_session(session_route[1])
+        elif path == "/woche/draw":
+            result = service.draw_week(body.get("week"))
+        elif path == "/woche/pot":
+            result = service.choose_pot(body.get("week"), body.get("pot"))
+        elif path == "/woche/settings":
+            result = service.set_week_settings(body, body.get("week"))
+        elif week_item_route:
+            result = service.finish_week_item(week_item_route[1], body.get("week"))
+        elif paper_route and paper_route[2] == "read":
             result = service.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
         elif paper_route:
             result = service.review_paper(paper_route[1], body.get("recall"), body.get("rating"))
         elif delete_route:
             result = service.delete_termin(delete_route[1])
+        elif path == "/todos":
+            result = service.add_todo(body.get("text"), body.get("day"))
+        elif todo_route and todo_route[2] == "done":
+            result = service.set_todo_done(todo_route[1], body.get("done"))
+        elif todo_route and todo_route[2] == "edit":
+            result = service.edit_todo(todo_route[1], body.get("text"), body.get("day"))
+        elif todo_route:
+            result = service.delete_todo(todo_route[1])
         elif path == "/termine":
             result = service.add_termin(body)
         elif path == "/log":
