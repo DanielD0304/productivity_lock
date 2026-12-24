@@ -8,6 +8,7 @@ import os
 import re
 
 from .paper_merge import PaperMerge
+from .calendar_sync import CalendarSync, public_event
 
 TYPING_MAX_REPORT_SECONDS = 60
 TYPING_LINK = "https://www.edclub.com/"
@@ -59,6 +60,7 @@ class StudyMixin:
         self.research_log_path = os.path.join(data_dir, "research_log.json")
         self.research_log = self._load_json(self.research_log_path)
         self.termine_path = config.get("termine_file")
+        self.google_sync = CalendarSync(self)
         self.news_dir = config.get("news_dir")
         self.news_read_path = os.path.join(data_dir, "news_read.json")
         self.news_read = self._load_json(self.news_read_path)
@@ -496,13 +498,18 @@ class StudyMixin:
     def _with_countdown(self, event, today):
         start = dt.date.fromisoformat(event["date"])
         end = dt.date.fromisoformat(event.get("end") or event["date"])
+        if end > start and event.get("end_time") == "00:00":
+            end -= dt.timedelta(days=1)
+            event = {**event, "last_day": end.isoformat()}
         state = "past" if end < today else ("running" if start <= today else "upcoming")
         return {**event, "days": (start - today).days, "end_days": (end - today).days, "state": state}
 
     def termine(self):
         with self.lock:
             today = self._calendar_today()
-            events = sorted(self._load_termine(), key=lambda event: (
+            visible = [public_event(e) for e in self._load_termine()
+                       if e.get("_google", {}).get("pending") != "delete"]
+            events = sorted(visible, key=lambda event: (
                 event["date"], event.get("time") or "", event.get("end") or ""))
             return {"today": today.isoformat(), "kinds": TERMIN_KINDS, "supports_time": True,
                     "events": [self._with_countdown(event, today) for event in events]}
@@ -518,12 +525,22 @@ class StudyMixin:
             return []
         return [event for event in events if event["state"] != "past"][:limit]
 
-    def add_termin(self, body):
+    def calendar_status(self, desktop=False):
+        with self.lock:
+            return self.google_sync.status(self._load_termine(), desktop)
+
+    def add_termin(self, body, termin_id=None):
         body = body or {}
         title = " ".join(str(body.get("title") or "").split())
         note = " ".join(str(body.get("note") or "").split())
         kind = body.get("kind") or "frist"
         time = body.get("time")
+        end_time = body.get("end_time")
+        location = " ".join(str(body.get("location") or "").split())
+        if len(location) > 500:
+            raise ValueError("Der Ort ist zu lang.")
+        if end_time and (not time or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", str(end_time))):
+            raise ValueError("Bitte Start- und Endzeit überprüfen.")
         if time not in (None, "") and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", str(time)):
             raise ValueError("Ungültige Uhrzeit")
         try:
@@ -533,9 +550,11 @@ class StudyMixin:
             raise ValueError("Ungültiges Datum") from None
         if end and end < start:
             raise ValueError("Das Ende liegt vor dem Anfang")
-        if not 3 <= len(title) <= 120:
+        if end_time and (not end or start == end) and end_time <= time:
+            raise ValueError("Die Endzeit muss nach dem Beginn liegen.")
+        if not 3 <= len(title) <= 120 and not termin_id:
             raise ValueError("Der Titel braucht 3 bis 120 Zeichen")
-        if kind not in TERMIN_KINDS:
+        if not isinstance(kind, str) or kind not in TERMIN_KINDS:
             raise ValueError("Unbekannte Art")
         if not self.termine_path:
             raise ValueError("Keine Termin-Datei eingerichtet")
@@ -544,21 +563,57 @@ class StudyMixin:
             event["time"] = time
         if end and end != start:
             event["end"] = end.isoformat()
+        if end_time:
+            event["end_time"] = end_time
+        if location:
+            event["location"] = location
         if note:
             event["note"] = note[:300]
         with self.lock:
             events = self._load_termine()
-            events.append(event)
+            old = None
+            if termin_id:
+                old = self._editable(events, termin_id, body)
+                if not 1 <= len(title) <= 250:
+                    raise ValueError("Bitte einen Titel mit maximal 250 Zeichen eintragen.")
+                event["id"] = termin_id
+                events[events.index(old)] = event
+            else:
+                events.append(event)
+            if body.get("sync") is True or (old and old.get("_google")):
+                if body.get("sync") is not True:
+                    raise ValueError("Google-Änderung bitte ausdrücklich bestätigen.")
+                self.google_sync.queue(event, old)
             self._save_json(self.termine_path, events)
+            self.google_sync.version += 1
+            if event.get("_google"):
+                self.google_sync.wake.set()
         return self.termine_page()
 
-    def delete_termin(self, termin_id):
+    @staticmethod
+    def _editable(events, termin_id, body):
+        old = next((e for e in events if e.get("id") == termin_id), None)
+        if not old or old.get("_google", {}).get("pending") == "delete":
+            raise ValueError("Unbekannter Termin")
+        if body.get("revision") and body["revision"] != public_event(old)["revision"]:
+            raise ValueError("Termin wurde inzwischen geändert. Bitte neu laden.")
+        return old
+
+    def delete_termin(self, termin_id, body=None):
         with self.lock:
             events = self._load_termine()
-            kept = [event for event in events if event.get("id") != termin_id]
-            if len(kept) == len(events):
-                raise ValueError("Unbekannter Termin")
-            self._save_json(self.termine_path, kept)
+            old = self._editable(events, termin_id, body or {})
+            if old.get("_google"):
+                if not body or body.get("sync") is not True:
+                    raise ValueError("Löschen in Google bitte bestätigen.")
+                self.google_sync.queue(old, old)
+                old["_google"]["pending"] = "delete"
+            else:
+                events.remove(old)
+            self._save_json(self.termine_path, events)
+            self.google_sync.version += 1
+            if old.get("_google"):
+                self.google_sync.wake.set()
         return self.termine_page()
 
     def add_typing(self, seconds):

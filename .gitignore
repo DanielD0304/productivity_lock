@@ -19,3 +19,8 @@ config.local.json
 papers.json
 gehirn.json
 termine.json
+termine.json.tmp
+google-desktop.json
+client_secret*.json
+credentials.json
+token.json

@@ -8,6 +8,7 @@ NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|review|unread|restore)$")
 MERGE_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/merge(?:/(start|save))?$")
 PDF_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/pdf$")
+TERMIN_EDIT_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/edit$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
 DATA_ROUTES = {"/papers/data": "papers", "/log/data": "log_data", "/termine/data": "termine_page",
                "/pomodoro/data": "pomodoro"}
@@ -20,7 +21,7 @@ STUDY_FILES = {
     **{f"/{page}": (f"{page}.html", HTML) for page in ("papers", "log", "termine", "news", "pomodoro", "woche")},
     **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("papers", "log", "termine", "news", "shell", "today", "todo", "pomodoro", "woche")},
     **{f"/{name}.css": (f"{name}.css", STYLE)
-       for name in ("papers", "news", "pages", "theme", "tokens", "shell", "today", "todo", "pomodoro", "woche")},
+       for name in ("calendar", "papers", "news", "pages", "theme", "tokens", "shell", "today", "todo", "pomodoro", "woche")},
     # The reading path is the brain; the plain list it replaced stays reachable.
     "/papers": ("gehirn.html", HTML), "/papers-liste": ("papers.html", HTML),
     "/gehirn.js": ("gehirn.js", SCRIPT), "/gehirn.css": ("gehirn.css", STYLE),
@@ -153,6 +154,8 @@ class StudyRoutes:
             load = lambda: service.news(day)  # noqa: E731
         elif merge_route and not merge_route[2]:
             load = lambda: service.paper_comparison(merge_route[1])  # noqa: E731
+        elif url.path == "/calendar/status":
+            load = lambda: service.calendar_status(not self.server.token)
         elif url.path in DATA_ROUTES:
             load = getattr(service, DATA_ROUTES[url.path])
         else:
@@ -195,8 +198,15 @@ class StudyRoutes:
             result = service.set_paper_mark(paper_route[1], paper_route[2] == "restore")
         elif paper_route:
             result = service.review_paper(paper_route[1], body.get("recall"), body.get("rating"))
+        elif path == "/calendar/google" and not self.server.token:
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                raise ValueError("Ungültiges Anfrageformat.")
+            service.google_sync.command(body.get("action"), body)
+            result = service.calendar_status(True)
+        elif edit_route := TERMIN_EDIT_ROUTE.match(path):
+            result = service.add_termin(body, edit_route[1])
         elif delete_route:
-            result = service.delete_termin(delete_route[1])
+            result = service.delete_termin(delete_route[1], body)
         elif path == "/todos":
             result = service.add_todo(body.get("text"), body.get("day"))
         elif todo_route and todo_route[2] == "done":

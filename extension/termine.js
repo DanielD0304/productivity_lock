@@ -9,24 +9,87 @@ let data = null;
 let selected = null;
 let month = null;
 
+let editing = null;
+let view = "month";
+let sync = {};
+let syncTimer;
+let requestNumber = 0;
+let needsRefresh = false;
+let actionError = "";
+
 function rangeText(event) {
-  const start = T.shortDate(event.date) + (event.time ? `, ${event.time} Uhr` : "");
-  return event.end ? `${start} – ${T.shortDate(event.end)}` : start;
+  const start = T.shortDate(event.date) + (event.time ? `, ${event.time}` : "");
+  const end = event.end ? ` – ${T.shortDate(event.end)}${event.end_time ? ", " : ""}` : event.end_time ? "–" : "";
+  return start + end + (event.end_time || "") + (event.time ? " Uhr" : "");
 }
 
-function eventItem(event) {
+function eventItem(event, compact = false) {
   const line = T.eventRow(event);
-  const meta = [T.countdown(event), rangeText(event), data.kinds[event.kind] || event.kind];
+  const timing = compact && !event.end
+    ? event.time ? event.end_time ? "bis " + event.end_time + " Uhr" : "Beginn" : "Ganztägig"
+    : rangeText(event);
+  const meta = [compact ? timing : T.countdown(event), data.kinds[event.kind] || event.kind];
+  if (!compact) meta.splice(1, 0, rangeText(event));
+  if (event.google) meta.push(event.conflict ? "Konflikt" : event.pending ? "Ausstehend" : event.readonly ? "Google · nur lesen" : "Google");
   line.querySelector(".td-meta").textContent = meta.join(" · ");
-  if (event.note) line.querySelector(".td-body").append(T.element("span", "td-meta", event.note));
-  if (event.id) {
-    const remove = T.element("button", "td-btn", "Löschen");
-    remove.type = "button";
-    remove.setAttribute("aria-label", `Termin löschen: ${event.title}`);
-    remove.addEventListener("click", () => removeEvent(event));
-    line.append(remove);
+  const body = line.querySelector(".td-body");
+  if (event.location) body.append(T.element("span", "td-meta place", event.location));
+  if (event.note) body.append(T.element("span", "td-meta", event.note));
+  const stamp = line.querySelector("time");
+  if (compact) stamp.textContent = event.time && selected === event.date ? event.time : event.time ? "läuft" : "Tag";
+  if (event.id && !event.readonly) {
+    const edit = T.element("button", "td-btn edit", event.conflict ? "!" : "✎");
+    edit.type = "button";
+    edit.setAttribute("aria-label", `Termin bearbeiten: ${event.title}`);
+    edit.addEventListener("click", () => event.conflict ? openGoogle() : openEvent(event));
+    line.append(edit);
   }
   return line;
+}
+
+function renderWeek(){
+  const start = T.mondayOf(selected);
+  const days = Array.from({length:7},(_,i)=>T.addDays(start,i));
+  $("month-label").textContent = `${T.parse(start).getDate()}. – ${T.parse(days[6]).toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"numeric"})}`;
+  if (start.slice(0,7) !== days[6].slice(0,7)) $("month-label").textContent = T.shortDate(start)+" – "+T.shortDate(days[6]);
+  $("week-grid").replaceChildren(...days.map(iso=>{
+    const row = T.element("button","week-row");
+    row.type = "button";
+    row.dataset.day = iso;
+    row.setAttribute("aria-pressed",String(iso===selected));
+    const date = T.element("span","week-date",T.shortDate(iso));
+    if (iso===data.todos.today) date.append(T.element("small","","Heute"));
+    const items = T.element("span","week-items");
+    for (const e of T.eventsOn(iso,data.events)) {
+      const item=T.element("span","week-event",`${e.date===iso && e.time?e.time+"  ":""}${e.title}`);
+      item.style.setProperty("--tint", T.kindTint(e.kind));
+      items.append(item);
+    }
+    const tasks = T.todosOn(iso,data.todos);
+    if(tasks.length) items.append(T.element("small","muted",`${tasks.filter(i=>i.done_on).length}/${tasks.length} To-dos erledigt`));
+    if(!items.childElementCount) items.append(T.element("span","muted","Keine Einträge"));
+    row.append(date,items);
+    row.onclick=()=>{select(iso); if(matchMedia("(max-width: 899px)").matches)$("day").scrollIntoView({block:"start"});};
+    return row;
+  }));
+}
+
+function search(){
+  if(!data)return;
+  const text=$("find-event").value.trim().toLocaleLowerCase("de");
+  const kind=$("filter-kind").value;
+  $("find-results").hidden=!text&&!kind;
+  if($("find-results").hidden)return;
+  const matches=data.events.filter(e=>(!kind||e.kind===kind)&&
+    [e.title,e.note,e.location].some(value=>value&&value.toLocaleLowerCase("de").includes(text)));
+  $("find-summary").textContent=`${matches.length} Treffer · Alle Monate`;
+  $("matches").replaceChildren(...matches.map(e=>{
+    const line=eventItem(e);
+    const jump=T.element("button","td-btn","Anzeigen");
+    jump.onclick=()=>{select(e.date);$("day").scrollIntoView({block:"nearest"});};
+    line.append(jump);
+    return line;
+  }));
 }
 
 function select(iso) {
@@ -51,7 +114,7 @@ function monthCell(iso, freshId) {
   if (iso === data.todos.today) cell.setAttribute("aria-current", "date");
   const markers = T.element("span", "markers");
   markers.append(...events.slice(0, 2).map((event) => {
-    const marker = T.element("span", "", event.title);
+    const marker = T.element("span", "", (event.time && iso===event.date ? event.time+" " : "")+event.title);
     marker.style.setProperty("--tint", T.kindTint(event.kind));
     return marker;
   }));
@@ -72,6 +135,14 @@ function otherMonth(iso) {
 }
 
 function renderCalendar(freshId = null) {
+  const weekly=view==="week";
+  $("calendar").hidden=weekly;
+  $("week-grid").hidden=!weekly;
+  $("month-view").setAttribute("aria-pressed",String(!weekly));
+  $("week-view").setAttribute("aria-pressed",String(weekly));
+  $("month-prev").setAttribute("aria-label",weekly?"Vorige Woche":"Voriger Monat");
+  $("month-next").setAttribute("aria-label",weekly?"Nächste Woche":"Nächster Monat");
+  if(weekly)return renderWeek();
   $("month-label").textContent = `${MONTHS[month.month]} ${month.year}`;
   const first = T.isoOf(new Date(month.year, month.month, 1));
   const length = new Date(month.year, month.month + 1, 0).getDate();
@@ -128,7 +199,7 @@ function renderStrip() {
   const groups = [];
   for (const event of data.events) {
     const start = Math.max(0, position(event.date));
-    const end = Math.min(100, position(event.end || event.date));
+    const end = Math.min(100, position(event.last_day || event.end || event.date));
     if (end < 0 || start > 100) continue;
     if (event.end) {
       const range = at("strip-range", start);
@@ -166,32 +237,45 @@ function render(freshId = null) {
   const upcoming = data.events.filter((event) => event.state !== "past");
   const past = data.events.filter((event) => event.state === "past").reverse();
   const open = todos.items.filter((item) => !item.done_on);
-  const next = upcoming[0];
+  const now = new Date();
+  const next = upcoming.find(e=>e.date>data.today || e.end>data.today || !e.time ||
+    (e.end_time||e.time)>=now.toTimeString().slice(0,5));
   $("summary").textContent = [
     `${open.length} ${open.length === 1 ? "To-do" : "To-dos"} offen`,
     next ? `nächster Termin: ${next.title}, ${T.countdown(next)}` : "keine anstehenden Termine",
   ].join(" · ");
   renderCalendar(freshId);
   renderLegend();
+  search();
   renderStrip();
 
   const dayItems = T.todosOn(selected, todos);
   const dayEvents = T.eventsOn(selected, data.events);
-  $("day-title").textContent = selected === todos.today ? "Heute" : T.longDate(selected);
+  const date=T.parse(selected);
+  $("day-title").textContent = selected === data.today ? "Heute" : date.toLocaleDateString("de-DE",{weekday:"long"});
+  $("day-caption").textContent = date.toLocaleDateString("de-DE",{day:"numeric",month:"long",year:"numeric"});
+  $("day-stamp").textContent=String(date.getDate());
+  $("task-count").textContent=dayItems.length ? `${dayItems.filter(t=>t.done_on).length} / ${dayItems.length}` : "";
+  const periods=dayEvents.filter(e=>e.time&&e.end_time).map(e=>[e.date===selected?e.time:"00:00",
+    (e.end||e.date)===selected?e.end_time:"24:00"]).filter(([a,b])=>b>a);
+  const conflict=periods.some(([a,b],i)=>periods.slice(i+1).some(([x,y])=>a<y&&x<b));
+  $("overlap").hidden=!conflict;
+  $("overlap").textContent="Termine überschneiden sich.";
   $("day-add").hidden = selected < todos.today;
-  $("day-events").replaceChildren(...dayEvents.map(T.eventRow));
+  $("day-events").replaceChildren(...dayEvents.map(e=>eventItem(e,true)));
   dayList.render(dayItems, todos.today);
-  $("day-empty").hidden = dayItems.length + dayEvents.length > 0;
+  $("day-empty").hidden = dayItems.length > 0;
+  $("day-empty").textContent = "Keine To-dos für diesen Tag.";
 
   const later = open.filter((item) => item.day > todos.today);
   $("later-card").hidden = later.length === 0;
   laterList.render(later, todos.today);
 
-  $("upcoming").replaceChildren(...upcoming.map(eventItem));
+  $("upcoming").replaceChildren(...upcoming.map(e=>eventItem(e)));
   $("upcoming-empty").hidden = upcoming.length > 0;
   $("past-box").hidden = past.length === 0;
   $("past-summary").textContent = `${past.length} ${past.length === 1 ? "vergangener Termin" : "vergangene Termine"}`;
-  $("past").replaceChildren(...past.map(eventItem));
+  $("past").replaceChildren(...past.map(e=>eventItem(e)));
 }
 
 async function call(path, body) {
@@ -216,12 +300,16 @@ const laterList = T.list($("later"), { send: call, changed: todosChanged });
 T.adder($("day-add"), { send: call, changed: todosChanged, day: () => (selected === data.todos.today ? null : selected) });
 
 async function removeEvent(event) {
-  if (!confirm(`„${event.title}“ löschen?`)) return;
+  const suffix=event.google?" in Prod Lock und in Google Kalender":"";
+  if (!confirm(`„${event.title}“${suffix} löschen?`)) return;
   try {
-    data = await call(`/termine/${event.id}/delete`, {});
+    data = await call(`/termine/${event.id}/delete`, {sync:!!event.google,revision:event.revision});
+    $("editor").close();
     render();
+    refreshSync();
   } catch (error) {
-    alert(error.message);
+    $("form-error").textContent=error.message;
+    $("form-error").hidden=false;
   }
 }
 
@@ -229,6 +317,7 @@ async function load() {
   try {
     data = await call("/termine/data");
     $("t-time").parentElement.hidden = !data.supports_time;
+    $("t-until").parentElement.hidden = !data.supports_time;
   } catch (error) {
     $("summary").textContent = "";
     $("load-error").textContent = `Termine nicht erreichbar: ${error.message}`;
@@ -243,49 +332,200 @@ async function load() {
     return;
   }
   $("t-kind").replaceChildren(...Object.entries(data.kinds).map(([value, label]) => new Option(label, value)));
+  $("filter-kind").append(...Object.entries(data.kinds).map(([v,label])=>new Option(label,v)));
   const wanted = new URLSearchParams(location.search).get("day") || "";
   select(/^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : data.todos.today);
 }
 
 function moveMonth(step) {
+  if(view==="week")return select(T.addDays(selected,7*step));
   const moved = new Date(month.year, month.month + step, 1);
-  month = { year: moved.getFullYear(), month: moved.getMonth() };
-  renderCalendar();
+  moved.setDate(Math.min(T.parse(selected).getDate(),new Date(moved.getFullYear(),moved.getMonth()+1,0).getDate()));
+  select(T.isoOf(moved));
 }
 
 $("month-prev").addEventListener("click", () => moveMonth(-1));
 $("month-next").addEventListener("click", () => moveMonth(1));
 $("month-today").addEventListener("click", () => select(data.todos.today));
-$("add").addEventListener("click", () => {
+function openEvent(event=null){
+  editing=event;
   $("form").reset();
-  $("form-error").hidden = true;
-  $("t-date").value = selected;
+  $("editor-title").textContent=event?"Termin bearbeiten":"Neuer Termin";
+  $("save-event").textContent=event?"Speichern":"Hinzufügen";
+  $("delete-event").hidden=!event;
+  $("form-error").hidden=true;
+  $("t-title").maxLength=event?250:120;
+  for(const key of ["title","date","time","end","kind","location","note"]){
+    $("t-"+key).value=event?.[key]||(key==="date"?selected:key==="kind"?"frist":"");
+  }
+  $("t-until").value=event?.end_time||"";
+  $("share-row").hidden=!sync.connected&&!event?.google;
+  $("t-sync").checked=!!event?.google;
+  $("t-sync").disabled=!!event?.google;
+  $("share-text").textContent = event?.google ? "Mit Google verknüpft"
+    : "Mit Google synchronisieren" + (sync.name ? " · " + sync.name : "");
+  $("share-info").hidden=!$("t-sync").checked;
+  if(event?.google&&!sync.connected){
+    $("form-error").textContent="Bitte zuerst am PC wieder mit Google verbinden.";
+    $("form-error").hidden=false;
+  }
   $("editor").showModal();
+}
+$("editor").addEventListener("close", () => { if (needsRefresh) refreshSync(); });
+$("t-sync").onchange=()=>{$("share-info").hidden=!$("t-sync").checked;};
+document.querySelector(".planner").addEventListener("keydown", event => {
+  const offset = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[event.key];
+  const day = event.target.dataset.day;
+  if (!day || !offset) return;
+  event.preventDefault();
+  select(T.addDays(day, view === "week" ? Math.sign(offset) : offset));
+  const grid = view === "week" ? $("week-grid") : $("calendar");
+  grid.querySelector(`[data-day="${selected}"]`)?.focus();
 });
-$("cancel").addEventListener("click", () => $("editor").close());
+$("month-view").onclick=()=>{view="month";renderCalendar();};
+$("week-view").onclick=()=>{view="week";renderCalendar();};
+$("find-event").oninput=search;
+$("filter-kind").onchange=search;
+$("add").onclick=$("day-new").onclick=()=>openEvent();
+$("cancel").onclick=()=>$("editor").close();
+$("delete-event").onclick=()=>removeEvent(editing);
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("form-error").hidden = true;
   const date = $("t-date").value;
+  $("save-event").disabled=true;
   try {
-    data = await call("/termine", {
-      title: $("t-title").value,
-      date,
-      end: $("t-end").value || null,
-      time: $("t-time").value || null,
-      kind: $("t-kind").value,
-      note: $("t-note").value,
+    data = await call(editing?`/termine/${editing.id}/edit`:"/termine", {
+      title: $("t-title").value, date,
+      end: $("t-end").value || null, time: $("t-time").value || null, end_time:$("t-until").value||null,
+      kind: $("t-kind").value, location:$("t-location").value, note: $("t-note").value,
+      sync:$("t-sync").checked, revision:editing?.revision,
     });
     $("editor").close();
     select(date);
+    refreshSync();
   } catch (error) {
     $("form-error").textContent = error.message;
     $("form-error").hidden = false;
+  } finally {$("save-event").disabled=false;}
+});
+
+function renderSync(){
+  const {connected,busy,configured,authorized,preview,error,pending,conflicts=[],desktop}=sync;
+  const btn=$("sync-submit"), list=$("google-list");
+  const disconnect=$("disconnect");
+  $("google").dataset.state=error||conflicts.length?"warn":connected?"ok":"off";
+  $("sync-label").textContent=error?"Sync prüfen":conflicts.length?"Konflikte prüfen":busy?"Verbindung läuft …":
+    pending?`${pending} ausstehend`:connected?"Google verbunden":"Google Kalender";
+  $("sync-error").textContent=actionError||error||"";
+  $("sync-error").hidden=!(actionError||error);
+  $("setup-steps").hidden=!desktop||configured||busy||authorized;
+  $("sync-options").hidden=!desktop||!authorized||connected;
+  $("sync-policy").hidden=!desktop;
+  disconnect.hidden=!desktop||!(authorized||busy);
+  disconnect.disabled=busy&&connected;
+  disconnect.textContent=busy&&!connected?"Abbrechen":"Trennen";
+  btn.hidden=!desktop||(!configured&&!authorized);
+  btn.disabled=!!busy;
+  let message="Für die erste Anmeldung brauchst du einen Google-Desktop-Client.";
+  if(connected){
+    btn.textContent="Jetzt abgleichen";
+    btn.dataset.action="sync";
+    message=(sync.name||"Google Kalender")+" · "+(sync.last?"Zuletzt "+new Date(sync.last).toLocaleString("de-DE"):"Erster Abgleich")+
+      ". Automatisch alle fünf Minuten. Serien, Einladungen und besondere Terminarten sind schreibgeschützt.";
+  }else if(authorized){
+    message="Wähle einen eigenen Kalender. Die Vorschau verändert keine Termine.";
+    const values=JSON.stringify(sync.calendars);
+    if(list.dataset.values!==values){
+      list.replaceChildren(...sync.calendars.map((name,i)=>new Option(name,String(i))));
+      list.dataset.values=values;
+    }
+    list.disabled=busy;
+    const ready=preview&&preview.index===list.selectedIndex;
+    btn.textContent=ready?"Synchronisation starten":"Vorschau laden";
+    btn.dataset.action=ready?"activate":"preview";
+    $("preview-text").textContent=ready?
+      `${preview.count} Termine ab ${T.shortDate(preview.from)} bis vor ${T.shortDate(preview.until)}. Lokale Termine bleiben privat, bis du sie einzeln freigibst.`:"";
+  }else{
+    btn.textContent="Mit Google anmelden";
+    btn.dataset.action="connect";
+    if(configured)message="Die Anmeldung öffnet sich im Standardbrowser deines PCs.";
   }
+  if(busy)message=authorized?"Kalender wird abgeglichen …":"Bitte die Google-Anmeldung im Browser abschließen.";
+  if(!desktop)message+=" Die Verbindung verwaltest du auf dem PC.";
+  if(pending)message+=` ${pending} Änderungen warten auf den Abgleich mit dem zugehörigen Kalender.`;
+  if ($("sync-state").textContent !== message) $("sync-state").textContent = message;
+  const conflictKey = JSON.stringify([sync.version, busy, conflicts]);
+  if ($("conflicts").dataset.rendered === conflictKey) return;
+  $("conflicts").dataset.rendered = conflictKey;
+  $("conflicts").replaceChildren(...conflicts.map(c=>{
+    const box=T.element("section","conflict");
+    const describe=e=>e?[e.title,rangeText(e),e.location].filter(Boolean).join(" · "):"Gelöscht";
+    box.append(T.element("h3","",c.remote ? "Beide Seiten wurden geändert" : "In Google gelöscht"),
+      T.element("p","",`Lokal · ${c.deleting?"Löschen · ":""}${describe(c.local)}`),
+      T.element("p","",`Google · ${describe(c.remote)}`));
+    const actions=T.element("div","form-actions");
+    for(const [choice,label] of [["both","Lokale Kopie behalten"],["google","Google übernehmen"],
+      ["local",c.deleting?"Auch in Google löschen":"Google überschreiben"]]){
+      if(choice==="local"&&(!c.remote||c.remote.readonly))continue;
+      const button=T.element("button","secondary",choice==="google"&&!c.remote?"Auch lokal löschen":label);
+      button.disabled=busy;
+      button.onclick=()=>{if(confirm(button.textContent+"?"))changeSync("resolve",{choice,id:c.local.id,version:sync.version});};
+      actions.append(button);
+    }
+    box.append(actions);
+    return box;
+  }));
+}
+
+async function refreshSync(action=null,extra={}){
+  clearTimeout(syncTimer);
+  const number=++requestNumber;
+  try{
+    const next=await (action?call("/calendar/google",{action,...extra}):call("/calendar/status"));
+    if(number!==requestNumber)return;
+    needsRefresh ||= sync.version !== undefined && next.version !== sync.version;
+    sync=next;
+    renderSync();
+    if (needsRefresh && !$("editor").open && !document.querySelector(".agenda input:focus")) {
+      needsRefresh = false;
+      await load();
+    }
+  }catch(error){
+    if (action) actionError = error.message;
+    $("sync-error").textContent=error.message;
+    $("sync-error").hidden=false;
+    $("sync-submit").disabled=false;
+    $("google").dataset.state="warn";
+  }finally{
+    if(number===requestNumber&&!document.hidden)syncTimer=setTimeout(()=>refreshSync(),sync.busy||(sync.connected&&sync.pending&&!sync.conflicts?.length)||$("google-panel").open?2200:30000);
+  }
+}
+function changeSync(action,params){
+  actionError = "";
+  $("sync-submit").disabled=true;
+  return refreshSync(action,params);
+}
+function openGoogle(){
+  actionError = "";
+  $("google-panel").showModal();
+  refreshSync();
+}
+$("google").onclick=openGoogle;
+$("sync-close").onclick=()=>$("google-panel").close();
+$("google-list").onchange=renderSync;
+$("check-client").onclick=async()=>{
+  await refreshSync();
+  if(!sync.configured)$("sync-state").textContent="Datei noch nicht gefunden. Ordner und Dateiendung prüfen.";
+};
+$("sync-submit").onclick=()=>changeSync($("sync-submit").dataset.action,{index:$("google-list").selectedIndex});
+$("disconnect").onclick=()=>{
+  if(confirm("Verbindung beenden? Gespeicherte Termine bleiben lokal erhalten."))changeSync("disconnect");
+};
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden){load();refreshSync();}
+  else clearTimeout(syncTimer);
 });
-// Back from the background: the list may have changed on the PC or the phone.
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) load();
-});
+refreshSync();
 
 load();

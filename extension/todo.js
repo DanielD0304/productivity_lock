@@ -48,7 +48,7 @@ const PLOCK_TODO = (() => {
     });
   }
 
-  const eventsOn = (iso, events) => events.filter((event) => event.date <= iso && (event.end || event.date) >= iso);
+  const eventsOn = (iso, events) => events.filter((event) => event.date <= iso && (event.last_day || event.end || event.date) >= iso);
 
   function ring(items, freshId) {
     const svg = document.createElementNS(SVG_NS, "svg");

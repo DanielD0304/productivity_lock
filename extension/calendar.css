@@ -1,0 +1,95 @@
+
+/* Calendar controls share the dashboard's warm palette and task rings. */
+.calendar-shell [hidden] { display: none !important; }
+.calendar-shell header > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cal-actions, .day-heading, .cal-views, .cal-find, .cal-share { display: flex; align-items: center; gap: 10px; }
+.cal-actions { flex: none; }
+.cal-actions #google { margin: 0; min-height: 44px; font-size: 14px; }
+.sync-light { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+[data-state="ok"] .sync-light { background: var(--go); }
+[data-state="warn"] .sync-light { background: var(--t-amber); }
+.cal-views { border-radius: 12px; padding: 3px; gap: 0; margin-right: 14px; background: var(--fill); }
+.cal-views button {
+  background: transparent; color: var(--ink-2); font-size: 13px; font-weight: 600;
+  min-height: 32px; border-radius: 9px; margin: 0; padding: 4px 14px;
+}
+.cal-views button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+.month-bar h2 { order: -1; letter-spacing: -.025em; }
+.month-grid .month-day[aria-pressed="true"], .week-row[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--go) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--go);
+}
+.week-row {
+  display: grid; grid-template-columns: minmax(84px, 16%) 1fr; gap: 10px; width: 100%; margin: 0; padding: 14px 20px;
+  min-height: 66px; background: var(--surface); color: var(--ink); border-radius: 0; border-top: 1px solid var(--hair);
+  text-align: left; font-size: 14px; font-weight: 500;
+}
+.week-row:hover { opacity: 1; background: var(--fill); }
+.week-row:focus-visible { outline-offset: -3px; }
+.week-date { font-weight: 650; }
+.week-date small { display: block; color: var(--go); }
+.week-items { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.week-event { border-left: 3px solid var(--tint); padding: 5px 10px; border-radius: 4px 8px 8px 4px;
+  background: color-mix(in srgb, var(--tint) 10%, var(--surface)); overflow-wrap: anywhere; white-space: pre-wrap; }
+.cal-find { padding: 14px 18px; border-top: 1px solid var(--hair); }
+.cal-find label, .task-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.cal-find input, .cal-find select { background: var(--fill); border: 0; margin: 0; min-width: 0; font-size: 14px; min-height: 38px; }
+.cal-find select { flex: 0 0 min(44%, 148px); max-width: 44%; }
+#find-results { padding: 0 18px 10px; }
+#find-summary { margin: 0; font-size: 13px; color: var(--ink-2); }
+#matches, #upcoming, #past { max-height: 55vh; overflow-y: auto; }
+#day { scroll-margin-top: 80px; }
+#day .day-heading h2, #google-panel .day-heading h2 { margin: 0; }
+.date-tile { background: color-mix(in srgb, var(--go) 12%, var(--surface)); color: var(--go);
+  width: 46px; height: 46px; display: grid; place-items: center; font-weight: 650; font-size: 23px; border-radius: 14px; }
+#day-caption { margin: 0; font-size: 14px; color: var(--ink-2); }
+#day-new, #sync-close { margin: 0 0 0 auto; width: 38px; height: 38px; font-size: 22px; background: var(--fill); border-radius: 50%; }
+.task-title { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--hair); display: flex; justify-content: space-between; }
+.calendar-shell .td-meta, .calendar-shell .td-body { overflow-wrap: anywhere; white-space: normal; }
+.calendar-shell .place { color: var(--go); }
+.calendar-shell .edit { flex: none; width: 34px; font-size: 18px; }
+#overlap { color: var(--t-amber); padding: 7px 12px; border-radius: 9px; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 14px; }
+.calendar-shell dialog { max-height: 90dvh; overflow: auto; }
+#google-panel { width: min(94vw, 560px); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+#google-panel ol { padding-left: 20px; }
+#google-panel li + li { margin-top: 10px; }
+#google-panel a { text-decoration: underline; text-underline-offset: 3px; color: var(--t-indigo); }
+#google-panel code { display: block; padding: 9px; margin: 8px 0; background: var(--fill); border-radius: 8px; }
+.calendar-shell .muted { font-size: 14px; color: var(--ink-2); }
+.calendar-shell .form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.calendar-shell .form-actions button { margin: 0; }
+.calendar-shell .cal-share { display: flex; color: var(--ink); }
+.cal-share input { margin: 0; width: 18px; height: 18px; accent-color: var(--go); }
+#delete-event { margin-right: auto; color: var(--t-rose); }
+.conflict { border-top: 1px solid var(--hair); margin-top: 16px; }
+.conflict button { font-size: 13px; padding: 8px 10px; }
+@container (max-width: 590px) {
+  .month-bar { flex-wrap: wrap; }
+  .month-bar h2 { font-size: 17px; }
+  .cal-views { width: 100%; order: 2; margin: 5px 0 0; }
+  .cal-views button { flex: 1; min-height: 36px; }
+  .cal-find { padding: 10px; gap: 6px; }
+  .cal-find select { padding-inline: 8px; }
+  .cal-find label { position: absolute; clip-path: inset(50%); }
+  .week-row { padding: 12px; }
+}
+@media (max-width: 700px) {
+  .calendar-shell > header { flex-wrap: wrap; align-items: stretch; gap: 12px; }
+  .cal-actions { width: 100%; gap: 6px; }
+  .cal-actions #google, .cal-actions #add { padding-inline: 9px; font-size: 14px; flex: 1; }
+  .calendar-shell input, .calendar-shell select { font-size: 16px; }
+  .calendar-shell .form-grid > div, .calendar-shell .form-grid input { min-width: 0; }
+}
+
+#day-events .td-count { width: 52px; font-size: 13px; font-variant-numeric: tabular-nums; }
+#sync-policy { margin-top: 16px; }
+#editor .form-actions { margin-top: 18px; }
+@media (min-width: 370px) and (max-width: 560px) {
+  #editor .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+  #editor .form-grid input:not([type="checkbox"]), #editor select { padding-inline: 7px; }
+  #editor .form-grid label { font-size: 12px; }
+}
+@container (max-width: 315px) {
+  .cal-find { flex-direction: column; }
+  .cal-find select { max-width: 100%; width: 100%; flex: auto; }
+}

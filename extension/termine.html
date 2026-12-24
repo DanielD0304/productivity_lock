@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="pages.css">
   <link rel="stylesheet" href="todo.css">
+  <link rel="stylesheet" href="calendar.css">
 </head>
 <body>
   <header class="topbar">
@@ -24,36 +25,54 @@
     </a>
     <nav class="nav" id="nav" aria-label="Bereiche"></nav>
   </header>
-  <div class="page">
+  <div class="page calendar-shell">
     <header>
       <div>
-        <h1>Termine</h1>
+        <h1>Kalender</h1>
         <p class="summary" id="summary">Wird geladen …</p>
       </div>
+      <div class="cal-actions">
+      <button type="button" class="secondary" id="google"><span class="sync-light"></span><span id="sync-label">Google Kalender</span></button>
       <button type="button" id="add" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>Neuer Termin</button>
+      </div>
       <p class="error" id="load-error" hidden></p>
     </header>
 
     <main class="calendar-page" id="content" hidden>
       <section class="planner" aria-label="Kalender">
         <div class="month-bar">
+          <div class="cal-views"><button type="button" id="month-view" aria-pressed="true">Monat</button>
+            <button type="button" id="week-view" aria-pressed="false">Woche</button></div>
           <h2 id="month-label" aria-live="polite"></h2>
           <button class="td-btn" id="month-today" type="button">Heute</button>
           <button class="td-btn month-step" id="month-prev" type="button" aria-label="Voriger Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
           <button class="td-btn month-step" id="month-next" type="button" aria-label="Nächster Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
         </div>
         <div class="td-calendar month-grid" id="calendar" role="group" aria-labelledby="month-label"></div>
+        <div id="week-grid" hidden></div>
+        <div class="cal-find">
+          <label for="find-event">Termine suchen</label>
+          <input type="search" id="find-event" placeholder="Titel, Ort oder Notiz" autocomplete="off">
+          <select id="filter-kind" aria-label="Nach Art filtern"><option value="">Alle Arten</option></select>
+        </div>
+        <div id="find-results" hidden><p id="find-summary" role="status"></p><ul class="td-list" id="matches"></ul></div>
       </section>
 
       <div class="agenda">
         <section class="card" id="day" aria-labelledby="day-title">
-          <h2 id="day-title" aria-live="polite"></h2>
+          <div class="day-heading">
+            <div class="date-tile" id="day-stamp"></div>
+            <div><h2 id="day-title" aria-live="polite"></h2><p id="day-caption"></p></div>
+            <button class="td-btn" type="button" id="day-new" aria-label="Termin am ausgewählten Tag anlegen">+</button>
+          </div>
+          <ul class="td-list" id="day-events"></ul>
+          <div id="overlap" role="status" hidden></div>
+          <div class="task-title">To-dos <span id="task-count"></span></div>
           <form class="td-add" id="day-add">
             <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">
             <button class="td-btn td-plus" type="submit" aria-label="To-do hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
             <p class="td-error" role="alert" hidden></p>
           </form>
-          <ul class="td-list" id="day-events"></ul>
           <ul class="td-list" id="day-todos"></ul>
           <p class="td-empty" id="day-empty">Nichts eingetragen.</p>
         </section>
@@ -84,6 +103,29 @@
       </section>
     </main>
 
+    <dialog id="google-panel" aria-labelledby="sync-title">
+      <div class="day-heading"><h2 id="sync-title">Google Kalender</h2><button class="td-btn" id="sync-close" aria-label="Schließen">×</button></div>
+      <p class="muted" id="sync-state" role="status"></p>
+      <p class="error" id="sync-error" role="alert" hidden></p>
+      <div id="setup-steps" hidden>
+        <ol>
+          <li>In der <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud Console</a> ein Projekt erstellen und die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">Google Calendar API</a> aktivieren.</li>
+          <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google Auth Platform</a> App-Name und Kontakt einrichten. Für ein privates Konto „Extern“ und unter „Zielgruppe“ das eigene Konto als Testnutzer wählen.</li>
+          <li>Unter „Datenzugriff“ die Berechtigungen <b>calendar.calendarlist.readonly</b> und <b>calendar.events.owned</b> zulassen. Unter <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Clients</a> einen OAuth-Client vom Typ „Desktop-App“ erstellen.</li>
+          <li>Die heruntergeladene JSON-Datei als <b>google-desktop.json</b> im folgenden Ordner ablegen. Bei Bedarf den Ordner im Explorer anlegen.
+            <code>%LOCALAPPDATA%\ProductivityLock</code>Diese Datei privat halten.</li>
+        </ol>
+        <button id="check-client" class="secondary" type="button">Konfiguration prüfen</button>
+      </div>
+      <p class="muted" id="sync-policy">Übertragen werden Titel, Ort und Zeiten. Notizen und To-dos bleiben lokal. Google-Termine sind auch auf gekoppelten Geräten sichtbar. Nach einem Neustart von Prod Lock erneut anmelden.</p>
+      <div id="sync-options" hidden>
+        <label for="google-list">Eigener Kalender</label><select id="google-list"></select>
+        <p id="preview-text" class="muted"></p>
+      </div>
+      <div class="form-actions"><button class="secondary" type="button" id="disconnect" hidden>Trennen</button>
+        <button id="sync-submit" type="button" hidden>Google verbinden</button></div>
+      <div id="conflicts"></div>
+    </dialog>
     <dialog id="editor" aria-labelledby="editor-title">
       <h2 id="editor-title">Neuer Termin</h2>
       <form id="form" class="form-grid">
@@ -96,26 +138,37 @@
           <input id="t-date" type="date" required>
         </div>
         <div>
-          <label for="t-time">Uhrzeit (optional)</label>
+          <label for="t-time">Startzeit (optional)</label>
           <input id="t-time" type="time">
         </div>
         <div>
-          <label for="t-end">Bis (optional)</label>
+          <label for="t-end">Enddatum (optional)</label>
           <input id="t-end" type="date">
+        </div>
+        <div>
+          <label for="t-until">Endzeit (optional)</label>
+          <input id="t-until" type="time">
         </div>
         <div>
           <label for="t-kind">Art</label>
           <select id="t-kind"></select>
         </div>
         <div>
-          <label for="t-note">Notiz (optional)</label>
+          <label for="t-location">Ort (optional)</label>
+          <input id="t-location" maxlength="500" autocomplete="off">
+        </div>
+        <div class="wide">
+          <label for="t-note">Private Notiz (optional)</label>
           <input id="t-note" maxlength="300" autocomplete="off">
         </div>
         <div class="wide">
+          <label class="cal-share" id="share-row" hidden><input type="checkbox" id="t-sync"> <span id="share-text">Mit Google synchronisieren</span></label>
+          <p class="muted" id="share-info" hidden>Nur Titel, Ort und Zeiten werden synchronisiert. Ohne Startzeit ist der Termin ganztägig. Bei Startzeit bitte auch die Endzeit eintragen. Zeiten gelten am PC.</p>
           <p class="error" id="form-error" role="alert" hidden></p>
           <div class="form-actions">
+            <button type="button" class="danger quiet" id="delete-event" hidden>Löschen</button>
             <button type="button" id="cancel" class="secondary">Abbrechen</button>
-            <button type="submit">Hinzufügen</button>
+            <button id="save-event" type="submit">Hinzufügen</button>
           </div>
         </div>
       </form>
