@@ -239,6 +239,8 @@ def build_tasks(config, day=None):
             continue
         if holiday and task.get("skip_holidays"):
             continue
+        if holiday and "holiday_tasks" in config and task["id"] not in config["holiday_tasks"]:
+            task["holiday_free"] = True
         tasks.append(task)
     _exclude_shared_decks(tasks)
     ids = [task["id"] for task in tasks]
@@ -260,9 +262,22 @@ def _holidays(config):
         raise ValueError("holidays sind Daten wie 2026-12-25") from None
 
 
+def _check_holiday_tasks(config):
+    """holiday_tasks names the only tasks that block on holidays; a typo would silently free a task."""
+    names = config.get("holiday_tasks", [])
+    if not isinstance(names, list):
+        raise ValueError("holiday_tasks ist eine Liste von Aufgaben-IDs")
+    known = {definition["id"] for definition in _base_definitions(config) + config.get("custom_tasks", [])}
+    known |= {task["id"] for phase in config.get("phases", []) for task in phase.get("tasks", [])}
+    for task_id in names:
+        if task_id not in known:
+            raise ValueError(f"Unbekannte Aufgabe {task_id} in holiday_tasks")
+
+
 def validate_config(config):
     """Builds every phase once, so a broken phase fails at start and not weeks later at 4 a.m."""
     _holidays(config)
+    _check_holiday_tasks(config)
     build_tasks(config)
     for phase in config.get("phases", []):
         try:
@@ -495,6 +510,8 @@ class LockService:
             result = self._timer_status(task, today)
         if task.get("per_week"):
             result = self._weekly_status(task, today, result)
+        if task.get("holiday_free") and not result["done"] and not result.get("optional"):
+            result = {**result, "optional": True, "detail": "Heute frei (Feiertag)"}
         joker = self._joker_status(task["id"], today)
         excused = not result["done"] and not result.get("optional") and joker["active"]
         if excused:

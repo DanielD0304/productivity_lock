@@ -43,7 +43,7 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
 | Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
 | Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
-| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind |
+| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind. Vom 5. bis 17. 1. 2027 nicht, ab 18. 1. montags bis donnerstags 1 Stunde (siehe „Phasen“) |
 | Wochenreview | `/wochenreview` am Sonntag (`wochenreview.weekday`). Verpasst, bleibt es Pflicht, bis du es nachholst. Sonst steht es nicht auf der Liste |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
@@ -96,7 +96,11 @@ Jede eigene Aufgabe kann außerdem haben:
 - `weekdays`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`).
 - `skip_holidays`: `true` nimmt die Aufgabe an den Tagen unter `holidays` von der Liste. `holidays` steht oben in
   `config.json` als Liste von Daten wie `"2026-12-25"`. Eingetragen sind die bundesweiten Feiertage in Deutschland bis
-  Neujahr, danach die norwegischen.
+  Neujahr, danach die norwegischen, weil das Semester in Kongsberg ist.
+  Dazu kommen Heiligabend und Silvester.
+- `holiday_tasks` steht ebenfalls oben in `config.json` und nennt die IDs der Aufgaben, die an `holidays` sperren, hier
+  Anki und Pimsleur. Alle anderen sind dann „Heute frei“: Du kannst sie machen, und sie zählen fürs Wochenziel, aber sie
+  sperren nicht. Ohne `holiday_tasks` sperren an Feiertagen alle Aufgaben ohne `skip_holidays`.
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
 - nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.
@@ -127,15 +131,16 @@ Jede Phase steht für sich und baut auf den Aufgaben ohne Phase auf, nicht auf d
 - `override`: Werte einzelner Aufgaben ändern, etwa `{"reading": {"minutes": 30}}` oder `{"anki": {"cards": 100}}`.
   `id` und `type` lassen sich nicht ändern.
 
-Eingetragen sind drei Phasen für Norwegisch:
+Eingetragen sind vier Phasen:
 
-| Ab | Phase | Zusätzlich | Weg |
+| Ab | Phase | Zusätzlich oder geändert | Weg |
 | --- | --- | --- | --- |
 | 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat, Lernchat, Selbststudium |
 | 14. 12. 2026 | Intensiv mit Lernchat | wie Intensiv, dazu wieder Lernchat und Selbststudium | Sprachchat |
-| 5. 1. 2027 | Erhaltung | Anki Norwegisch (15 Min), Norwegisch frei (15-Min-Timer, dann was gemacht), Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer). Sprachchat nur noch Norwegisch, 3 pro Woche | – |
+| 5. 1. 2027 | Ankommen (Umzug und erste Intensivwoche) | Anki Norwegisch (15 Min). Sprachchat nur noch Norwegisch, 2 pro Woche | Lernchat, Selbststudium, LeetCode, Projekt, Paper |
+| 18. 1. 2027 | Semester | Anki Norwegisch (15 Min), Pimsleur, Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer, 3 pro Woche). Selbststudium 1 Stunde, montags bis donnerstags, für die Kurse in Kongsberg. Sprachchat Norwegisch 3, Projekt 2, Paper 2 pro Woche | Lernchat |
 
-Anki, LeetCode und Lesen laufen in allen Phasen unverändert weiter. Ab 5. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
+Anki und Lesen laufen in allen Phasen unverändert weiter. Ab 18. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
 Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `pimsleur`), bleibt auch ihr Joker der Woche
 verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
@@ -162,7 +167,7 @@ Lernseite muss auch in die Erweiterung:** in `host_permissions` in `manifest.jso
 
 ## Lernchat, Sprachchat und Wochenreview
 
-Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat zweimal pro Woche (ab 14. 12.), Sprachchat fünfmal, das Wochenreview sonntags. Du startest sie mit dem Knopf an der Aufgabe auf der
+Drei Aufgaben, jede ein kurzer Chat mit Claude: Lernchat zweimal pro Woche (ab 14. 12., ab 5. 1. 2027 pausiert), Sprachchat fünfmal, das Wochenreview sonntags. Du startest sie mit dem Knopf an der Aufgabe auf der
 Checkliste. Er öffnet in der Claude-App eine neue Code-Sitzung im Projektordner, mit `/lernchat` bzw. `/sprachchat`
 schon im Eingabefeld. Die App fragt jedes Mal kurz, ob sie den Ordner nutzen darf, danach drückst du Enter. Die Skills
 laufen mit Sonnet (`model: sonnet` im Skill), das schont das Nutzungslimit deines Abos.
@@ -202,9 +207,9 @@ Einstellungen in `config.json` unter `lernchat`, `sprachchat` und `wochenreview`
 Pausieren: `"paused": true` beim Chat eintragen und den Dienst neu starten.
 
 Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat": {"per_week": 3, "languages": {"no":
-"Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat dreimal pro Woche Norwegisch für den
-Alltag. Englisch, Spanisch und Chinesisch laufen dann über Anki weiter. `scripts/chat.py` liest dieselbe Phase wie die
-Checkliste.
+"Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat Norwegisch für den Alltag, erst zweimal,
+ab 18. 1. dreimal pro Woche. Englisch, Spanisch und Chinesisch laufen dann über Anki weiter (Chinesisch ab 18. 1.
+auch über HelloChinese). `scripts/chat.py` liest dieselbe Phase wie die Checkliste.
 
 - **Wochenreview** (`/wochenreview`): Rückblick auf die Woche und 3 bis 5 Vorhaben für die nächste. Claude liest dazu
   die Checkliste der Woche, deine Notizen, die Chats und `data/kontext.md`. In diese Datei schreibst du, was gerade
@@ -308,11 +313,11 @@ Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Sa
 Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
 1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
 
-Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App auf
+Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App oben rechts unter **Einstellungen** auf
 **Synchronisieren** tippst oder eine gesperrte App öffnest. Ist der Tag dann erledigt, geht die App gleich wieder auf.
 
 Updates holt sich die App selbst: Nach `android\gradlew.bat -p android assembleRelease` am PC tippst du in der App auf
-**Update**. Sie lädt die neue Version vom PC, Android fragt vor der Installation nach. Beim ersten Mal musst du
+**Einstellungen → Nach Update suchen**. Sie lädt die neue Version vom PC, Android fragt vor der Installation nach. Beim ersten Mal musst du
 erlauben, dass Productivity Lock Apps installieren darf.
 
 1. Tailscale auf PC und Handy installieren und mit demselben Konto anmelden.
@@ -353,7 +358,7 @@ Die Sperre ist eine Hürde, keine Festung. Sie lässt sich umgehen, indem du die
 Browser oder das Handy nutzt oder `data/state.json` bearbeitest. Die LeetCode-Prüfung nutzt eine inoffizielle
 öffentliche Schnittstelle. Fällt sie aus, bleibt die Sperre aktiv.
 
-- **Pimsleur und „Norwegisch frei“ sind Selbstnachweise.** Pimsleur hat keine Schnittstelle. Der Dienst sieht nur, dass
+- **Pimsleur und HelloChinese sind Selbstnachweise.** Sie haben keine Schnittstelle. Der Dienst sieht nur, dass
   der Timer abgelaufen ist und du eine Lektionsnummer eingetragen hast, nicht ob du zugehört hast.
 - **Browser-Zeit misst Anwesenheit, nicht Lernen.** Sie sieht, dass die Seite vorne war und du am Rechner warst. Ein
   Tab, der Ton abspielt, zählt auch ohne Eingabe. Am Handy, in anderen Browsern oder ohne Erweiterung zählt nichts.

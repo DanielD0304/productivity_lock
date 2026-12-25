@@ -99,33 +99,53 @@
     },
     {
       "from": "2027-01-05",
-      "name": "Erhaltung",
+      "name": "Ankommen",
+      "disable": ["lernchat", "selbststudium", "leetcode", "projekt", "paper"],
       "override": {
-        "sprachchat": { "per_week": 3, "languages": { "no": "Norwegisch" } }
+        "sprachchat": { "per_week": 2, "languages": { "no": "Norwegisch" } }
+      },
+      "tasks": [
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 }
+      ]
+    },
+    {
+      "from": "2027-01-18",
+      "name": "Semester",
+      "disable": ["lernchat"],
+      "override": {
+        "sprachchat": { "per_week": 3, "languages": { "no": "Norwegisch" } },
+        "selbststudium": {
+          "minutes": 60, "weekdays": ["mo", "di", "mi", "do"],
+          "prompt": "Welcher Kurs, und was sitzt jetzt?"
+        },
+        "projekt": { "per_week": 2 },
+        "paper": { "per_week": 2 }
       },
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 },
         {
-          "id": "norsk_frei", "title": "Norwegisch frei", "type": "timer", "minutes": 15, "min_note_chars": 10,
-          "prompt": "Was hast du gemacht?"
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
+          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
+          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
         },
         {
           "id": "anki_zh", "title": "Anki Chinesisch", "type": "anki",
           "decks": ["Sprachen::HSK Chinesisch (Stufe 1+2)"], "minutes": 10
         },
         {
-          "id": "hellochinese", "title": "HelloChinese", "type": "timer", "minutes": 15, "min_note_chars": 1,
-          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
+          "id": "hellochinese", "title": "HelloChinese", "type": "timer", "minutes": 15, "per_week": 3,
+          "min_note_chars": 1, "prompt": "Welche Lektion?", "note_pattern": "\\d+",
           "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 12."
         }
       ]
     }
   ],
   "holidays": [
-    "2026-12-25", "2026-12-26", "2027-01-01",
+    "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01",
     "2027-03-25", "2027-03-26", "2027-03-29", "2027-05-01", "2027-05-06", "2027-05-17",
-    "2027-12-25", "2027-12-26"
+    "2027-12-24", "2027-12-25", "2027-12-26", "2027-12-31"
   ],
+  "holiday_tasks": ["anki", "anki_no", "anki_zh", "pimsleur"],
   "reminders": ["19:00", "21:30"],
   "blocked_processes": [
     "LeagueClient.exe",

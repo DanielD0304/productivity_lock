@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "extension/termine.html"
+        ],
+        "createdAt": "2026-12-19T16:43:31.528Z",
+        "reason": "Agent: measured planner content in Chromium at 390, 1280 and 1920 px. Month header and calendar cells supply at least 14 px outer text clearance. Editor uses 18-32 px computed padding."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "georgia",
+        "files": [
+          "extension/news.css"
+        ],
+        "createdAt": "2026-12-19T16:43:31.636Z",
+        "reason": "Agent: Georgia is intentional for the lead headline in AI News only. It differentiates the editorial headline from Host Grotesk navigation and body text."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "extension/papers.html"
+        ],
+        "createdAt": "2026-12-19T18:24:17.319Z",
+        "reason": "Codex verified the Lesenetz dialog header intentionally spans the dialog. Content is inset 38.9px at 1366px and 18.5px at 390px."
+      }
+    ]
+  }
+}

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Light by default, dark under values-night: the WebView's prefers-color-scheme follows this. -->
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F1E5</item>
+        <item name="android:colorAccent">#29231E</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
 </resources>

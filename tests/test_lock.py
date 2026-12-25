@@ -985,6 +985,31 @@ class WeeklyTaskTest(ServiceBase):
         other = {**config, "custom_tasks": [{**task, "skip_holidays": False}]}
         self.assertIn("studium", [t["id"] for t in build_tasks(other, dt.date(2026, 12, 25))])
 
+    def test_only_holiday_tasks_block_on_holidays(self):
+        tasks = [{"id": "pimsleur", "title": "Pimsleur", "type": "check"},
+                 {"id": "paper", "title": "Paper", "type": "check"},
+                 {"id": "projekt", "title": "Projekt", "type": "check", "per_week": 7}]
+        config = {**CONFIG, "custom_tasks": tasks, "holidays": ["2026-10-26"], "holiday_tasks": ["anki", "pimsleur"]}
+        self.clock = Clock(dt.datetime(2026, 10, 26, 12))
+        service = LockService(config, tempfile.mkdtemp(), clock=self.clock,
+                              anki_check=lambda now, task: {"done": True, "detail": "120", "error": None},
+                              leetcode_check=lambda user, start: {"done": False, "detail": "offen", "error": None})
+        status = service.status(network=False)
+        blocking = [key for key, item in status["checks"].items() if not item["done"] and not item.get("optional")]
+        self.assertEqual(blocking, ["pimsleur"])
+        self.assertEqual(status["checks"]["paper"]["detail"], "Heute frei (Feiertag)")
+        service.finish_task("pimsleur", "Lektion 4")
+        self.assertTrue(service.status(network=False)["unlocked"])
+        service.finish_task("projekt", "trotzdem gemacht")
+        self.assertIn("1/7 diese Woche", self.check(service, "projekt")["detail"])
+        self.clock.value = dt.datetime(2026, 10, 27, 12).timestamp()
+        self.assertFalse(service.status(network=False)["unlocked"])
+        self.assertFalse(self.check(service).get("optional"))
+
+    def test_unknown_holiday_task_fails_at_start(self):
+        with self.assertRaises(ValueError):
+            validate_config({**CONFIG, "holiday_tasks": ["pimsler"]})
+
     def test_bad_holidays_fail_at_start(self):
         with self.assertRaises(ValueError):
             validate_config({**CONFIG, "holidays": ["25.12.2026"]})

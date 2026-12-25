@@ -121,3 +121,85 @@
   .nav a[aria-current="page"]::after { display: none; }
   .nav svg { width: 23px; height: 23px; }
 }
+
+/* Only the Android host advertises the app menu. Older APKs keep their toolbar. */
+.android-lock .topbar-end { gap: 6px; }
+.android-lock .brand-name { display: inline; }
+.android-lock .brand:has(.state) .brand-name { display: none; }
+.android-lock .state { margin: 0; color: var(--ink); font-size: 14px; }
+.android-lock .state::before { width: 7px; height: 7px; }
+.android-lock #refresh, #app-options, #app-menu .app-heading button {
+  display: grid; place-items: center; padding: 0; margin: 0; width: 44px; height: 44px;
+  min-height: 44px; background: var(--fill); color: var(--ink); border: none; border-radius: 50%;
+}
+#app-options svg, #app-menu svg {
+  width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#app-menu {
+  box-sizing: border-box; position: fixed; inset: auto 0 0; margin: 0 auto; border: 0;
+  border-radius: 26px 26px 0 0; width: min(100%, 520px); max-width: 100%; max-height: 90dvh;
+  background: var(--surface); color: var(--ink); overscroll-behavior: contain;
+  padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); font: 550 16px/1.35 var(--font);
+}
+#app-menu::backdrop { background: rgb(9 9 15 / .48); }
+.android-lock body:has(#app-menu[open]) { overflow: hidden; }
+#app-menu .app-heading, #app-menu .app-theme, #app-menu a {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+#app-menu h2 { font-size: 23px; margin: 0; letter-spacing: -.03em; }
+#app-menu .app-theme { flex-wrap: wrap; padding: 22px 0; margin-bottom: 6px; border-bottom: 1px solid var(--hair); }
+#app-menu .theme-switch button { width: 44px; height: 44px; }
+#app-menu .theme-switch svg { width: 19px; height: 19px; }
+#app-menu a { min-height: 56px; justify-content: start; color: var(--ink); text-decoration: none; gap: 16px; }
+#app-menu a svg { color: var(--ink-2); }
+#app-menu a:active { color: var(--t-indigo); }
+@media (prefers-reduced-motion: no-preference) {
+  #app-menu[open] { animation: menu-up 230ms var(--ease); }
+  @keyframes menu-up { from { transform: translateY(36px); opacity: 0; } }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+  .android-lock .brand-name { display: none; }
+}
+@media (max-width: 640px) {
+  .android-lock .topbar { min-height: 66px; }
+  .android-lock .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+  .android-lock .topbar::after { display: none; }
+  .android-lock .nav {
+    padding: 6px 6px calc(7px + env(safe-area-inset-bottom)); background: var(--surface);
+    border-top: 1px solid var(--hair); box-shadow: 0 -8px 24px rgb(0 0 0 / .035);
+  }
+  .android-lock .nav a { min-height: 56px; gap: 3px; padding: 0; font-size: 12px; }
+  .android-lock .nav svg { width: 56px; height: 31px; padding: 5px 16px; border-radius: 22px; }
+  .android-lock .nav a[aria-current] svg { background: var(--ink); color: var(--on-ink); }
+  .android-lock .nav a:active svg { transform: scale(.92); }
+  .android-lock .page, .android-lock .layout { padding-top: 0; margin-top: 12px; }
+  .android-lock .page > header:not(.atlas) h1 { font-size: 32px; }
+  .android-lock .page > header:has(#add) { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; }
+  .android-lock .page > header:has(#add) > div { display: contents; }
+  .android-lock .page > header:has(#add) h1 { margin: 0; }
+  .android-lock #add { grid-area: 1 / 2; }
+  .android-lock .page > header:has(#add) :is(.summary, .sync-line, .sync-errors, .error) { grid-column: 1 / -1; }
+  .android-lock .sync-line { margin-top: 0; gap: 0 10px; }
+  .android-lock .sync-line #sync-now { padding-inline: 0; min-height: 36px; }
+  .android-lock #sections {
+    position: sticky; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0;
+  }
+  .android-lock #sections a { flex: none; padding: 13px 0; }
+  .android-lock .news-card { scroll-margin-top: 58px; }
+  .android-lock .day-nav { width: 100%; justify-content: space-between; }
+  .android-lock .day-nav select { flex: 1; text-align: center; }
+  .android-lock .hero { gap: 18px; padding-block: 4px; }
+  .android-lock .tasks { border-radius: 20px; }
+  .android-lock .task { padding-block: 15px; }
+  .android-lock .controls .actions { gap: 8px; }
+  .android-lock .joker-open { background: var(--fill); padding-inline: 14px; }
+  .android-lock .task-title { letter-spacing: -.02em; }
+  .android-lock .today-head { margin-top: 22px; }
+  .android-lock .btn { min-height: 44px; }
+  .android-lock .page > .atlas { border-radius: 20px; }
+  .android-lock .library .lines { scroll-snap-type: x proximity; scrollbar-width: none; }
+  .android-lock .line-tile { flex-basis: 158px; scroll-snap-align: center; }
+  .android-lock .arrow { width: 44px; height: 44px; min-height: 44px; }
+  .android-lock .switch-title select { width: 100%; min-height: 44px; }
+}

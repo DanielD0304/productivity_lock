@@ -305,7 +305,7 @@
           "id": "xgboost",
           "stage": 1,
           "lane": "ml",
-          "why": "Hier steht, was Gradient Boosting im Inneren tut.",
+          "why": "Dein Live-Modell im Tennis-Projekt ist gbdt. Hier steht, was Gradient Boosting im Inneren tut.",
           "related": []
         },
         {
@@ -319,14 +319,14 @@
           "id": "transformer",
           "stage": 1,
           "lane": "ml",
-          "why": "Der Ursprung der Architektur, die viele Sprachmodelle nutzt. Umsteigen zur Linie Sprachmodelle.",
+          "why": "Der Ursprung der Architektur, die dein Tennis-Transformer und jedes LLM nutzt. Umsteigen zur Linie Sprachmodelle.",
           "related": []
         },
         {
           "id": "tabular",
           "stage": 1,
           "lane": "ml",
-          "why": "Erklärt, warum Bäume auf Tabellen gewinnen.",
+          "why": "Erklärt, warum der Transformer im Tennis-Projekt Legacy wurde und Bäume auf Tabellen gewinnen.",
           "related": []
         }
       ]
@@ -391,7 +391,7 @@
           "id": "flash",
           "stage": 1,
           "lane": "llm",
-          "why": "Attention schneller durch Rücksicht auf den Speicher der GPU.",
+          "why": "Attention schneller durch Rücksicht auf den Speicher der GPU. Passt zu deinem Blick in llama.cpp.",
           "related": []
         },
         {
@@ -456,7 +456,7 @@
           "id": "pluribus",
           "stage": 1,
           "lane": "poker",
-          "why": "Sechs Spieler am Tisch. Erstaunlich wenig Rechenaufwand.",
+          "why": "Sechs Spieler am Tisch, wie in deiner 6-max-Roadmap. Erstaunlich wenig Rechenaufwand.",
           "related": []
         },
         {
@@ -493,7 +493,7 @@
           "id": "fama",
           "stage": 1,
           "lane": "markt",
-          "why": "Die Hypothese, gegen die ein Prognosemodell antritt. Schwache, halbstarke und starke Form.",
+          "why": "Die Hypothese, gegen die dein Tennis-Projekt antritt. Schwache, halbstarke und starke Form.",
           "related": []
         },
         {
@@ -507,7 +507,7 @@
           "id": "predmarkets",
           "stage": 1,
           "lane": "markt",
-          "why": "Warum Marktpreise oft gute Wahrscheinlichkeiten sind.",
+          "why": "Warum Marktpreise oft gute Wahrscheinlichkeiten sind. Passt zu Polymarket und Kalshi im Projekt.",
           "related": []
         },
         {
@@ -521,21 +521,21 @@
           "id": "scoring",
           "stage": 1,
           "lane": "markt",
-          "why": "Warum Log-Loss und Brier ehrlich messen.",
+          "why": "Warum Log-Loss und Brier ehrlich messen. Theorie hinter deinem Gap zum Markt.",
           "related": []
         },
         {
           "id": "goat",
           "stage": 1,
           "lane": "markt",
-          "why": "Vergleicht Elo, Punkt- und Regressionsmodelle für Tennis.",
+          "why": "Vergleicht Elo, Punkt- und Regressionsmodelle für Tennis. Direkt dein Thema.",
           "related": []
         },
         {
           "id": "overfit",
           "stage": 1,
           "lane": "markt",
-          "why": "Wie wahrscheinlich ein guter Backtest nur Glück ist.",
+          "why": "Wie wahrscheinlich ein guter Backtest nur Glück ist. Die Begründung für deinen Holdout 2025 bis 2026.",
           "related": []
         }
       ]
@@ -558,7 +558,7 @@
           "id": "metropolis",
           "stage": 1,
           "lane": "sampling",
-          "why": "Der Ursprung von MCMC. Ein kurzer historischer Einstieg.",
+          "why": "Der Ursprung von MCMC. Historisch, kurz, und Stoff deiner Sampling-Prüfung.",
           "related": []
         },
         {
@@ -623,7 +623,7 @@
           "id": "habits",
           "stage": 1,
           "lane": "lernen",
-          "why": "Wie lange es wirklich dauert, bis etwas automatisch läuft.",
+          "why": "Wie lange es wirklich dauert, bis etwas automatisch läuft. Die Studie hinter deiner Checkliste.",
           "related": []
         },
         {

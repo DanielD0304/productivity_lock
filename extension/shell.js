@@ -5,6 +5,7 @@ const PLOCK = (() => {
   const served = location.protocol.startsWith("http");
   const api = served ? location.origin : PC;
   const onPhone = served && !["127.0.0.1", "localhost"].includes(location.hostname);
+  const android = served && navigator.userAgent.includes("ProductivityLock/2");
   const PAGES = [
     { path: "/", label: "Heute", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 5-5.4"/>' },
     { path: "/papers", label: "Lesepfad", icon: '<circle cx="7" cy="5.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18.5" r="2"/><path d="M8.8 6.6l5.4 4M14.3 13.1l-4.6 4.2"/>' },
@@ -89,6 +90,7 @@ const PLOCK = (() => {
           // Storage blocked: the choice holds until the page reloads.
         }
         select(choice);
+        if (android) location.href = "plock-app://appearance";
       });
       button.addEventListener("keydown", (event) => {
         const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
@@ -102,8 +104,36 @@ const PLOCK = (() => {
     select(document.documentElement.dataset.theme || "system");
   }
 
+  function renderAppMenu(bar) {
+    document.documentElement.classList.add("android-lock");
+    const end = bar.querySelector(".topbar-end");
+    end.insertAdjacentHTML("beforeend", `
+      <button id="app-options" type="button" aria-label="App-Einstellungen" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+      </button>`);
+    const sheet = document.createElement("dialog");
+    sheet.id = "app-menu";
+    sheet.setAttribute("aria-labelledby", "app-heading");
+    sheet.innerHTML = `
+      <div class="app-heading"><h2 id="app-heading">Einstellungen</h2>
+        <button type="button" aria-label="Schließen" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="app-theme">Darstellung</div>
+      <a href="plock-app://sync"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>Synchronisieren</a>
+      <a href="plock-app://update"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Nach Update suchen</a>
+      <a href="plock-app://connection"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>PC-Verbindung</a>`;
+    sheet.querySelector(".app-theme").append(end.querySelector(".theme-switch"));
+    document.body.append(sheet);
+    end.querySelector("#app-options").onclick = () => sheet.showModal();
+    sheet.querySelector(".app-heading button").onclick = () => sheet.close();
+    sheet.addEventListener("click", event => {
+      if (event.target.closest("a") || (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top)) sheet.close();
+    });
+  }
+
   const bar = document.querySelector(".topbar");
   if (bar) renderThemeSwitch(bar);
+  if (bar && android) renderAppMenu(bar);
   const nav = document.getElementById("nav");
   if (nav) renderNav(nav);
   return { api, onPhone, copyText };
