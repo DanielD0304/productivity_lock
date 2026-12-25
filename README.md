@@ -99,8 +99,8 @@ Jede eigene Aufgabe kann außerdem haben:
   Neujahr, danach die norwegischen, weil das Semester in Kongsberg ist.
   Dazu kommen Heiligabend und Silvester.
 - `holiday_tasks` steht ebenfalls oben in `config.json` und nennt die IDs der Aufgaben, die an `holidays` sperren, hier
-  Anki und Pimsleur. Alle anderen sind dann „Heute frei“: Du kannst sie machen, und sie zählen fürs Wochenziel, aber sie
-  sperren nicht. Ohne `holiday_tasks` sperren an Feiertagen alle Aufgaben ohne `skip_holidays`.
+  `anki`, `anki_no`, `anki_zh` und `pimsleur`. Alle anderen sind dann „Heute frei“: Du kannst sie machen, und sie zählen
+  fürs Wochenziel, aber sie sperren nicht. Ohne `holiday_tasks` sperren an Feiertagen alle Aufgaben ohne `skip_holidays`.
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
 - nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.

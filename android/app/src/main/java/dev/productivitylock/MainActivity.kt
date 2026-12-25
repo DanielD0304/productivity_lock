@@ -40,7 +40,14 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyTheme(systemNight)
-        handle(intent)
+        val draft = savedInstanceState?.getStringArray(SETUP_DRAFT)
+        if (draft == null) handle(intent) else showSetup(draft[0], draft[1])
+    }
+
+    // Rotating rebuilds the activity: keep the connection screen and what was typed into it.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (editingConnection) outState.putStringArray(SETUP_DRAFT, setupDraft())
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -200,7 +207,8 @@ class MainActivity : Activity() {
     }
 
     private var editingConnection = false
-    private fun showSetup() {
+    private var setupDraft: () -> Array<String> = { emptyArray() }
+    private fun showSetup(addressText: String = StatusStore.address(this), tokenText: String = "") {
         editingConnection = true
         releaseWebView()
         fun field(example: String, type: Int) = EditText(this).apply {
@@ -217,8 +225,10 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(18) }
         }
         val address = field("100.x.y.z:47616", InputType.TYPE_TEXT_VARIATION_URI)
-        address.setText(StatusStore.address(this))
+        address.setText(addressText)
         val token = field("Token einfügen", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        token.setText(tokenText)
+        setupDraft = { arrayOf(address.text.toString(), token.text.toString()) }
         showPage("Mit dem PC verbinden", "Starte Tailscale auf beiden Geräten. Führe am PC im Projektordner " +
             "„python -m app.phone“ aus und scanne den QR-Code mit der Handykamera.") {
             addView(text("Oder manuell verbinden", 19f, bold = true).apply {
@@ -435,5 +445,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_BLOCKED = "blocked"
+        private const val SETUP_DRAFT = "setupDraft"
     }
 }

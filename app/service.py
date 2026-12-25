@@ -201,20 +201,27 @@ def phase_for(config, day):
     return chosen
 
 
-def _apply_phase(definitions, phase):
+def _paused_chats(config):
+    """Chats switched off by "paused": true; phases and holiday_tasks may still name them."""
+    return {chat_id for chat_id in CHATS if (config.get(chat_id) or {}).get("paused")}
+
+
+def _apply_phase(definitions, phase, paused):
     where = f"Phase ab {phase['from']}"
     unknown_keys = set(phase) - PHASE_KEYS
     if unknown_keys:
         raise ValueError(f"{where}: unbekannter Schlüssel {', '.join(sorted(unknown_keys))}")
     known = {definition["id"] for definition in definitions}
     disabled = set(phase.get("disable", []))
-    for task_id in disabled - known:
+    for task_id in disabled - known - paused:
         raise ValueError(f"{where}: unbekannte Aufgabe {task_id} in disable")
     definitions = [definition for definition in definitions if definition["id"] not in disabled]
     definitions += [dict(task) for task in phase.get("tasks", [])]
     overrides = phase.get("override", {})
     by_id = {definition["id"]: definition for definition in definitions}
     for task_id, values in overrides.items():
+        if task_id in paused:
+            continue
         if task_id not in by_id:
             raise ValueError(f"{where}: unbekannte oder abgeschaltete Aufgabe {task_id} in override")
         if {"id", "type", "builtin"} & set(values):
@@ -228,7 +235,7 @@ def build_tasks(config, day=None):
     definitions = _base_definitions(config) + [dict(custom) for custom in config.get("custom_tasks", [])]
     phase = phase_for(config, day) if day else None
     if phase:
-        definitions = _apply_phase(definitions, phase)
+        definitions = _apply_phase(definitions, phase, _paused_chats(config))
     holiday = bool(day) and day in _holidays(config)
     tasks = []
     for definition in definitions:
@@ -269,6 +276,7 @@ def _check_holiday_tasks(config):
         raise ValueError("holiday_tasks ist eine Liste von Aufgaben-IDs")
     known = {definition["id"] for definition in _base_definitions(config) + config.get("custom_tasks", [])}
     known |= {task["id"] for phase in config.get("phases", []) for task in phase.get("tasks", [])}
+    known |= _paused_chats(config)
     for task_id in names:
         if task_id not in known:
             raise ValueError(f"Unbekannte Aufgabe {task_id} in holiday_tasks")
