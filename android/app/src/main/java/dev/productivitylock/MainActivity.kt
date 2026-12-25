@@ -5,8 +5,12 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -18,14 +22,15 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.time.LocalDateTime
 import kotlin.concurrent.thread
 
 /** Shows the checklist from the PC; without a connection it asks for address and token first. */
@@ -34,14 +39,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = groundColor
-        window.navigationBarColor = groundColor
-        if (!night) {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
-        handle(intent)
+        applyTheme(systemNight)
+        val draft = savedInstanceState?.getStringArray(SETUP_DRAFT)
+        if (draft == null) handle(intent) else showSetup(draft[0], draft[1])
+    }
+
+    // Rotating rebuilds the activity: keep the connection screen and what was typed into it.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (editingConnection) outState.putStringArray(SETUP_DRAFT, setupDraft())
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -52,19 +58,23 @@ class MainActivity : Activity() {
 
     // The checklist page polls while it is visible. Out of sight the WebView is thrown away entirely and built
     // fresh on return, which also shows the current state. (pauseTimers() froze the page for every WebView.)
-    override fun onStop() {
+    private fun releaseWebView() {
         webView?.let { web ->
             (web.parent as? LinearLayout)?.removeView(web)
             web.destroy()
         }
         webView = null
+    }
+
+    override fun onStop() {
+        releaseWebView()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         // Coming back from the accessibility settings: drop the banner if the service is on now.
-        if (StatusStore.isConfigured(this)) showChecklist()
+        if (!editingConnection && StatusStore.isConfigured(this) && webView == null) showChecklist()
     }
 
     private fun handle(intent: Intent) {
@@ -98,7 +108,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Verbinden") { _, _ ->
                 StatusStore.save(this, address, token)
                 Toast.makeText(this, "Mit dem PC verbunden", Toast.LENGTH_SHORT).show()
-                webView = null
+                releaseWebView()
                 showChecklist()
             }
             .setNegativeButton("Abbrechen", null)
@@ -110,99 +120,229 @@ class MainActivity : Activity() {
         return enabled?.split(':')?.any { it.startsWith("$packageName/") } == true
     }
 
-    // Follows the phone's light or dark mode, in the same greys as the checklist page.
-    private val night get() =
+    // The WebView can override the system theme. Keep the system bars and native screens in sync.
+    private val systemNight get() =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    private val groundColor get() = if (night) Color.rgb(22, 22, 24) else Color.rgb(245, 245, 247)
-    private val primaryText get() = if (night) Color.rgb(236, 236, 239) else Color.rgb(29, 29, 31)
-    private val secondaryText get() = if (night) Color.rgb(161, 161, 166) else Color.rgb(110, 110, 115)
+    private var night = false
+    private val groundColor get() = Color.parseColor(if (night) "#161618" else "#f7f1e5")
+    private val surface get() = Color.parseColor(if (night) "#232326" else "#fffcf5")
+    private val primaryText get() = Color.parseColor(if (night) "#ececef" else "#29231e")
+    private val secondaryText get() = Color.parseColor(if (night) "#b0b0b8" else "#605b53")
 
-    private fun text(value: String, size: Float = 16f, color: Int = primaryText) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        setPadding(0, 0, 0, dp(12))
+    @Suppress("DEPRECATION")
+    private fun applyTheme(dark: Boolean) {
+        night = dark
+        window.statusBarColor = groundColor
+        window.navigationBarColor = surface
+        window.decorView.systemUiVisibility = if (night) 0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        webView?.let {
+            it.setBackgroundColor(groundColor)
+            (it.parent as? LinearLayout)?.setBackgroundColor(groundColor)
+        }
     }
 
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { onClick() }
+    private fun readTheme(web: WebView) {
+        web.evaluateJavascript("getComputedStyle(document.documentElement).colorScheme") { value ->
+            if (web === webView) applyTheme(when (value) {
+                "\"dark\"" -> true
+                "\"light\"" -> false
+                else -> systemNight
+            })
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
 
-    private fun showSetup() {
-        webView = null
-        val address = EditText(this).apply {
-            hint = "100.x.y.z:47616"
-            setText(StatusStore.address(this@MainActivity))
-            inputType = InputType.TYPE_TEXT_VARIATION_URI
-            setTextColor(primaryText)
-            setHintTextColor(secondaryText)
+    private fun text(value: String, size: Float = 16f, color: Int = primaryText, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setLineSpacing(0f, 1.12f)
+            setPadding(0, 0, 0, dp(12))
         }
-        val token = EditText(this).apply {
-            hint = "Token"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setTextColor(primaryText)
-            setHintTextColor(secondaryText)
-        }
-        setContentView(LinearLayout(this).apply {
+
+    private fun button(label: String, primary: Boolean = false, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 15f
+        letterSpacing = 0f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(if (primary) groundColor else primaryText)
+        stateListAnimator = null
+        background = RippleDrawable(ColorStateList.valueOf(0x33777777),
+            shape(if (primary) primaryText else surface, 32), null)
+        minHeight = dp(50)
+        setPadding(dp(18), dp(12), dp(18), dp(12))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun showPage(title: String, description: String, content: LinearLayout.() -> Unit) {
+        val width = resources.displayMetrics.widthPixels
+        val inset = maxOf(dp(22), (width - dp(480)) / 2)
+        val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(inset, dp(32), inset, dp(32))
+            addView(text("  Productivity Lock", 17f, bold = true).apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_lock, 0, 0, 0)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(36))
+            })
+            addView(text(title, 30f, bold = true).apply { letterSpacing = -.035f })
+            addView(text(description, 16f, secondaryText))
+            content()
+        }
+        setContentView(ScrollView(this).apply {
             setBackgroundColor(groundColor)
-            setPadding(dp(24), dp(48), dp(24), dp(24))
-            addView(text("Mit dem PC verbinden", 24f))
-            addView(text(
-                "Am PC im Projektordner „python -m app.phone“ ausführen und den QR-Code mit der Kamera scannen. " +
-                    "Oder Adresse und Token hier eintragen. Tailscale muss auf PC und Handy laufen.",
-                15f, secondaryText,
-            ))
+            isFillViewport = true
+            addView(column)
+        })
+    }
+
+    private var editingConnection = false
+    private var setupDraft: () -> Array<String> = { emptyArray() }
+    private fun showSetup(addressText: String = StatusStore.address(this), tokenText: String = "") {
+        editingConnection = true
+        releaseWebView()
+        fun field(example: String, type: Int) = EditText(this).apply {
+            hint = example
+            inputType = InputType.TYPE_CLASS_TEXT or type
+            isSingleLine = true
+            textSize = 16f
+            minHeight = dp(54)
+            setTextColor(primaryText)
+            setHintTextColor(secondaryText)
+            background = shape(surface, 14)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            id = View.generateViewId()
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(18) }
+        }
+        val address = field("100.x.y.z:47616", InputType.TYPE_TEXT_VARIATION_URI)
+        address.setText(addressText)
+        val token = field("Token einfügen", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        token.setText(tokenText)
+        setupDraft = { arrayOf(address.text.toString(), token.text.toString()) }
+        showPage("Mit dem PC verbinden", "Starte Tailscale auf beiden Geräten. Führe am PC im Projektordner " +
+            "„python -m app.phone“ aus und scanne den QR-Code mit der Handykamera.") {
+            addView(text("Oder manuell verbinden", 19f, bold = true).apply {
+                setPadding(0, dp(16), 0, dp(18))
+            })
+            addView(text("PC-Adresse", 14f, bold = true).apply { labelFor = address.id })
             addView(address)
+            addView(text("Token", 14f, bold = true).apply { labelFor = token.id })
             addView(token)
-            addView(button("Speichern") {
-                if (address.text.isBlank() || token.text.isBlank()) {
-                    Toast.makeText(this@MainActivity, "Bitte beides ausfüllen", Toast.LENGTH_SHORT).show()
-                } else {
-                    StatusStore.save(this@MainActivity, address.text.toString(), token.text.toString())
-                    showChecklist()
+            addView(button("Verbinden", primary = true) {
+                when {
+                    address.text.isBlank() -> address.error = "PC-Adresse eingeben"
+                    token.text.isBlank() -> token.error = "Token einfügen"
+                    else -> {
+                        StatusStore.save(this@MainActivity, address.text.toString(), token.text.toString())
+                        showChecklist()
+                    }
                 }
             })
-        })
+            if (StatusStore.isConfigured(this@MainActivity)) addView(button("Abbrechen") { showChecklist() })
+        }
+    }
+
+    private fun showOffline(denied: Boolean = false) {
+        val status = StatusStore.cached(this)
+        val state = if (StatusStore.isUnlocked(status)) "Apps freigegeben" else "Apps gesperrt"
+        val since = status?.optString("day")?.takeIf { it.isNotBlank() }?.let {
+            "Letzter Stand vom " + it.split("-").reversed().joinToString(".")
+        } ?: "Noch kein Stand vom PC"
+        val title = if (denied) "Verbindung prüfen" else "PC nicht erreichbar"
+        val explanation = if (denied) "Der PC hat den Zugriff abgelehnt. Prüfe die Adresse und den Token." else
+            "Prüfe, ob dein PC eingeschaltet ist und Tailscale auf beiden Geräten läuft."
+        showPage(title, explanation) {
+            addView(text("$state\n$since", 16f).apply {
+                background = shape(surface, 16)
+                setPadding(dp(18), dp(18), dp(18), dp(18))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(12)
+                    bottomMargin = dp(14)
+                }
+            })
+            addView(button("Erneut versuchen", primary = true) { showChecklist() })
+            addView(button("PC-Verbindung bearbeiten") { showSetup() })
+            if (!serviceEnabled()) addView(serviceButton())
+        }
+    }
+
+    private fun serviceButton() = button("Sperre aus · Bedienungshilfen öffnen") {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }.apply {
+        setTextColor(Color.parseColor(if (night) "#ffca81" else "#81430a"))
+        background = shape(Color.parseColor(if (night) "#3b2b1d" else "#ffebcb"), 12)
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            setMargins(dp(14), dp(8), dp(14), dp(4))
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showChecklist() {
+        editingConnection = false
         val address = StatusStore.address(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(groundColor)
             fitsSystemWindows = true
         }
-        if (!serviceEnabled()) {
-            root.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(4))
-                setBackgroundColor(if (night) Color.rgb(70, 24, 24) else Color.rgb(255, 228, 226))
-                addView(text("Die Sperre ist aus. Schalte „Productivity Lock“ in den Bedienungshilfen ein.", 15f))
-                addView(button("Bedienungshilfen öffnen") {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                })
-            })
-        }
+        if (!serviceEnabled()) root.addView(serviceButton())
         val web = webView ?: WebView(this).apply {
             setBackgroundColor(groundColor)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.userAgentString += " ProductivityLock/2"
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    // Accept only user taps from our own page. No JavaScript bridge is exposed.
+                    if (request.url.scheme == "plock-app") {
+                        if (request.isForMainFrame && request.hasGesture() &&
+                            StatusStore.sameServer(Uri.parse(view.url.orEmpty()), address)) {
+                            view.post {
+                                if (view === webView) when (request.url.host) {
+                                    "sync" -> sync()
+                                    "update" -> update()
+                                    "connection" -> showSetup()
+                                    "appearance" -> readTheme(view)
+                                }
+                            }
+                        }
+                        return true
+                    }
                     // The checklist stays in the app; its links (LeetCode, YouTube …) open outside.
                     if (StatusStore.sameServer(request.url, address)) return false
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                     return true
                 }
 
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (StatusStore.sameServer(Uri.parse(url), address)) readTheme(view)
+                }
+
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) view.loadDataWithBaseURL(null, offlinePage(address), "text/html", "utf-8", null)
+                    if (request.isForMainFrame) connectionError(view, false)
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (request.isForMainFrame) connectionError(view, response.statusCode in setOf(401, 403))
+                }
+
+                private fun connectionError(view: WebView, denied: Boolean) {
+                    view.post {
+                        if (view === webView) {
+                            releaseWebView()
+                            showOffline(denied)
+                        }
+                    }
                 }
             }
             // HttpOnly keeps it from page scripts; Lax keeps other sites from sending it. Secure needs HTTPS.
@@ -215,19 +355,13 @@ class MainActivity : Activity() {
         webView = web
         (web.parent as? LinearLayout)?.removeView(web)
         root.addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        root.addView(LinearLayout(this).apply {
-            gravity = Gravity.END
-            addView(button("Synchronisieren") { sync() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            addView(button("Update") { update() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            addView(button("Verbindung") { showSetup() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        })
         setContentView(root)
     }
 
     /** Asks the PC for a newer build and installs it; Android shows its own confirmation first. */
     private fun update() {
         if (!packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(this, "Erlaube Productivity Lock einmal, Apps zu installieren, dann tippe nochmal auf Update.",
+            Toast.makeText(this, "Erlaube Productivity Lock einmal, Apps zu installieren, dann suche erneut nach Updates.",
                 Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             return
@@ -275,41 +409,42 @@ class MainActivity : Activity() {
                     StatusStore.isUnlocked(status) -> "Alles erledigt. Die Apps sind frei."
                     else -> {
                         val checks = status.optJSONObject("checks")
-                        val names = checks?.keys()?.asSequence()?.toList().orEmpty()
+                        val names = checks?.keys()?.asSequence()?.filter { id ->
+                            val check = checks.optJSONObject(id)
+                            check?.optBoolean("optional") != true || check.optBoolean("done")
+                        }?.toList().orEmpty()
                         val done = names.count { checks!!.optJSONObject(it)?.optBoolean("done") == true }
                         "Noch gesperrt: $done von ${names.size} erledigt."
                     }
                 }
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                webView?.reload()
+                // Keep drafts in the paper editor when syncing from a secondary tab.
+                webView?.let { if (Uri.parse(it.url.orEmpty()).path == "/") it.reload() }
             }
         }
-    }
-
-    private fun offlinePage(address: String): String {
-        val status = StatusStore.cached(this)
-        val state = if (StatusStore.isUnlocked(status)) "Heute schon alles erledigt: frei." else "Gesperrt."
-        val since = status?.optString("day")?.takeIf { it.isNotEmpty() }?.let { "Letzter Stand vom Lerntag $it." } ?: "Noch kein Stand vom PC."
-        return """
-            <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
-            <style>body{background:#f5f5f7;color:#1d1d1f}@media (prefers-color-scheme:dark){body{background:#161618;color:#ececef}}</style></head>
-            <body style="font-family:sans-serif;padding:24px">
-            <h2>PC nicht erreichbar</h2>
-            <p>$state $since</p>
-            <p style="color:#aaa">Läuft der PC mit Tailscale? Neuer Versuch:</p>
-            <p><a style="color:#0a84ff;font-size:18px" href="$address/">Erneut laden</a></p>
-            <p style="color:#666">${LocalDateTime.now().withNano(0)}</p>
-            </body></html>
-        """.trimIndent()
     }
 
     @Deprecated("Back on the checklist goes home, not into a blocked app.")
     override fun onBackPressed() {
         val web = webView
-        if (web != null && web.canGoBack()) web.goBack() else moveTaskToBack(true)
+        if (editingConnection && StatusStore.isConfigured(this)) {
+            showChecklist()
+        } else if (web != null) {
+            web.evaluateJavascript("""(() => {
+                const dialog = document.querySelector("dialog[open]");
+                if (!dialog) return false;
+                dialog.close();
+                return true;
+            })()""") { closed ->
+                if (closed != "true" && web === webView) {
+                    if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+                }
+            }
+        } else moveTaskToBack(true)
     }
 
     companion object {
         const val EXTRA_BLOCKED = "blocked"
+        private const val SETUP_DRAFT = "setupDraft"
     }
 }

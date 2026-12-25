@@ -324,8 +324,15 @@ function markSection() {
   let active = links.findLast((link) => $(link.hash.slice(1)).getBoundingClientRect().top <= cutoff);
   if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) active = links.at(-1);
   for (const link of links) {
-    if (link === (active || links[0])) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
+    if (link !== (active || links[0])) {
+      link.removeAttribute("aria-current");
+    } else if (!link.hasAttribute("aria-current")) {
+      link.setAttribute("aria-current", "location");
+      const strip = $("sections");
+      if (strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft = link.offsetLeft - (strip.clientWidth - link.offsetWidth) / 2;
+      }
+    }
   }
 }
 function queueSection() {

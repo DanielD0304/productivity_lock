@@ -201,20 +201,27 @@ def phase_for(config, day):
     return chosen
 
 
-def _apply_phase(definitions, phase):
+def _paused_chats(config):
+    """Chats switched off by "paused": true; phases and holiday_tasks may still name them."""
+    return {chat_id for chat_id in CHATS if (config.get(chat_id) or {}).get("paused")}
+
+
+def _apply_phase(definitions, phase, paused):
     where = f"Phase ab {phase['from']}"
     unknown_keys = set(phase) - PHASE_KEYS
     if unknown_keys:
         raise ValueError(f"{where}: unbekannter Schlüssel {', '.join(sorted(unknown_keys))}")
     known = {definition["id"] for definition in definitions}
     disabled = set(phase.get("disable", []))
-    for task_id in disabled - known:
+    for task_id in disabled - known - paused:
         raise ValueError(f"{where}: unbekannte Aufgabe {task_id} in disable")
     definitions = [definition for definition in definitions if definition["id"] not in disabled]
     definitions += [dict(task) for task in phase.get("tasks", [])]
     overrides = phase.get("override", {})
     by_id = {definition["id"]: definition for definition in definitions}
     for task_id, values in overrides.items():
+        if task_id in paused:
+            continue
         if task_id not in by_id:
             raise ValueError(f"{where}: unbekannte oder abgeschaltete Aufgabe {task_id} in override")
         if {"id", "type", "builtin"} & set(values):
@@ -228,7 +235,7 @@ def build_tasks(config, day=None):
     definitions = _base_definitions(config) + [dict(custom) for custom in config.get("custom_tasks", [])]
     phase = phase_for(config, day) if day else None
     if phase:
-        definitions = _apply_phase(definitions, phase)
+        definitions = _apply_phase(definitions, phase, _paused_chats(config))
     holiday = bool(day) and day in _holidays(config)
     tasks = []
     for definition in definitions:
@@ -239,6 +246,8 @@ def build_tasks(config, day=None):
             continue
         if holiday and task.get("skip_holidays"):
             continue
+        if holiday and "holiday_tasks" in config and task["id"] not in config["holiday_tasks"]:
+            task["holiday_free"] = True
         tasks.append(task)
     _exclude_shared_decks(tasks)
     ids = [task["id"] for task in tasks]
@@ -260,9 +269,23 @@ def _holidays(config):
         raise ValueError("holidays sind Daten wie 2026-12-25") from None
 
 
+def _check_holiday_tasks(config):
+    """holiday_tasks names the only tasks that block on holidays; a typo would silently free a task."""
+    names = config.get("holiday_tasks", [])
+    if not isinstance(names, list):
+        raise ValueError("holiday_tasks ist eine Liste von Aufgaben-IDs")
+    known = {definition["id"] for definition in _base_definitions(config) + config.get("custom_tasks", [])}
+    known |= {task["id"] for phase in config.get("phases", []) for task in phase.get("tasks", [])}
+    known |= _paused_chats(config)
+    for task_id in names:
+        if task_id not in known:
+            raise ValueError(f"Unbekannte Aufgabe {task_id} in holiday_tasks")
+
+
 def validate_config(config):
     """Builds every phase once, so a broken phase fails at start and not weeks later at 4 a.m."""
     _holidays(config)
+    _check_holiday_tasks(config)
     build_tasks(config)
     for phase in config.get("phases", []):
         try:
@@ -495,6 +518,8 @@ class LockService:
             result = self._timer_status(task, today)
         if task.get("per_week"):
             result = self._weekly_status(task, today, result)
+        if task.get("holiday_free") and not result["done"] and not result.get("optional"):
+            result = {**result, "optional": True, "detail": "Heute frei (Feiertag)"}
         joker = self._joker_status(task["id"], today)
         excused = not result["done"] and not result.get("optional") and joker["active"]
         if excused:
