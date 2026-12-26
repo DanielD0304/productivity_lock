@@ -97,7 +97,17 @@
         <ul class="td-legend chart-legend" id="legend"></ul>
         <div id="breakdown"></div>
         <details id="table-box"><summary>Zahlen als Tabelle</summary><div class="table-wrap"><table id="table"></table></div></details>
-        <details id="sessions-box"><summary>Einzelne Einträge</summary><ul class="td-list" id="sessions"></ul><p class="td-foot" id="sessions-more"></p></details>
+        <details id="sessions-box"><summary>Einzelne Einträge</summary>
+          <div class="session-filter">
+            <input id="session-search" type="search" maxlength="200" autocomplete="off" aria-label="Einträge nach Titel suchen" placeholder="Nach Titel suchen">
+            <div class="segmented" id="session-kind" role="group" aria-label="Art der Einträge">
+              <button type="button" data-kind="all">Alle</button>
+              <button type="button" data-kind="full">Ganze</button>
+              <button type="button" data-kind="partial">Angefangene</button>
+            </div>
+          </div>
+          <p class="td-foot" id="sessions-summary" aria-live="polite"></p>
+          <ul class="td-list" id="sessions"></ul><p class="td-foot" id="sessions-more"></p></details>
         <p class="export-line"><a id="export" href="/pomodoro/export.csv" download="pomodoro.csv">Alles als CSV herunterladen</a></p>
       </section>
     </main>

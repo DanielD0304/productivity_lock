@@ -6,6 +6,13 @@
 .panel-link:hover { color: var(--ink); }
 .panel-link::after { content: " →"; }
 
+/* Appointments link to their day; the row layout moves onto the link. */
+.td-row.event { position: relative; }
+.td-row.event > .td-link { display: contents; color: inherit; text-decoration: none; }
+.td-row.event > .td-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.td-row.event:hover { background: color-mix(in srgb, var(--tint) 10%, transparent); }
+.td-row.event:has(> .td-link:focus-visible) { outline: 2px solid var(--tint); outline-offset: 2px; }
+
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px;

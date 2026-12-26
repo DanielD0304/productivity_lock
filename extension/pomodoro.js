@@ -471,6 +471,39 @@ function sessionRow(session) {
   return line;
 }
 
+// SESSION-FILTER-START
+/** Picks the sessions matching a title search and a kind ("all", "full" or "partial"); sums what is left. */
+function filterSessions(sessions, query, kind) {
+  const needle = String(query || "").trim().toLocaleLowerCase("de-DE");
+  const shown = sessions.filter((session) => {
+    if (kind === "full" && !session.full) return false;
+    if (kind === "partial" && session.full) return false;
+    return !needle || String(session.title).toLocaleLowerCase("de-DE").includes(needle);
+  });
+  return { shown, count: shown.length, seconds: shown.reduce((sum, session) => sum + session.seconds, 0) };
+}
+
+function sessionSummary(selection, loaded, total, format) {
+  if (!total) return "";
+  const word = selection.count === 1 ? "Eintrag" : "Einträge";
+  const text = `${selection.count} ${word} · ${format(selection.seconds)} Fokus`;
+  return total > loaded ? `${text} · gekürzte Liste: nur die neuesten ${loaded} von ${total} geladen` : text;
+}
+// SESSION-FILTER-END
+
+let sessionQuery = "";
+let sessionKind = "all";
+
+function renderSessions() {
+  for (const tab of $("session-kind").children) tab.setAttribute("aria-pressed", String(tab.dataset.kind === sessionKind));
+  const selection = filterSessions(stats.sessions, sessionQuery, sessionKind);
+  $("sessions").replaceChildren(...selection.shown.map(sessionRow));
+  $("sessions-summary").textContent = stats.count
+    ? sessionSummary(selection, stats.sessions.length, stats.count, duration)
+      + (selection.count ? "" : ". Keine Einträge für diese Auswahl.")
+    : "";
+}
+
 function renderStats() {
   for (const tab of $("spans").children) tab.setAttribute("aria-pressed", String(tab.dataset.span === span));
   $("period").textContent = periodName();
@@ -488,7 +521,7 @@ function renderStats() {
   drawTable();
   $("table-box").hidden = !stats.seconds;
   $("sessions-box").hidden = !stats.count;
-  $("sessions").replaceChildren(...stats.sessions.map(sessionRow));
+  renderSessions();
   $("sessions-more").textContent = stats.count > stats.sessions.length
     ? `Die neuesten ${stats.sessions.length} von ${stats.count}. Alle stehen in der CSV-Datei.` : "";
   $("export").parentElement.hidden = !data.logged_sessions;
@@ -532,6 +565,16 @@ for (const tab of $("spans").children) {
     span = tab.dataset.span;
     anchor = null;
     loadStats();
+  });
+}
+$("session-search").addEventListener("input", (event) => {
+  sessionQuery = event.target.value;
+  if (stats) renderSessions();
+});
+for (const tab of $("session-kind").children) {
+  tab.addEventListener("click", () => {
+    sessionKind = tab.dataset.kind;
+    if (stats) renderSessions();
   });
 }
 $("older").addEventListener("click", () => movePeriod(-1));

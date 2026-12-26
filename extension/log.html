@@ -65,6 +65,14 @@
 
       <section class="card">
         <h2>Bisherige Einträge</h2>
+        <div class="search" role="search">
+          <label for="q">Einträge durchsuchen</label>
+          <div class="search-row">
+            <input id="q" type="search" autocomplete="off" placeholder="Text oder Datum">
+            <button class="secondary" type="button" id="q-reset" hidden>Zurücksetzen</button>
+          </div>
+          <p class="muted" id="q-count" role="status" aria-live="polite"></p>
+        </div>
         <p class="muted" id="empty" hidden>Noch keine Einträge.</p>
         <ul class="entries" id="entries"></ul>
       </section>

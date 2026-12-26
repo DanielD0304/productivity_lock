@@ -188,6 +188,19 @@ function lead() {
   return parts.join(" ");
 }
 
+// Missing focus time spread evenly over the days left, today included. Only for the running week.
+function pace() {
+  const { current, seconds, goal_seconds: goal, today, days } = data;
+  if (!current || !goal) return "";
+  if (seconds >= goal) return "Wochenziel erreicht, nichts mehr offen.";
+  const left = days.filter((day) => day >= today).length;
+  if (!left) return "";
+  const missing = Math.ceil((goal - seconds) / 60) * 60;
+  const each = Math.ceil(missing / left / 60) * 60;
+  const span = left === 1 ? "heute" : `auf ${left} Tage inklusive heute`;
+  return `Noch ${duration(missing)} bis zum Wochenziel, ${span}: ${duration(each)} pro Tag.`;
+}
+
 function drawRange() {
   const first = parse(data.week);
   const last = parse(data.days[6]);
@@ -276,6 +289,9 @@ function drawSide() {
   drawRange();
   $("title").textContent = headline();
   $("lead").textContent = lead();
+  const text = pace();
+  $("pace").textContent = text;
+  $("pace").hidden = !text;
   drawChart();
   $("list").replaceChildren(...Object.entries(data.pots).map(potRow), ...data.open.map(openRow));
 }

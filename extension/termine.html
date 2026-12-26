@@ -67,6 +67,8 @@
           </div>
           <ul class="td-list" id="day-events"></ul>
           <div id="overlap" role="status" hidden></div>
+          <button type="button" class="td-btn" id="free-toggle" aria-pressed="false" aria-controls="free-time">Freie Zeit anzeigen</button>
+          <div id="free-time" role="status" hidden><ul class="td-list" id="free-list"></ul></div>
           <div class="task-title">To-dos <span id="task-count"></span></div>
           <form class="td-add" id="day-add">
             <input class="td-field" type="text" maxlength="200" autocomplete="off" aria-label="Neues To-do" placeholder="Neues To-do">

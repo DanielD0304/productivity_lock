@@ -24,6 +24,18 @@ function updateCount(key) {
   count.classList.toggle("ok", length >= need);
 }
 
+function fold(text) {
+  return String(text).toLocaleLowerCase("de");
+}
+
+// Matches the three text fields and the date (ISO and German notation), case-insensitive.
+function matches(entry, query) {
+  const needle = fold(query);
+  if (!needle) return true;
+  const haystack = [...KEYS.map((key) => entry[key]), entry.day, germanDate(entry.day, false)];
+  return haystack.some((value) => fold(value).includes(needle));
+}
+
 function render() {
   const todayEntry = data.entries.find((entry) => entry.day === data.today);
   const file = data.file ? ` · → ${data.file.split(/[\\/]/).pop()}` : "";
@@ -31,8 +43,14 @@ function render() {
   $("summary").title = data.file || "";
   $("form-title").textContent = `Heute, ${germanDate(data.today)}`;
   $("submit").textContent = todayEntry ? "Eintrag aktualisieren" : "Eintrag speichern";
+  const query = $("q").value.trim();
+  const shown = data.entries.filter((entry) => matches(entry, query));
   $("empty").hidden = data.entries.length > 0;
-  $("entries").replaceChildren(...data.entries.map((entry) => {
+  $("q-reset").hidden = !query;
+  $("q-count").textContent = !query || !data.entries.length ? ""
+    : shown.length ? `${shown.length} von ${data.entries.length} Einträgen`
+      : "Keine Treffer. Versuche einen anderen Suchbegriff.";
+  $("entries").replaceChildren(...shown.map((entry) => {
     const item = document.createElement("li");
     item.className = "entry";
     const heading = document.createElement("h3");
@@ -87,6 +105,13 @@ async function load() {
 }
 
 for (const key of KEYS) $(`f-${key}`).addEventListener("input", () => updateCount(key));
+
+$("q").addEventListener("input", () => { if (data) render(); });
+$("q-reset").addEventListener("click", () => {
+  $("q").value = "";
+  if (data) render();
+  $("q").focus();
+});
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();

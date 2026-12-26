@@ -10,6 +10,12 @@
 .entry dt { color: var(--muted); font-size: 13.5px; }
 .entry dd { margin: 0; }
 @media (max-width: 560px) { .entry dl { grid-template-columns: 1fr; gap: 2px; } .entry dd { margin-bottom: 8px; } }
+.search { margin-bottom: 14px; }
+.search-row { display: flex; gap: 10px; align-items: center; }
+.search-row input { flex: 1; min-width: 0; }
+.search-row button { margin: 0; min-height: 44px; }
+.search-row button[hidden] { display: none; }
+.search .muted { margin: 6px 0 0; min-height: 1.4em; }
 .export { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
 .export label { margin: 0; }
 .export input { width: auto; }

@@ -112,6 +112,9 @@ table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 14p
 th, td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--hair); text-align: right; white-space: nowrap; }
 th { color: var(--ink-2); font-weight: 550; }
 th:first-child { text-align: left; }
+.session-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.session-filter input { flex: 1 1 200px; min-width: 0; margin: 0; }
+.session-filter .segmented { max-width: 100%; }
 .export-line { margin-top: 16px; font-size: 14px; }
 .export-line a { color: var(--ink-2); }
 

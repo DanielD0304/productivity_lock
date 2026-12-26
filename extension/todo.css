@@ -93,6 +93,10 @@ button.td-btn.primary:hover, button.td-btn.td-plus:hover { opacity: 0.86; }
 button.td-btn.danger { margin-left: auto; color: var(--danger); }
 button.td-btn.td-plus { width: 40px; min-height: 40px; padding: 0; }
 .td-plus svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.td-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+button.td-btn.td-pick { background: var(--fill); color: var(--ink); }
+button.td-btn.td-pick[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+button.td-btn.td-pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .td-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 13px; }
 .td-edit { display: grid; flex: 1; min-width: 0; gap: 8px; padding: 6px 0; }
 .td-actions { display: flex; flex-wrap: wrap; gap: 4px; }

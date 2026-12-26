@@ -389,6 +389,60 @@ $('pv').onclick=()=>{setPrev(!prev);if(mobile.matches&&prev)scrollToPart('brain'
 refresh();requestAnimationFrame(frame);
 
 $('due').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)};
+// ---- Finder: searches the loaded titles and short names only. Choosing a hit opens the panel and never touches the read state.
+{
+  const input=$("q"),list=$("qres"),status=$("qs");
+  let hits=[],cur=-1;
+  const fold=s=>String(s??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+  const setCur=i=>{
+    cur=i;
+    list.querySelectorAll("[role=option]").forEach((o,j)=>o.setAttribute("aria-selected",String(j===i)));
+    if (i>=0) input.setAttribute("aria-activedescendant","qo-"+i); else input.removeAttribute("aria-activedescendant");
+  };
+  const close=()=>{hits=[];list.hidden=true;list.innerHTML="";input.setAttribute("aria-expanded","false");setCur(-1)};
+  const find=text=>{
+    const terms=fold(text).split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    const rank=k=>{const n=fold(N[k].n);return n.startsWith(terms[0])?0:n.includes(terms[0])?1:2};
+    return K.filter(k=>!isV(k)&&terms.every(t=>fold(`${k} ${N[k].n} ${N[k].T}`).includes(t)))
+      .map((k,i)=>[k,rank(k),i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).slice(0,8).map(x=>x[0]);
+  };
+  const render=()=>{
+    hits=find(input.value);
+    const typed=clean(input.value);
+    list.innerHTML=hits.map((k,i)=>`<li id="qo-${i}" role="option" aria-selected="false" data-k="${k}">${esc(nm(k))}<small>${esc(N[k].T)}</small></li>`).join("");
+    list.hidden=!hits.length;
+    input.setAttribute("aria-expanded",String(!!hits.length));
+    status.textContent=!typed?"":hits.length?`${hits.length===1?"Ein Treffer":hits.length+" Treffer"}. Mit Pfeiltasten wählen.`:"Keine Treffer.";
+    setCur(-1);
+  };
+  const choosePaper=k=>{
+    if (!k) return;
+    close();
+    pick(k);
+    $("hero").scrollIntoView({behavior:still?"auto":"smooth"});
+  };
+  input.addEventListener("input",render);
+  input.addEventListener("keydown",e=>{
+    if (e.altKey||e.ctrlKey||e.metaKey) return;
+    if (e.key==="ArrowDown"||e.key==="ArrowUp") {
+      if (!hits.length) return;
+      e.preventDefault();
+      setCur(e.key==="ArrowDown"?(cur+1)%hits.length:cur<0?hits.length-1:(cur-1+hits.length)%hits.length);
+    } else if (e.key==="Enter") {
+      if (!hits.length) return;
+      e.preventDefault();
+      choosePaper(hits[cur<0?0:cur]);
+    } else if (e.key==="Escape") {
+      if (!hits.length&&!input.value) return;
+      e.preventDefault();
+      if (hits.length) close(); else {input.value="";status.textContent=""}
+    }
+  });
+  list.addEventListener("mousedown",e=>e.preventDefault());
+  list.addEventListener("click",e=>choosePaper(e.target.closest("[data-k]")?.dataset.k));
+  $("finder").addEventListener("focusout",e=>{if (!$("finder").contains(e.relatedTarget)) close()});
+}
 // Abgehakt auf einem anderen Gerät: beim Zurückkommen neu laden, solange hier nichts geschrieben wird
 document.addEventListener('visibilitychange',async()=>{if(document.hidden||Reading.writer.open||quiz||edit||recall)return;try{const q=await fetch(api+'/papers/data',{cache:'no-store'});const payload=await q.json();if(!q.ok||Reading.writer.open||quiz||edit||recall||/^(note|take|rec)$/.test(document.activeElement?.id))return;absorb(payload);choose(sel);for(const k of K)if(read(k))born[k]??=-1e9;refresh()}catch{}});
 };

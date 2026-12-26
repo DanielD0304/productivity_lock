@@ -5,12 +5,68 @@ const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "A
 const STRIP_DAYS = 84;
 const $ = (id) => document.getElementById(id);
 
+// FREE-SLOTS-START
+const FREE_FROM = 8 * 60;
+const FREE_TO = 20 * 60;
+const FREE_MIN = 30;
+const minutesOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const nextIso = (iso) => {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+const clock = (min) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+
+/** Free gaps (minutes) of one day within 08-20 h; all-day and incomplete events are returned as uncertain. */
+function freeSlots(iso, events) {
+  const busy = [];
+  const uncertain = [];
+  for (const e of events) {
+    const last = e.end || e.date;
+    if (e.date > iso || last < iso) {
+      if (!(e.time && e.end_time && !e.end && e.end_time <= e.time && nextIso(e.date) === iso)) continue;
+    }
+    if (!e.time || !e.end_time) { uncertain.push(e); continue; }
+    const endDate = e.end || (e.end_time <= e.time ? nextIso(e.date) : e.date);
+    const from = e.date === iso ? minutesOf(e.time) : 0;
+    const to = endDate === iso ? minutesOf(e.end_time) : endDate > iso ? 1440 : 0;
+    if (to > from) busy.push([from, to]);
+  }
+  busy.sort((a, b) => a[0] - b[0]);
+  const slots = [];
+  let cursor = FREE_FROM;
+  for (const [from, to] of busy) {
+    if (from > cursor && Math.min(from, FREE_TO) - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(Math.min(from, FREE_TO)) });
+    cursor = Math.max(cursor, to);
+  }
+  if (FREE_TO - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(FREE_TO) });
+  return { slots, uncertain };
+}
+// FREE-SLOTS-END
+
 let data = null;
+let freeShown = false;
 let selected = null;
 let month = null;
 
 let editing = null;
-let view = "month";
+const VIEW_KEY = "plock.calendarView";
+// Only the view mode ("month" or "week") is stored; anything else, or blocked storage, means the month.
+function savedView() {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
+  } catch {
+    return "month";
+  }
+}
+function saveView(value) {
+  try {
+    localStorage.setItem(VIEW_KEY, value);
+  } catch {
+    // Blocked storage: the view still switches for this visit.
+  }
+}
+let view = savedView();
 let sync = {};
 let syncTimer;
 let requestNumber = 0;
@@ -261,6 +317,19 @@ function render(freshId = null) {
   const conflict=periods.some(([a,b],i)=>periods.slice(i+1).some(([x,y])=>a<y&&x<b));
   $("overlap").hidden=!conflict;
   $("overlap").textContent="Termine überschneiden sich.";
+  $("free-toggle").setAttribute("aria-pressed", String(freeShown));
+  $("free-toggle").textContent = freeShown ? "Freie Zeit ausblenden" : "Freie Zeit anzeigen";
+  $("free-time").hidden = !freeShown;
+  if (freeShown) {
+    const free = freeSlots(selected, data.events);
+    const lines = free.slots.map((s) => T.element("li", "", `${s.from}–${s.to} Uhr frei`));
+    if (!lines.length) lines.push(T.element("li", "", "Keine freie Zeit von 08 bis 20 Uhr (mindestens 30 Minuten)."));
+    if (free.uncertain.length) {
+      const names = free.uncertain.map((e) => e.title).join(", ");
+      lines.push(T.element("li", "free-unsure", `Unsicher: ${names} (ganztägig oder ohne Endzeit, nicht berücksichtigt).`));
+    }
+    $("free-list").replaceChildren(...lines);
+  }
   $("day-add").hidden = selected < todos.today;
   $("day-events").replaceChildren(...dayEvents.map(e=>eventItem(e,true)));
   dayList.render(dayItems, todos.today);
@@ -382,8 +451,9 @@ document.querySelector(".planner").addEventListener("keydown", event => {
   const grid = view === "week" ? $("week-grid") : $("calendar");
   grid.querySelector(`[data-day="${selected}"]`)?.focus();
 });
-$("month-view").onclick=()=>{view="month";renderCalendar();};
-$("week-view").onclick=()=>{view="week";renderCalendar();};
+$("month-view").onclick=()=>{view="month";saveView(view);renderCalendar();};
+$("week-view").onclick=()=>{view="week";saveView(view);renderCalendar();};
+$("free-toggle").onclick=()=>{freeShown=!freeShown;render();};
 $("find-event").oninput=search;
 $("filter-kind").onchange=search;
 $("add").onclick=$("day-new").onclick=()=>openEvent();

@@ -40,6 +40,16 @@ const PLOCK_TODO = (() => {
   const longDate = (iso) => parse(iso).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
   const shortDate = (iso) => parse(iso).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
 
+  /** Suggested days for rescheduling, based on the day the app reports; next Monday is strictly in the future. */
+  function rescheduleOptions(today) {
+    const sinceMonday = (parse(today).getDay() + 6) % 7;
+    return [
+      { label: "Heute", day: today },
+      { label: "Morgen", day: addDays(today, 1) },
+      { label: "Nächster Montag", day: addDays(today, 7 - sinceMonday) },
+    ];
+  }
+
   // Open to-dos without a day, or from an earlier one, wait under today.
   function todosOn(iso, { items, today }) {
     return items.filter((item) => {
@@ -168,7 +178,7 @@ const PLOCK_TODO = (() => {
       root.querySelector(".td-edit input")?.focus();
     }
 
-    function editor(item) {
+    function editor(item, today) {
       const form = element("form", "td-edit");
       const text = element("input", "td-field");
       text.value = item.text;
@@ -178,6 +188,23 @@ const PLOCK_TODO = (() => {
       day.type = "date";
       day.value = item.day || "";
       day.setAttribute("aria-label", "Tag, freiwillig");
+      // Suggestions only fill the day field; nothing is sent before "Sichern".
+      const picks = element("div", "td-picks");
+      picks.setAttribute("role", "group");
+      picks.setAttribute("aria-label", "Vorschläge für den Tag");
+      const choose = (iso) => {
+        day.value = iso;
+        for (const pick of picks.children) pick.setAttribute("aria-pressed", String(pick.dataset.day === iso));
+      };
+      for (const option of rescheduleOptions(today)) {
+        const pick = button("td-btn td-pick", option.label, () => choose(option.day));
+        pick.dataset.day = option.day;
+        pick.title = longDate(option.day);
+        pick.setAttribute("aria-label", `${option.label}: ${longDate(option.day)}`);
+        pick.setAttribute("aria-pressed", String(day.value === option.day));
+        picks.append(pick);
+      }
+      day.addEventListener("input", () => choose(day.value));
       const save = element("button", "td-btn primary", "Sichern");
       save.type = "submit";
       const error = errorLine();
@@ -192,7 +219,7 @@ const PLOCK_TODO = (() => {
         button("td-btn", "Abbrechen", () => setEditing(null)),
         button("td-btn danger", "Löschen", async () => close(await act(`/todos/${item.id}/delete`, {}, error))),
       );
-      form.append(text, day, error, actions);
+      form.append(text, picks, day, error, actions);
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         close(await act(`/todos/${item.id}/edit`, { text: text.value, day: day.value || null }, error));
@@ -204,7 +231,7 @@ const PLOCK_TODO = (() => {
       const line = element("li", `td-row${item.done_on ? " done" : ""}`);
       line.style.setProperty("--tint", tintOf(item));
       if (editing === item.id) {
-        line.append(editor(item));
+        line.append(editor(item, today));
         return line;
       }
       const error = errorLine();
@@ -296,6 +323,6 @@ const PLOCK_TODO = (() => {
     return line;
   }
 
-  return { tintOf, element, parse, isoOf, addDays, mondayOf, longDate, shortDate, todosOn, eventsOn, kindTint, dayCell,
+  return { tintOf, element, parse, isoOf, addDays, mondayOf, longDate, shortDate, todosOn, eventsOn, kindTint, rescheduleOptions, dayCell,
            weekdayHeads, list, adder, countdown, eventRow };
 })();

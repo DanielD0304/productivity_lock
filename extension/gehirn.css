@@ -158,6 +158,18 @@ footer{margin:64px 0 40px;border-top:1px solid var(--line);padding-top:16px;font
   #areas .wave { width: 60%; opacity: .48; }
 }
 
+/* Compact paper finder above the route. */
+#finder { position: relative; margin-top: 14px; max-width: 460px; }
+#finder label { display: block; font-size: 14px; margin-bottom: 4px; color: var(--mut); }
+#q { width: 100%; min-height: 44px; font: 16px "Host Grotesk",system-ui,sans-serif; padding: 8px 14px; border-radius: 22px;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); }
+#qres { position: absolute; z-index: 4; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 60vh; overflow: auto;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+#qres li { display: flex; flex-direction: column; min-height: 44px; justify-content: center; padding: 4px 12px; border-radius: 10px; cursor: pointer; overflow-wrap: anywhere; }
+#qres li small { color: var(--mut); }
+#qres li:hover, #qres li[aria-selected=true] { background: var(--fill); outline: 2px solid var(--ink); outline-offset: -2px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* The same fields move into a native modal so focus stays inside the editor. */
 html:has(#writer[open]) { overflow: hidden; }
 #writer { border: none; padding: 0; width: min(760px,95vw); max-width: none; max-height: 94dvh; border-radius: 20px; color: inherit; background: var(--paper-bg); }

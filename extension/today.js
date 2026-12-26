@@ -78,9 +78,27 @@ const PLOCK_TODAY = (() => {
     return node;
   }
 
-  function renderTermine(events = []) {
+  /** The day an appointment opens on: a running range opens on today, anything else on its first day. */
+  function termineDay(event, today) {
+    const last = event.last_day || event.end || event.date;
+    if (event.state !== "running") return event.date;
+    const now = today || (Number.isInteger(event.end_days) ? PLOCK_TODO.addDays(last, -event.end_days) : event.date);
+    if (now < event.date) return event.date;
+    return now > last ? last : now;
+  }
+
+  function termineRow(event, today) {
+    const line = PLOCK_TODO.eventRow(event);
+    const link = element("a", "td-link");
+    link.href = `${PLOCK.api}/termine?day=${termineDay(event, today)}`;
+    link.append(...line.children);
+    line.append(link);
+    return line;
+  }
+
+  function renderTermine(events = [], today = null) {
     $("termine").hidden = events.length === 0;
-    $("termine-list").replaceChildren(...events.map(PLOCK_TODO.eventRow));
+    $("termine-list").replaceChildren(...events.map((event) => termineRow(event, today)));
   }
 
   // To-dos: this week as rings, the list below. `freshId` is the one just ticked off.
@@ -210,7 +228,7 @@ const PLOCK_TODAY = (() => {
 
   function render(status) {
     orderTasks(status);
-    renderTermine(status.termine);
+    renderTermine(status.termine, status.todos?.today);
     renderPomodoro(status.pomodoro);
     renderWeek(status.week);
     renderNews(status.news);
