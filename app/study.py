@@ -583,7 +583,7 @@ class StudyMixin:
             if body.get("sync") is True or (old and old.get("_google")):
                 if body.get("sync") is not True:
                     raise ValueError("Google-Änderung bitte ausdrücklich bestätigen.")
-                self.google_sync.queue(event, old)
+                self.google_sync.queue(event, old, body.get("destination"))
             self._save_json(self.termine_path, events)
             self.google_sync.version += 1
             if event.get("_google"):

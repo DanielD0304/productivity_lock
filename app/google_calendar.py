@@ -15,7 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 API = "https://www.googleapis.com/calendar/v3"
 SCOPES = " ".join("https://www.googleapis.com/auth/calendar." + s
-                  for s in ("calendarlist.readonly", "events.owned"))
+                  for s in ("calendarlist.readonly", "events.owned", "events.readonly"))
 CLIENT = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".config")) / "ProductivityLock" / "google-desktop.json"
 FIELDS = "id,etag,summary,location,start,end,status,recurringEventId,recurrence,eventType,locked,attendees(responseStatus),attendeesOmitted,organizer(self)"
 
@@ -146,9 +146,11 @@ class CalendarAPI:
             params["pageToken"] = result["nextPageToken"]
 
     def calendars(self):
-        rows, _ = self.pages("/users/me/calendarList", minAccessRole="owner",
-                             fields="nextPageToken,items(id,summary,accessRole,primary)")
-        return [r for r in rows if r.get("accessRole") == "owner"]
+        rows, _ = self.pages("/users/me/calendarList", minAccessRole="reader", showHidden="true", maxResults=250,
+                             fields="nextPageToken,items(id,summary,summaryOverride,accessRole,primary,deleted)")
+        # freeBusyReader calendars carry no event details and are left out.
+        return list({r["id"]: r for r in rows
+                     if r.get("accessRole") in ("reader", "writer", "owner") and not r.get("deleted")}.values())
 
     @staticmethod
     def path(calendar, remote_id=None):

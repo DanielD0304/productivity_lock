@@ -87,6 +87,7 @@
 
 #day-events .td-count { width: 52px; font-size: 13px; font-variant-numeric: tabular-nums; }
 #sync-policy { margin-top: 16px; }
+#google-list { max-height: 30vh; overflow-y: auto; }
 #editor .form-actions { margin-top: 18px; }
 @media (min-width: 370px) and (max-width: 560px) {
   #editor .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }

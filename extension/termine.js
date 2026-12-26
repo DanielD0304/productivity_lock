@@ -87,6 +87,7 @@ function eventItem(event, compact = false) {
   const meta = [compact ? timing : T.countdown(event), data.kinds[event.kind] || event.kind];
   if (!compact) meta.splice(1, 0, rangeText(event));
   if (event.google) meta.push(event.conflict ? "Konflikt" : event.pending ? "Ausstehend" : event.readonly ? "Google · nur lesen" : "Google");
+  if (event.calendar) meta.push(event.calendar);
   line.querySelector(".td-meta").textContent = meta.join(" · ");
   const body = line.querySelector(".td-body");
   if (event.location) body.append(T.element("span", "td-meta place", event.location));
@@ -431,9 +432,11 @@ function openEvent(event=null){
   $("share-row").hidden=!sync.connected&&!event?.google;
   $("t-sync").checked=!!event?.google;
   $("t-sync").disabled=!!event?.google;
-  $("share-text").textContent = event?.google ? "Mit Google verknüpft"
-    : "Mit Google synchronisieren" + (sync.name ? " · " + sync.name : "");
-  $("share-info").hidden=!$("t-sync").checked;
+  $("share-text").textContent = event?.google ? "Mit Google verknüpft" + (event.calendar ? " · " + event.calendar : "")
+    : "Mit Google synchronisieren" + (sync.desktop ? "" : " · Hauptkalender");
+  const destinations = sync.destinations || [];
+  $("t-destination").replaceChildren(...destinations.map(d => new Option(d.name, d.key, d.primary, d.primary)));
+  showShare();
   if(event?.google&&!sync.connected){
     $("form-error").textContent="Bitte zuerst am PC wieder mit Google verbinden.";
     $("form-error").hidden=false;
@@ -441,7 +444,11 @@ function openEvent(event=null){
   $("editor").showModal();
 }
 $("editor").addEventListener("close", () => { if (needsRefresh) refreshSync(); });
-$("t-sync").onchange=()=>{$("share-info").hidden=!$("t-sync").checked;};
+function showShare(){
+  $("share-info").hidden=!$("t-sync").checked;
+  $("destination-row").hidden=!$("t-sync").checked||!!editing?.google||!$("t-destination").options.length;
+}
+$("t-sync").onchange=showShare;
 document.querySelector(".planner").addEventListener("keydown", event => {
   const offset = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[event.key];
   const day = event.target.dataset.day;
@@ -470,6 +477,7 @@ $("form").addEventListener("submit", async (event) => {
       end: $("t-end").value || null, time: $("t-time").value || null, end_time:$("t-until").value||null,
       kind: $("t-kind").value, location:$("t-location").value, note: $("t-note").value,
       sync:$("t-sync").checked, revision:editing?.revision,
+      destination:$("destination-row").hidden?undefined:$("t-destination").value,
     });
     $("editor").close();
     select(date);
@@ -487,7 +495,8 @@ function renderSync(){
   $("google").dataset.state=error||conflicts.length?"warn":connected?"ok":"off";
   $("sync-label").textContent=error?"Sync prüfen":conflicts.length?"Konflikte prüfen":busy?"Verbindung läuft …":
     pending?`${pending} ausstehend`:connected?"Google verbunden":"Google Kalender";
-  $("sync-error").textContent=actionError||error||"";
+  const failed=sync.failed?.length?" Betroffen: "+sync.failed.join(", "):"";
+  $("sync-error").textContent=actionError||(error?error+failed:"");
   $("sync-error").hidden=!(actionError||error);
   $("setup-steps").hidden=!desktop||configured||busy||authorized;
   $("sync-options").hidden=!desktop||!authorized||connected;
@@ -502,20 +511,22 @@ function renderSync(){
     btn.textContent="Jetzt abgleichen";
     btn.dataset.action="sync";
     message=(sync.name||"Google Kalender")+" · "+(sync.last?"Zuletzt "+new Date(sync.last).toLocaleString("de-DE"):"Erster Abgleich")+
-      ". Automatisch alle fünf Minuten. Serien, Einladungen und besondere Terminarten sind schreibgeschützt.";
+      ". Automatisch alle fünf Minuten, neue Kalender kommen automatisch dazu. Geteilte und abonnierte Kalender, Serien, Einladungen und besondere Terminarten sind schreibgeschützt.";
   }else if(authorized){
-    message="Wähle einen eigenen Kalender. Die Vorschau verändert keine Termine.";
-    const values=JSON.stringify(sync.calendars);
+    message="Alle Kalender des Kontos werden gemeinsam verbunden. Die Vorschau verändert keine Termine.";
+    const names=sync.calendars||[];
+    const values=JSON.stringify(names);
     if(list.dataset.values!==values){
-      list.replaceChildren(...sync.calendars.map((name,i)=>new Option(name,String(i))));
+      list.replaceChildren(...names.map(name=>T.element("li","",name)));
       list.dataset.values=values;
     }
-    list.disabled=busy;
-    const ready=preview&&preview.index===list.selectedIndex;
-    btn.textContent=ready?"Synchronisation starten":"Vorschau laden";
+    $("calendar-count").textContent=`${names.length} Kalender:`;
+    const ready=!!preview;
+    btn.textContent=ready?`Alle ${preview.calendars} Kalender synchronisieren`:"Vorschau für alle Kalender laden";
     btn.dataset.action=ready?"activate":"preview";
     $("preview-text").textContent=ready?
-      `${preview.count} Termine ab ${T.shortDate(preview.from)} bis vor ${T.shortDate(preview.until)}. Lokale Termine bleiben privat, bis du sie einzeln freigibst.`:"";
+      `${preview.count} Termine aus ${preview.calendars} Kalendern ab ${T.shortDate(preview.from)} bis vor ${T.shortDate(preview.until)}. Lokale Termine bleiben privat, bis du sie einzeln freigibst.`+
+      (preview.failed.length?` Noch nicht lesbar (wird erneut versucht): ${preview.failed.join(", ")}.`:""):"";
   }else{
     btn.textContent="Mit Google anmelden";
     btn.dataset.action="connect";
@@ -537,7 +548,7 @@ function renderSync(){
     const actions=T.element("div","form-actions");
     for(const [choice,label] of [["both","Lokale Kopie behalten"],["google","Google übernehmen"],
       ["local",c.deleting?"Auch in Google löschen":"Google überschreiben"]]){
-      if(choice==="local"&&(!c.remote||c.remote.readonly))continue;
+      if(choice==="local"&&(!c.writable||!c.remote||c.remote.readonly))continue;
       const button=T.element("button","secondary",choice==="google"&&!c.remote?"Auch lokal löschen":label);
       button.disabled=busy;
       button.onclick=()=>{if(confirm(button.textContent+"?"))changeSync("resolve",{choice,id:c.local.id,version:sync.version});};
@@ -583,12 +594,11 @@ function openGoogle(){
 }
 $("google").onclick=openGoogle;
 $("sync-close").onclick=()=>$("google-panel").close();
-$("google-list").onchange=renderSync;
 $("check-client").onclick=async()=>{
   await refreshSync();
   if(!sync.configured)$("sync-state").textContent="Datei noch nicht gefunden. Ordner und Dateiendung prüfen.";
 };
-$("sync-submit").onclick=()=>changeSync($("sync-submit").dataset.action,{index:$("google-list").selectedIndex});
+$("sync-submit").onclick=()=>changeSync($("sync-submit").dataset.action,{});
 $("disconnect").onclick=()=>{
   if(confirm("Verbindung beenden? Gespeicherte Termine bleiben lokal erhalten."))changeSync("disconnect");
 };

@@ -2,10 +2,13 @@
 import datetime as dt
 import hashlib
 import json
+import re
 import threading
 import uuid
 
 from . import google_calendar as google
+
+SOURCE_ERRORS = (google.GoogleError, google.SetupError, ValueError, KeyError, TypeError, OverflowError)
 
 
 def local_stamp(day, clock):
@@ -32,6 +35,8 @@ def outgoing(row):
 
 def incoming(remote, old, calendar):
     meta = {"calendar": calendar, "id": remote["id"], "etag": remote["etag"]}
+    if old.get("_google", {}).get("label"):
+        meta["label"] = old["_google"]["label"]
     title = remote.get("summary") or "Ohne Titel"
     location = remote.get("location", "")
     if (remote.get("recurringEventId") or remote.get("recurrence") or remote.get("locked")
@@ -70,21 +75,68 @@ def digest(calendar_id):
     return hashlib.sha256(calendar_id.encode()).hexdigest()
 
 
+def destination_key(calendar_id):
+    """Stable, opaque choice for the browser. The calendar ID itself never leaves the process."""
+    return digest("destination:" + calendar_id)[:24]
+
+
+def writable(calendar):
+    return calendar.get("accessRole", "owner") == "owner"
+
+
+def label(calendar):
+    """Display name without e-mail addresses; the primary calendar is usually named after one."""
+    if calendar.get("primary"):
+        return "Hauptkalender"
+    name = calendar.get("summaryOverride") or calendar.get("summary") or ""
+    return " ".join(re.sub(r"\S*@\S*", "", name).split())[:100] or "Kalender"
+
+
+def error_text(status):
+    return {401: "Anmeldung abgelaufen. Bitte trennen und erneut verbinden.",
+            403: "Zugriff verweigert. Calendar API und Freigabe prüfen.",
+            400: "Google hat die Anfrage abgelehnt. Client und Termindaten prüfen.",
+            429: "Google-Limit erreicht. Später erneut versuchen."}.get(
+                status, "Google nicht erreichbar. Lokale Änderungen bleiben erhalten.")
+
+
+def describe(error):
+    if isinstance(error, google.GoogleError):
+        return error_text(error.status)
+    if isinstance(error, google.SetupError):
+        return str(error)
+    return "Kalender konnte nicht verarbeitet werden. Einrichtung und Daten prüfen."
+
+
 def public_event(row):
     data = {k: v for k, v in row.items() if k != "_google"}
     data["revision"] = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()[:20]
     meta = row.get("_google")
     if meta:
-        data.update(google=True, readonly=bool(meta.get("readonly")), pending=bool(meta.get("pending")),
-                    conflict="conflict" in meta)
+        data.update(google=True, readonly=bool(meta.get("readonly") or meta.get("blocked")),
+                    pending=bool(meta.get("pending")), conflict="conflict" in meta)
+        if meta.get("label"):
+            data["calendar"] = meta["label"]
     return data
 
 
-def apply_remote(events, remote, channel):
-    """Match by provider ID, never by title. A changed ETag on a pending edit requires review."""
+def index_events(events, channel):
+    """Positions of one calendar's linked events by provider ID."""
+    positions = {}
+    for at, event in enumerate(events):
+        if event and event.get("_google", {}).get("calendar") == channel:
+            positions.setdefault(event["_google"]["id"], at)
+    return positions
+
+
+def apply_remote(events, remote, channel, positions):
+    """Match by calendar and provider ID, never by title. A changed ETag on a pending edit requires review.
+
+    Removed events become None, so positions stay valid; the caller drops them before saving.
+    """
     remote_id = remote["id"]
-    local = next((e for e in events if e.get("_google", {}).get("calendar") == channel
-                  and e["_google"]["id"] == remote_id), None)
+    at = positions.get(remote_id)
+    local = None if at is None else events[at]
     deleted = remote.get("status") == "cancelled"
     meta = local["_google"] if local else {}
     if not deleted and local and meta.get("etag") == remote.get("etag") and "conflict" not in meta:
@@ -97,7 +149,8 @@ def apply_remote(events, remote, channel):
         meta["pending"] = "review"
     if meta.get("pending"):
         if deleted and meta["pending"] == "delete":
-            events.remove(local)
+            events[at] = None
+            del positions[remote_id]
             return
         if (not deleted and meta["pending"] != "delete" and
                 all(local.get(key) == replacement.get(key)
@@ -107,10 +160,12 @@ def apply_remote(events, remote, channel):
             return
         meta["conflict"] = replacement
     elif deleted:
-        events.remove(local)
+        events[at] = None
+        del positions[remote_id]
     elif local:
-        events[events.index(local)] = replacement
+        events[at] = replacement
     else:
+        positions[remote_id] = len(events)
         events.append(replacement)
 
 
@@ -119,10 +174,14 @@ class CalendarSync:
         self.service = service
         self.api = None
         self.options = []
+        # "selected" marks an activated connection; "all" includes every calendar of the account.
         self.selected = None
-        self.cursor = self.day = self.last = self.preview = None
+        self.all = False
+        self.cursors = {}
+        self.last = self.preview = None
         self.busy = False
         self.error = ""
+        self.failed = []
         self.cancel = threading.Event()
         self.wake = threading.Event()
         self.version = 0
@@ -131,29 +190,67 @@ class CalendarSync:
     def channel(self):
         return digest(self.selected["id"]) if self.selected else None
 
+    @property
+    def cursor(self):
+        return self.cursors.get(self.channel, (None, None))[0]
+
+    def sources(self):
+        if not self.selected:
+            return []
+        return list(self.options) if self.all else [self.selected]
+
+    def source(self, channel):
+        return next((c for c in self.sources() if digest(c["id"]) == channel), None)
+
+    def default(self):
+        owned = [c for c in self.sources() if writable(c)]
+        return next((c for c in owned if c.get("primary")), owned[0] if owned else None)
+
     def status(self, rows, desktop=False):
         result = {"connected": bool(self.selected), "busy": self.busy, "last": self.last,
                   "error": self.error, "version": self.version, "desktop": desktop}
         queue = [r for r in rows if r.get("_google", {}).get("pending")]
         result["pending"] = len(queue)
         if desktop:
+            name = None
+            if self.selected:
+                name = f"Alle Kalender ({len(self.options)})" if self.all else label(self.selected)
+            default = self.default()
             result.update(configured=google.CLIENT.is_file(), authorized=bool(self.api),
-                          calendars=[c.get("summary") or "Kalender" for c in self.options],
-                          name=self.selected.get("summary") if self.selected else None,
-                          preview=self.preview, conflicts=[])
+                          calendars=[label(c) for c in self.options], name=name,
+                          failed=list(self.failed), preview=self.preview, conflicts=[],
+                          destinations=[{"key": destination_key(c["id"]), "name": label(c), "primary": c is default}
+                                        for c in self.sources() if writable(c)])
+            channels = {digest(c["id"]) for c in self.sources()}
             for row in queue:
                 meta = row["_google"]
-                if meta["calendar"] == self.channel and "conflict" in meta:
+                if meta["calendar"] in channels and "conflict" in meta:
                     remote = meta["conflict"]
-                    result["conflicts"].append({"local": public_event(row), "deleting": meta["pending"] == "delete",
-                                                "remote": public_event(remote) if remote else None})
+                    calendar = self.source(meta["calendar"])
+                    local = public_event(row)
+                    other = public_event(remote) if remote else None
+                    if other and not writable(calendar):
+                        other["readonly"] = True
+                    result["conflicts"].append({"local": local, "deleting": meta["pending"] == "delete",
+                                                "writable": writable(calendar), "remote": other})
         return result
 
-    def queue(self, event, old=None):
+    def queue(self, event, old=None, destination=None):
         meta = (old or {}).get("_google")
-        if not self.channel or (meta and meta["calendar"] != self.channel):
+        if meta:
+            calendar = self.source(meta["calendar"])
+            if calendar and destination and destination != destination_key(calendar["id"]):
+                raise ValueError("Verknüpfte Termine bleiben in ihrem ursprünglichen Kalender.")
+        elif destination:
+            calendar = next((c for c in self.sources()
+                             if writable(c) and destination_key(c["id"]) == destination), None)
+            if not calendar:
+                raise ValueError("Unbekannter Zielkalender. Bitte neu auswählen.")
+        else:
+            calendar = self.default()
+        if not calendar:
             raise ValueError("Zuerst den zugehörigen Google-Kalender am PC verbinden.")
-        if meta and ("conflict" in meta or meta.get("readonly")):
+        if not writable(calendar) or (meta and ("conflict" in meta or meta.get("readonly") or meta.get("blocked"))):
             raise ValueError("Dieser Termin ist schreibgeschützt oder hat einen Konflikt.")
         outgoing(event)
         if (meta and not meta.get("pending") and
@@ -161,16 +258,19 @@ class CalendarSync:
             # Private note and category changes alone never need a write to Google.
             event["_google"] = dict(meta)
             return
-        event["_google"] = dict(meta or {"calendar": self.channel, "id": "pl" + uuid.uuid4().hex},
-                                pending="update" if meta and meta.get("etag") else "create")
+        link = meta or {"calendar": digest(calendar["id"]), "id": "pl" + uuid.uuid4().hex, "label": label(calendar)}
+        event["_google"] = dict(link, pending="update" if meta and meta.get("etag") else "create")
 
     def resolve(self, rows, body):
         row = next((r for r in rows if r["id"] == body.get("id")), None)
         meta = (row or {}).get("_google", {})
-        if "conflict" not in meta or meta.get("calendar") != self.channel:
+        calendar = self.source(meta.get("calendar"))
+        if "conflict" not in meta or not calendar:
             raise ValueError("Der Konflikt ist nicht mehr aktuell.")
         remote = meta["conflict"]
         choice = body.get("choice")
+        if remote and meta.get("blocked"):
+            remote["_google"]["blocked"] = True
         if choice == "both":
             # Preserve local work as an independent, private copy.
             row.pop("_google")
@@ -182,7 +282,7 @@ class CalendarSync:
                 rows[rows.index(row)] = remote
             else:
                 rows.remove(row)
-        elif choice == "local" and remote and not remote["_google"].get("readonly"):
+        elif choice == "local" and remote and writable(calendar) and not remote["_google"].get("readonly"):
             meta.pop("conflict")
             meta["etag"] = remote["_google"]["etag"]
             if meta["pending"] == "create":
@@ -200,11 +300,13 @@ class CalendarSync:
         today = self.service._calendar_today()
         return [local_stamp((today + dt.timedelta(days=offset)).isoformat(), "00:00") for offset in (-90, 366)]
 
-    def _pull(self):
+    def _pull(self, source):
         service = self.service
-        calendar = self.selected["id"]
+        calendar, channel = source["id"], digest(source["id"])
         day = service._calendar_today()
-        cursor = self.cursor if self.day == day else None
+        cursor, cursor_day = self.cursors.get(channel, (None, None))
+        if cursor_day != day:
+            cursor = None
         bounds = self.bounds()
         try:
             rows, next_cursor = self.api.events(calendar, bounds, cursor)
@@ -218,7 +320,7 @@ class CalendarSync:
             returned = {r["id"] for r in rows}
             with service.lock:
                 missing = [e["_google"]["id"] for e in service._load_termine()
-                           if e.get("_google", {}).get("calendar") == self.channel
+                           if e.get("_google", {}).get("calendar") == channel
                            and e["_google"].get("etag") and e["_google"]["id"] not in returned
                            and e["date"] < bounds[1][:10] and (e.get("end") or e["date"]) >= bounds[0][:10]]
             for rid in missing:
@@ -229,11 +331,49 @@ class CalendarSync:
             if self.cancel.is_set():
                 return
             events = service._load_termine()
+            positions = index_events(events, channel)
             for remote in rows:
-                apply_remote(events, remote, self.channel)
-            if rows:
+                apply_remote(events, remote, channel, positions)
+            events = [e for e in events if e is not None]
+            if self._stamp(events, {channel: source}) or rows:
                 self._write(events)
-            self.day, self.cursor = day, next_cursor
+            self.cursors[channel] = (next_cursor, day)
+
+    @staticmethod
+    def _stamp(events, sources):
+        """Refresh label and write access of linked events. A source of None means access was revoked."""
+        changed = False
+        for event in events:
+            meta = event.get("_google")
+            if not meta or meta["calendar"] not in sources:
+                continue
+            source = sources[meta["calendar"]]
+            before = dict(meta)
+            if source:
+                meta["label"] = label(source)
+            if source and writable(source):
+                meta.pop("blocked", None)
+            else:
+                meta["blocked"] = True
+            changed = changed or meta != before
+        return changed
+
+    def _refresh(self):
+        """Pick up new, removed and re-shared calendars. Events of removed ones stay untouched locally."""
+        fresh = self.api.calendars()
+        with self.service.lock:
+            if self.cancel.is_set():
+                return
+            gone = {digest(c["id"]): None for c in self.options}
+            for calendar in fresh:
+                gone.pop(digest(calendar["id"]), None)
+            self.options = fresh
+            for channel in gone:
+                self.cursors.pop(channel, None)
+            if gone:
+                events = self.service._load_termine()
+                if self._stamp(events, gone):
+                    self._write(events)
 
     def _get(self, calendar, rid):
         try:
@@ -243,10 +383,9 @@ class CalendarSync:
                 raise
             return {"id": rid, "status": "cancelled"}
 
-    def _push(self, row):
+    def _push(self, row, calendar):
         meta = row["_google"]
-        rid, op = meta["id"], meta["pending"]
-        calendar = self.selected["id"]
+        rid, op, channel = meta["id"], meta["pending"], meta["calendar"]
         body = None if op == "delete" else outgoing(row)
         if op == "create":
             body["id"] = rid
@@ -273,27 +412,66 @@ class CalendarSync:
                 return
             if op != "delete" and remote.get("status") != "cancelled" and remote.get("etag") and response_ok:
                 if current == row:
-                    current["_google"] = incoming(remote, current, self.channel)["_google"]
+                    current["_google"] = incoming(remote, current, channel)["_google"]
                 else:
                     # An edit arrived while the request was in flight. Preserve it for the next run.
                     current["_google"]["etag"] = remote["etag"]
                     if current["_google"].get("pending") == "create":
                         current["_google"]["pending"] = "update"
             else:
-                apply_remote(events, remote, self.channel)
-            self._write(events)
+                apply_remote(events, remote, channel, index_events(events, channel))
+            self._write([e for e in events if e is not None])
 
     def sync(self):
-        self._pull()
-        with self.service.lock:
-            pending = [row for row in self.service._load_termine()
-                       if row.get("_google", {}).get("calendar") == self.channel
-                       and row["_google"].get("pending") and "conflict" not in row["_google"]]
-        for row in pending:
+        """One source failing never stops the others; its cursor and queue stay for the next run."""
+        errors, stale = [], None
+        if self.all:
+            try:
+                self._refresh()
+            except SOURCE_ERRORS as error:
+                if getattr(error, "status", None) == 401:
+                    raise
+                stale = error
+        sources = self.sources()
+        succeeded = 0
+        blocked = False
+        for source in sources:
             if self.cancel.is_set():
                 return
-            self._push(row)
-        self.last = dt.datetime.now().astimezone().isoformat()
+            try:
+                self._pull(source)
+                channel = digest(source["id"])
+                with self.service.lock:
+                    pending = [row for row in self.service._load_termine()
+                               if row.get("_google", {}).get("calendar") == channel
+                               and row["_google"].get("pending") and "conflict" not in row["_google"]]
+                # Without a current calendar list, ownership is unknown: keep writes queued.
+                if stale or not writable(source):
+                    blocked = blocked or bool(pending)
+                    pending = []
+                for row in pending:
+                    if self.cancel.is_set():
+                        return
+                    self._push(row, source["id"])
+                succeeded += 1
+            except SOURCE_ERRORS as error:
+                if getattr(error, "status", None) == 401:
+                    raise
+                errors.append((label(source), error))
+        self.failed = [name for name, _ in errors]
+        if errors and succeeded:
+            self.error = (f"Teilweise abgeglichen: {len(errors)} von {len(sources)} Kalendern fehlgeschlagen. "
+                          "Neuer Versuch folgt automatisch.")
+        elif errors:
+            self.error = describe(errors[0][1])
+        elif stale:
+            self.error = "Kalenderliste nicht aktualisiert. Änderungen warten auf den nächsten Versuch."
+        elif blocked:
+            self.error = "Änderungen warten: Für den Kalender fehlen Schreibrechte."
+        else:
+            self.error = ""
+        if succeeded:
+            self.last = dt.datetime.now().astimezone().isoformat()
 
     def command(self, action, body):
         with self.service.lock:
@@ -320,48 +498,62 @@ class CalendarSync:
                     raise ValueError("Bitte zuerst den Desktop-Client einrichten.")
             elif action == "preview" and self.api and not self.selected:
                 index = body.get("index")
-                if type(index) is not int or not 0 <= index < len(self.options):
+                # No index means all calendars.
+                if index is not None and (type(index) is not int or not 0 <= index < len(self.options)):
                     raise ValueError("Unbekannter Kalender.")
                 self.preview = None
             elif action == "activate" and self.preview and not self.selected:
-                if body.get("index") != self.preview["index"]:
+                index = self.preview["index"]
+                if body.get("index") != index:
                     raise ValueError("Bitte die Vorschau für diesen Kalender neu laden.")
-                self.selected = self.options[self.preview["index"]]
+                self.all = index is None
+                self.selected = self.options[0 if self.all else index]
+                if self.all:
+                    self.selected = self.default() or self.selected
                 self.preview = None
             elif action != "sync" or not self.selected:
-                raise ValueError("Bitte zuerst einen Kalender auswählen.")
+                raise ValueError("Bitte zuerst die Kalender verbinden.")
             self.busy = True
             self.error = ""
             threading.Thread(target=self._job, args=(action, body.get("index")), daemon=True).start()
 
+    def _preview(self, index):
+        bounds = self.bounds()
+        chosen = self.options if index is None else [self.options[index]]
+        count, errors = 0, []
+        for calendar in chosen:
+            if self.cancel.is_set():
+                return
+            try:
+                rows, _ = self.api.events(calendar["id"], bounds, None)
+                count += sum(r.get("status") != "cancelled" for r in rows)
+            except SOURCE_ERRORS as error:
+                if getattr(error, "status", None) == 401:
+                    raise
+                errors.append((label(calendar), error))
+        if len(errors) == len(chosen):
+            raise errors[0][1]
+        self.preview = {"index": index, "count": count, "calendars": len(chosen),
+                        "names": [label(c) for c in chosen], "failed": [name for name, _ in errors],
+                        "from": bounds[0][:10], "until": bounds[1][:10]}
+
     def _job(self, action, index):
         try:
+            self.failed = []
             if action == "connect":
                 client = google.authorize(self.cancel)
                 choices = client.calendars()
                 if not choices:
-                    raise google.SetupError("Kein eigener Kalender verfügbar.")
+                    raise google.SetupError("Kein lesbarer Kalender verfügbar.")
                 with self.service.lock:
                     if not self.cancel.is_set():
                         self.options, self.api = choices, client
             elif action == "preview":
-                bounds = self.bounds()
-                rows, _ = self.api.events(self.options[index]["id"], bounds, None)
-                count = sum(r.get("status") != "cancelled" for r in rows)
-                self.preview = {"index": index, "count": count, "from": bounds[0][:10], "until": bounds[1][:10]}
+                self._preview(index)
             else:
                 self.sync()
-                self.error = ""
-        except google.GoogleError as error:
-            self.error = {401: "Anmeldung abgelaufen. Bitte trennen und erneut verbinden.",
-                          403: "Zugriff verweigert. Calendar API und Freigabe prüfen.",
-                          400: "Google hat die Anfrage abgelehnt. Client und Termindaten prüfen.",
-                          429: "Google-Limit erreicht. Später erneut versuchen."}.get(
-                              error.status, "Google nicht erreichbar. Lokale Änderungen bleiben erhalten.")
-        except google.SetupError as error:
-            self.error = str(error)
-        except (ValueError, KeyError, TypeError, OSError, OverflowError):
-            self.error = "Kalender konnte nicht verarbeitet werden. Einrichtung und Daten prüfen."
+        except (google.GoogleError, ValueError, KeyError, TypeError, OSError, OverflowError) as error:
+            self.error = describe(error)
         finally:
             with self.service.lock:
                 self.busy = False

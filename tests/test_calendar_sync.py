@@ -46,6 +46,139 @@ class FakeCalendar:
         return deepcopy(self.items[rid])
 
 
+class FakeAccount:
+    """Several calendars, each with its own events; identical event IDs are allowed."""
+
+    def __init__(self):
+        self.entries = [
+            {"id": "me@example.com", "summary": "me@example.com", "accessRole": "owner", "primary": True},
+            {"id": "team", "summary": "Team", "accessRole": "owner"},
+            {"id": "shared", "summary": "Lab lead@example.com", "accessRole": "reader"},
+        ]
+        self.stores = {entry["id"]: FakeCalendar() for entry in self.entries}
+        self.broken = set()
+
+    def calendars(self):
+        return deepcopy(self.entries)
+
+    def events(self, calendar, bounds, cursor):
+        if calendar in self.broken:
+            raise google_calendar.GoogleError(403)
+        return self.stores[calendar].events(calendar, bounds, cursor)
+
+    def get(self, calendar, rid):
+        return self.stores[calendar].get(calendar, rid)
+
+    def push(self, calendar, rid, op, etag, body):
+        return self.stores[calendar].push(calendar, rid, op, etag, body)
+
+
+class MultiCalendarTests(test_study.ServiceBase):
+    def setUp(self):
+        super().setUp()
+        config = {**test_study.CONFIG, "termine_file": os.path.join(self.dir, "termine.json")}
+        self.service = test_study.study_service(self, config)
+        self.api = FakeAccount()
+        self.sync = self.service.google_sync
+        self.sync.api = self.api
+        self.sync.options = self.api.calendars()
+        self.sync.selected = self.sync.options[0]
+        self.sync.all = True
+
+    def events(self):
+        return self.service.termine()["events"]
+
+    def seed(self):
+        for calendar, store in self.api.stores.items():
+            store.items["meeting"] = meeting(summary="From " + calendar.split("@")[0])
+
+    def key(self, calendar):
+        return calendar_sync.destination_key(calendar)
+
+    def export(self, **fields):
+        self.service.add_termin({"title": "Trip", "date": "2026-10-31", "sync": True, **fields})
+
+    def test_combined_preview(self):
+        self.seed()
+        self.sync.selected = None
+        self.sync._job("preview", None)
+        self.assertEqual((self.sync.preview["count"], self.sync.preview["calendars"]), (3, 3))
+        self.assertEqual(self.sync.preview["names"], ["Hauptkalender", "Team", "Lab"])
+        self.assertEqual(self.events(), [])
+
+    def test_identical_ids_stay_separate_and_shared_is_readonly(self):
+        self.seed()
+        self.sync.sync()
+        self.sync.sync()
+        rows = {row["calendar"]: row for row in self.events()}
+        self.assertEqual(set(rows), {"Hauptkalender", "Team", "Lab"})
+        self.assertTrue(rows["Lab"]["readonly"])
+        self.assertNotIn("example.com", str(rows["Lab"]["calendar"]))
+        with self.assertRaises(ValueError):
+            self.service.delete_termin(rows["Lab"]["id"], {"sync": True})
+        self.service.add_termin({**rows["Team"], "title": "Edited", "sync": True}, rows["Team"]["id"])
+        self.sync.sync()
+        self.assertEqual(self.api.stores["team"].items["meeting"]["summary"], "Edited")
+        self.assertFalse(self.api.stores["me@example.com"].operations)
+        self.assertFalse(self.api.stores["shared"].operations)
+
+    def test_destination_is_checked_and_links_never_move(self):
+        self.export()
+        self.export(title="Team trip", destination=self.key("team"))
+        for bad in (self.key("shared"), "team", "unknown"):
+            with self.assertRaises(ValueError):
+                self.export(destination=bad)
+        self.sync.sync()
+        self.assertEqual(len(self.api.stores["me@example.com"].operations), 1)
+        self.assertEqual(len(self.api.stores["team"].operations), 1)
+        row = next(r for r in self.events() if r["title"] == "Team trip")
+        with self.assertRaises(ValueError):
+            self.service.add_termin({**row, "sync": True, "destination": self.key("me@example.com")}, row["id"])
+        desktop = self.service.calendar_status(True)
+        self.assertEqual([d["primary"] for d in desktop["destinations"]], [True, False])
+        self.assertNotIn("example.com", str(desktop))
+        self.assertNotIn("destinations", self.service.calendar_status())
+
+    def test_partial_failure_continues_and_retries(self):
+        self.seed()
+        self.api.broken.add("team")
+        self.sync.sync()
+        self.assertEqual(len(self.events()), 2)
+        self.assertEqual(self.service.calendar_status(True)["failed"], ["Team"])
+        self.assertTrue(self.sync.error)
+        self.assertNotIn("failed", self.service.calendar_status())
+        self.api.broken.clear()
+        self.sync.sync()
+        self.assertEqual(len(self.events()), 3)
+        self.assertEqual((self.sync.error, self.sync.failed), ("", []))
+
+    def test_new_and_revoked_calendars(self):
+        self.export(destination=self.key("team"))
+        self.api.entries[1]["accessRole"] = "reader"
+        self.sync.sync()
+        self.assertFalse(self.api.stores["team"].operations)
+        self.assertTrue(self.events()[0]["pending"])
+        self.assertTrue(self.events()[0]["readonly"])
+        del self.api.entries[1]
+        self.api.entries.append({"id": "new", "summary": "New", "accessRole": "reader"})
+        self.api.stores["new"] = FakeCalendar()
+        self.api.stores["new"].items["meeting"] = meeting()
+        self.sync.sync()
+        self.assertEqual(len(self.events()), 2)
+        self.assertFalse(self.api.stores["team"].operations)
+
+    def test_calendar_list_and_scopes(self):
+        api = object.__new__(google_calendar.CalendarAPI)
+        api._call = Mock(return_value={"items": [
+            {"id": "a", "accessRole": "owner"}, {"id": "b", "accessRole": "writer"},
+            {"id": "c", "accessRole": "reader"}, {"id": "d", "accessRole": "freeBusyReader"},
+            {"id": "e", "accessRole": "owner", "deleted": True}]})
+        self.assertEqual([c["id"] for c in api.calendars()], ["a", "b", "c"])
+        self.assertEqual(api._call.call_args.kwargs["params"]["showHidden"], "true")
+        for scope in ("calendarlist.readonly", "events.owned", "events.readonly"):
+            self.assertIn("calendar." + scope, google_calendar.SCOPES)
+
+
 class SyncTests(test_study.ServiceBase):
     def setUp(self):
         super().setUp()
