@@ -20,8 +20,8 @@ day where everything is done before evening, and a streak that keeps growing.
 
 ## Positioning
 Not a timer or a willpower app: the lock is real (processes closed, sites redirected, phone apps sent home), and it only
-lifts on evidence (Anki reviews read from the collection, accepted LeetCode submissions, finished timers with a note).
-The day rolls over at 4 a.m., like Anki.
+lifts on evidence (Anki reviews read from the collection, accepted LeetCode submissions, finished timers with a note that
+Claude reads, page and lesson numbers that have to grow). The day rolls over at 1 a.m. (`day_rollover_hour`).
 
 ## Operating Context
 - PC: Windows service on 127.0.0.1:47615; Edge/Chrome extension redirects blocked sites to the page; tray icon with
@@ -34,8 +34,14 @@ The day rolls over at 4 a.m., like Anki.
   note, Lernchat and Sprachchat (weekly count, start button only on PC), custom tasks (check, timer, github, anki,
   browser_time: minutes a learning site was in front on the PC, then a note; on the phone only shown).
 - Phases: from a date on, tasks are added, switched off or changed; the task list holds per learning day.
-- Joker: one per task per calendar week, needs a short reason.
-- History: streak, record, this week (done / joker / missed), month calendar with per-day completion and joker days.
+- Joker: three a calendar week for all tasks together, each with a short reason; takes effect after 15 minutes and can be
+  taken back until then.
+- Away: days ill or travelling, on which no task is due and the sites are open but the games are not; limited per month.
+- Stages: YouTube opens after Anki and reading, everything else after all tasks. Night lock from 23:30 to 06:00.
+- Notes: a page or lesson number that has to grow; Claude refuses a note that says nothing was done. Doubts are asked
+  once and can be confirmed, so an honest user is never stuck.
+- History: streak, record, this week (done / joker / missed), month calendar with per-day completion, joker days and days
+  away; the time each task was first seen done, for the weekly review.
 - All features stay; their presentation is open.
 - Plain static HTML/CSS/JS in `extension/`, served by the Python service and loaded inside the browser extension; no
   build step, no framework.

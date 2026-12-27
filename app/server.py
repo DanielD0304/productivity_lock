@@ -6,6 +6,8 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .rules import ConfirmNeeded
+
 PORT = 47615
 BASE_URL = f"http://127.0.0.1:{PORT}"
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
@@ -15,7 +17,7 @@ EXTENSION_ORIGIN = "chrome-extension://iffidaehabffcfgopiclobadkcmlkeml"
 MAX_BODY_BYTES = 10_000
 PHONE_PORT = 47616
 TOKEN_COOKIE = "plock_token"
-TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker)$")
+TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker|joker-cancel)$")
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|unread|review)$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
@@ -110,8 +112,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlparse(self.path)
         if url.path == "/status":
-            refresh = parse_qs(url.query).get("refresh") == ["1"]
-            status = self.server.service.status(refresh=refresh)
+            query = parse_qs(url.query)
+            # network=0: the extension asks every 30 seconds and must not wait for LeetCode or GitHub.
+            status = self.server.service.status(refresh=query.get("refresh") == ["1"],
+                                                network=query.get("network") != ["0"])
             for chat_id, launcher in self.server.launchers.items():
                 check = status["checks"].get(chat_id)
                 if check and launcher.running():
@@ -151,6 +155,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, payload)
         except (OSError, ValueError, KeyError, TypeError) as error:
             self._send_json(404, {"error": str(error)})
+
+    def _finish(self, task_id, body):
+        note, number, subject, confirmed = (body.get(key) for key in ("note", "number", "subject", "confirmed"))
+        if (not isinstance(note, (str, type(None))) or not isinstance(subject, (str, type(None)))
+                or not isinstance(number, (int, str, type(None))) or not isinstance(confirmed or [], list)):
+            raise ValueError("Ungültige Anfrage")
+        return self.server.service.finish_task(task_id, note, number, subject, confirmed or [])
 
     def _pages_post(self, body):
         """Answers the pages' routes; False for every other path."""
@@ -273,8 +284,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Diese Aufgabe zählt nur am PC")
             elif task_route and task_route[2] == "joker":
                 self._send_json(200, service.use_joker(task_route[1], body.get("reason")))
+            elif task_route and task_route[2] == "joker-cancel":
+                self._send_json(200, service.cancel_joker(task_route[1]))
             elif task_route:
-                self._send_json(200, service.finish_task(task_route[1], body.get("note")))
+                self._send_json(200, self._finish(task_route[1], body))
+            elif self.path == "/away":
+                self._send_json(200, service.set_away(body.get("kind"), body.get("from"), body.get("until")))
+            elif self.path == "/away/end":
+                self._send_json(200, service.end_away(planned=body.get("planned") is True))
             elif self.path == "/heartbeat" and not self.server.token:
                 url = body.get("url")
                 if not isinstance(url, str):
@@ -289,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True})
             elif not self._pages_post(body):
                 self._send_json(404, {"error": "Nicht gefunden"})
+        except ConfirmNeeded as error:
+            # The page asks the user and sends the same again with this among "confirmed".
+            self._send_json(400, {"error": str(error), "confirm": error.reason})
         except ValueError as error:
             self._send_json(400, {"error": str(error)})
         except OSError as error:

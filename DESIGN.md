@@ -140,7 +140,7 @@ the top bar pins either one on that device.
 - One segmented progress ring, one segment per task, filled in the task's own colour.
 - Tasks live in one grouped list with hairline separators, never as separate cards.
 - Primary actions are ink pills (black on light, white on dark); secondary actions are quiet text buttons.
-- History uses one calm green ramp for completion; joker days get an amber ring.
+- History uses one calm green ramp for completion; joker days get an amber ring, days ill or travelling a dashed one.
 
 ## Colors
 
@@ -212,7 +212,15 @@ site links and the theme switch. Circles for checks and calendar days.
 - **Check:** 26px circle with a 1.75px inset ring; done fills with the tint and pops once; excused (joker) fills with
   35% tint.
 - **History panel:** three stats (Serie, Rekord, Woche), a week footnote, then the month calendar with completion as
-  a green ramp (16/32/55/100%), joker days as an amber ring, today as an ink ring.
+  a green ramp (16/32/55/100%), joker days as an amber ring, days ill or travelling as a dashed grey ring, today as an ink
+  ring. The week footnote also tells how many jokers are left.
+- **Note form:** the number and the book it belongs to in one row (stacked below 620px), then the sentence, then one ink
+  pill. An error is red text above the pill; a question that needs a yes ("Von Seite 64 auf 300, stimmt das?") is ink text
+  and turns the pill into its answer.
+- **Away line:** a quiet text button under the task list ("Krank oder auf Reise?") that opens its form in place. While it is
+  active, the line says until when, with "Wieder da" next to it. It is never a card of its own.
+- **States of the page:** locked, partly open (a stage), night, away, done. The heading and the lede name the state, the
+  state pill repeats it in one or two words, and links appear only for what is open right now.
 
 ## Do's and Don'ts
 

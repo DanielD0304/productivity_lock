@@ -46,13 +46,13 @@
         </p>
 
         <div class="open-sites" id="links" hidden>
-          <p>Die Seiten sind wieder offen.</p>
-          <div class="site-links">
-            <a href="https://www.youtube.com/">YouTube</a>
-            <a href="https://www.netflix.com/">Netflix</a>
-            <a href="https://www.instagram.com/">Instagram</a>
-            <a href="https://www.linkedin.com/">LinkedIn</a>
-            <a href="https://www.reddit.com/">Reddit</a>
+          <p id="links-text">Die Seiten sind offen.</p>
+          <div class="site-links" id="site-links">
+            <a href="https://www.youtube.com/" data-site="youtube.com">YouTube</a>
+            <a href="https://www.netflix.com/" data-site="netflix.com">Netflix</a>
+            <a href="https://www.instagram.com/" data-site="instagram.com">Instagram</a>
+            <a href="https://www.linkedin.com/" data-site="linkedin.com">LinkedIn</a>
+            <a href="https://www.reddit.com/" data-site="reddit.com">Reddit</a>
           </div>
         </div>
 
@@ -61,6 +61,30 @@
           <span class="date" id="date"></span>
         </div>
         <ul class="tasks" id="tasks"></ul>
+
+        <section class="away-box" id="away" aria-label="Krank oder auf Reise" hidden>
+          <ul class="away-list" id="away-list"></ul>
+          <p class="error" id="away-error" role="alert" hidden></p>
+          <button class="btn btn-quiet" id="away-open" type="button">Krank oder auf Reise?</button>
+          <form class="away-form" id="away-form" hidden>
+            <fieldset class="choice" id="away-kinds">
+              <legend class="field-label">Was ist los?</legend>
+              <label><input type="radio" name="away-kind" value="krank">Krank</label>
+              <label><input type="radio" name="away-kind" value="reise">Auf Reise</label>
+            </fieldset>
+            <div class="away-dates">
+              <label id="away-from-field"><span class="field-label" id="away-from-label">Von</span>
+                <input class="field" id="away-from" type="date"></label>
+              <label><span class="field-label">Bis einschließlich</span>
+                <input class="field" id="away-until" type="date" required></label>
+            </div>
+            <p class="hint" id="away-info"></p>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit">Eintragen</button>
+              <button class="btn btn-quiet" id="away-cancel" type="button">Abbrechen</button>
+            </div>
+          </form>
+        </section>
 
         <template id="task-template">
           <li class="task">
@@ -87,6 +111,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9.5-6z"/></svg>Weiter
                   </button>
                   <button class="btn btn-quiet joker-open" type="button" aria-label="Joker einsetzen" hidden>Joker</button>
+                  <button class="btn btn-quiet joker-back" type="button" hidden>Joker zurücknehmen</button>
                 </div>
               </div>
               <span class="mark" aria-hidden="true">
@@ -98,6 +123,7 @@
               <form class="joker-form" hidden>
                 <label class="field-label joker-label">Warum brauchst du heute den Joker?</label>
                 <input class="field joker-reason" type="text" maxlength="200" autocomplete="off" placeholder="Kurz begründen">
+                <p class="hint joker-info"></p>
                 <p class="error joker-error" hidden></p>
                 <div class="actions">
                   <button class="btn btn-primary" type="submit">Aufgabe erlassen</button>
@@ -105,11 +131,20 @@
                 </div>
               </form>
               <form class="note-form" hidden>
+                <div class="note-where" hidden>
+                  <label class="subject-field"><span class="field-label subject-label"></span>
+                    <input class="field subject" type="text" maxlength="120" autocomplete="off"></label>
+                  <label class="number-field"><span class="field-label number-label"></span>
+                    <input class="field number" type="text" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+                </div>
                 <label class="field-label note-label"></label>
                 <textarea class="field note" rows="3" maxlength="1000" placeholder="Ein, zwei Sätze"></textarea>
-                <p class="error note-error" hidden></p>
+                <p class="error note-error" role="alert" hidden></p>
+                <p class="note-question" role="alert" hidden></p>
                 <div class="actions">
-                  <button class="btn btn-primary" type="submit">Abschließen</button>
+                  <button class="btn btn-primary note-send" type="submit">Abschließen</button>
+                  <button class="btn btn-primary note-confirm" type="button" hidden></button>
+                  <button class="btn btn-quiet note-change" type="button" hidden>Ändern</button>
                 </div>
               </form>
             </div>
@@ -219,6 +254,7 @@
             <li><span class="swatch lv2"></span>Teilweise</li>
             <li><span class="swatch lv0"></span>Nichts</li>
             <li><span class="swatch joker"></span>Joker</li>
+            <li><span class="swatch away"></span>Krank, Reise</li>
           </ul>
         </section>
       </aside>

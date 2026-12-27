@@ -31,6 +31,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.time.LocalDateTime
 import kotlin.concurrent.thread
 
 /** Shows the checklist from the PC; without a connection it asks for address and token first. */
@@ -90,9 +91,7 @@ class MainActivity : Activity() {
             val token = data.getQueryParameter("token").orEmpty()
             if (address.isNotEmpty() && token.isNotEmpty()) confirmPairing(address, token)
         }
-        if (intent.getBooleanExtra(EXTRA_BLOCKED, false)) {
-            Toast.makeText(this, "Gesperrt, bis die Aufgaben von heute erledigt sind", Toast.LENGTH_LONG).show()
-        }
+        intent.getStringExtra(EXTRA_BLOCKED)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         if (StatusStore.isConfigured(this)) showChecklist() else showSetup()
     }
 
@@ -254,7 +253,7 @@ class MainActivity : Activity() {
 
     private fun showOffline(denied: Boolean = false) {
         val status = StatusStore.cached(this)
-        val state = if (StatusStore.isUnlocked(status)) "Apps freigegeben" else "Apps gesperrt"
+        val state = StatusStore.rules(this).summary(LocalDateTime.now())
         val since = status?.optString("day")?.takeIf { it.isNotBlank() }?.let {
             "Letzter Stand vom " + it.split("-").reversed().joinToString(".")
         } ?: "Noch kein Stand vom PC"
@@ -404,19 +403,8 @@ class MainActivity : Activity() {
         thread {
             val status = StatusStore.fetch(this)
             runOnUiThread {
-                val message = when {
-                    status == null -> "PC nicht erreichbar. Es bleibt beim letzten Stand."
-                    StatusStore.isUnlocked(status) -> "Alles erledigt. Die Apps sind frei."
-                    else -> {
-                        val checks = status.optJSONObject("checks")
-                        val names = checks?.keys()?.asSequence()?.filter { id ->
-                            val check = checks.optJSONObject(id)
-                            check?.optBoolean("optional") != true || check.optBoolean("done")
-                        }?.toList().orEmpty()
-                        val done = names.count { checks!!.optJSONObject(it)?.optBoolean("done") == true }
-                        "Noch gesperrt: $done von ${names.size} erledigt."
-                    }
-                }
+                val summary = StatusStore.rules(this).summary(LocalDateTime.now())
+                val message = if (status == null) "PC nicht erreichbar. Letzter Stand: $summary." else "$summary."
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 // Keep drafts in the paper editor when syncing from a secondary tab.
                 webView?.let { if (Uri.parse(it.url.orEmpty()).path == "/") it.reload() }

@@ -116,10 +116,10 @@ def evaluate_anki(db, settings, now, rollover_hour):
     }
 
 
-def parse_leetcode(payload, start, per_week=None):
+def parse_leetcode(payload, start, per_week=None, days_left=None):
     """Without per_week a solution is due every day; with it, only once the days left just reach the goal.
 
-    On the other days it is optional: not ticked, but not blocking."""
+    On the other days it is optional: not ticked, but not blocking. `days_left` counts today; days away do not count."""
     submissions = (payload.get("data") or {}).get("recentAcSubmissionList")
     if submissions is None:
         raise ValueError("LeetCode kennt diesen Benutzernamen nicht")
@@ -139,7 +139,7 @@ def parse_leetcode(payload, start, per_week=None):
     needed = max(0, per_week - len(days))
     if needed == 0:
         return {"done": False, "optional": True, "detail": f"Wochenziel geschafft ({count})", "error": None}
-    if needed < 7 - day.weekday():
+    if needed < (7 - day.weekday() if days_left is None else days_left):
         return {"done": False, "optional": True, "detail": f"Heute frei ({count})", "error": None}
     return {"done": False, "detail": f"{count}: heute ist eine Aufgabe dran", "error": None}
 
@@ -209,7 +209,7 @@ def check_github(username, start, ignore=(), token_source=github_token):
             token = fresh if fresh != token else None
 
 
-def check_leetcode(username, start, per_week=None):
+def check_leetcode(username, start, per_week=None, days_left=None):
     body = {"query": LEETCODE_QUERY, "variables": {"username": username, "limit": 20}}
     request = urllib.request.Request(
         LEETCODE_URL,
@@ -221,4 +221,4 @@ def check_leetcode(username, start, per_week=None):
         },
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        return parse_leetcode(json.load(response), start, per_week)
+        return parse_leetcode(json.load(response), start, per_week, days_left)

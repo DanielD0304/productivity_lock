@@ -5,24 +5,11 @@ import android.net.Uri
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.LocalDateTime
 
 /** Connection settings and the last status the PC sent; the phone decides from this when the PC is off. */
 object StatusStore {
     private const val PREFS = "lock"
     private const val TIMEOUT_MS = 4000
-    val DEFAULT_BLOCKED = setOf(
-        "com.google.android.youtube",
-        "com.instagram.android",
-        "com.netflix.mediaclient",
-        "com.riotgames.league.wildrift",
-        "com.linkedin.android",
-        "com.reddit.frontpage",
-    )
-    val DEFAULT_SITES = setOf(
-        "youtube.com", "youtu.be", "netflix.com", "instagram.com",
-        "linkedin.com", "lnkd.in", "reddit.com", "redd.it",
-    )
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -68,6 +55,7 @@ object StatusStore {
     // Parsed once per stored answer: the accessibility service asks on every window change.
     private var parsedFrom: String? = null
     private var parsed: JSONObject? = null
+    private var parsedRules = LockRules()
 
     @Synchronized
     fun cached(context: Context): JSONObject? {
@@ -75,8 +63,16 @@ object StatusStore {
         if (raw != parsedFrom) {
             parsedFrom = raw
             parsed = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+            parsedRules = readRules(parsed)
         }
         return parsed
+    }
+
+    /** What is open according to the last answer; without one everything is locked. */
+    @Synchronized
+    fun rules(context: Context): LockRules {
+        cached(context)
+        return parsedRules
     }
 
     /** Asks the PC; on success the answer becomes the new cached status. Blocks, so never call it on the UI thread. */
@@ -101,23 +97,49 @@ object StatusStore {
         }
     }
 
-    /** The learning day, as on the PC: before the rollover hour it is still yesterday. */
-    fun logicalDay(rolloverHour: Int, now: LocalDateTime = LocalDateTime.now()): String =
-        now.minusHours(rolloverHour.toLong()).toLocalDate().toString()
-
-    /** Unlocked only if the PC said so for today; an old or missing answer means locked. */
-    fun isUnlocked(status: JSONObject?, now: LocalDateTime = LocalDateTime.now()): Boolean {
-        if (status == null || !status.optBoolean("unlocked")) return false
-        return status.optString("day") == logicalDay(status.optInt("rollover_hour", 4), now)
+    /** "earned" is the state before the night lock, which the phone adds itself by its own clock. */
+    fun readRules(status: JSONObject?): LockRules {
+        if (status == null) return LockRules()
+        // A PC from before the stages only says "unlocked".
+        val unlocked = status.optBoolean("unlocked")
+        val earned = status.optJSONObject("earned")
+        val phone = status.optJSONObject("phone")
+        val stages = status.optJSONArray("stages")
+        return LockRules(
+            day = status.optString("day"),
+            rolloverHour = status.optInt("rollover_hour", 4),
+            all = earned?.optBoolean("all") ?: unlocked,
+            rest = earned?.optBoolean("rest") ?: unlocked,
+            sites = strings(earned, "sites").orEmpty(),
+            apps = strings(earned, "apps").orEmpty(),
+            stages = (0 until (stages?.length() ?: 0)).mapNotNull { stages?.optJSONObject(it) }
+                .filter { it.optBoolean("open") }.map { it.optString("name") },
+            night = status.optJSONObject("night")?.let(::readNight),
+            away = listOf("current", "planned").mapNotNull { readAway(status.optJSONObject("away")?.optJSONObject(it)) },
+            blockedApps = strings(phone, "blocked_apps") ?: LockRules.DEFAULT_BLOCKED,
+            gameApps = strings(phone, "game_apps") ?: LockRules.DEFAULT_GAMES,
+            blockedSites = strings(phone, "blocked_sites") ?: LockRules.DEFAULT_SITES,
+        )
     }
 
-    fun blockedApps(status: JSONObject?): Set<String> = phoneList(status, "blocked_apps") ?: DEFAULT_BLOCKED
+    private fun readNight(night: JSONObject): LockRules.Night? {
+        val until = night.optString("until")
+        return LockRules.Night(
+            LockRules.minutes(night.optString("from")) ?: return null, LockRules.minutes(until) ?: return null,
+            until, strings(night, "skip").orEmpty(),
+        )
+    }
 
-    fun blockedSites(status: JSONObject?): Set<String> = phoneList(status, "blocked_sites") ?: DEFAULT_SITES
+    private fun readAway(period: JSONObject?): LockRules.Away? {
+        val from = period?.optString("from").orEmpty()
+        val openUntil = period?.optString("open_until").orEmpty() // JSON null, when no day opens the sites, reads as "null".
+        if (!LockRules.isDate(from) || !LockRules.isDate(openUntil)) return null
+        return LockRules.Away(from, openUntil, period?.optDouble("active_from", 0.0) ?: 0.0)
+    }
 
-    private fun phoneList(status: JSONObject?, key: String): Set<String>? {
-        val list = status?.optJSONObject("phone")?.optJSONArray(key) ?: return null
-        return (0 until list.length()).map { list.getString(it) }.toSet()
+    private fun strings(parent: JSONObject?, key: String): Set<String>? {
+        val list = parent?.optJSONArray(key) ?: return null
+        return (0 until list.length()).map { list.optString(it) }.toSet()
     }
 
     /** The blocked site an address bar shows, if any: "m.instagram.com/p/x" matches "instagram.com". */

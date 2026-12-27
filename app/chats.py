@@ -191,14 +191,16 @@ def week_progress(sessions, today, settings):
 WEEKDAY_NAMES = ("mo", "di", "mi", "do", "fr", "sa", "so")
 
 
-def status(sessions, today, settings, title="Lernchat"):
+def status(sessions, today, settings, title="Lernchat", days_left=None, away_days=()):
     """Required only once the remaining days are just enough to reach the weekly goal; on the other days optional:
-    not ticked, but not blocking either. With `weekday` the chat is due on that day and stays due until done."""
+    not ticked, but not blocking either. With `weekday` the chat is due on that day and stays due until done.
+    `days_left` counts today and defaults to all days until Sunday. A weekday that fell on one of `away_days` is not
+    made up for."""
     if settings.get("weekday"):
-        return _weekday_status(sessions, today, settings, title)
+        return _weekday_status(sessions, today, settings, title, away_days)
     progress = week_progress(sessions, today, settings)
     count = f"{progress['total']}/{settings['per_week']} diese Woche"
-    days_left = WEEK_DAYS - today.weekday()
+    days_left = WEEK_DAYS - today.weekday() if days_left is None else days_left
     if progress["today"]:
         return {"done": True, "keep": True, "detail": f"Heute erledigt ({count})"}
     if progress["attempted_today"]:
@@ -211,15 +213,15 @@ def status(sessions, today, settings, title="Lernchat"):
     return {"done": False, "detail": f"{count}: heute ist ein {title} dran"}
 
 
-def _weekday_status(sessions, today, settings, title):
+def _weekday_status(sessions, today, settings, title, away_days):
     """Due on its weekday; missed, it stays due on the days after until one passes. Otherwise not on the list."""
     due_day = today - dt.timedelta(days=(today.weekday() - WEEKDAY_NAMES.index(settings["weekday"])) % WEEK_DAYS)
     passed = [s for s in sessions if s["day"] >= due_day and s["score"] >= settings["min_score"]]
     if any(s["day"] == today for s in passed):
         return {"done": True, "keep": True, "detail": "Heute erledigt"}
-    if passed:
+    if passed or (due_day != today and due_day in away_days):
         next_day = due_day + dt.timedelta(days=WEEK_DAYS)
-        return {"done": True, "hidden": True, "detail": f"Erledigt, das nächste ist am {next_day.strftime('%d. %m.')} dran"}
+        return {"done": True, "hidden": True, "detail": f"Das nächste ist am {next_day.strftime('%d. %m.')} dran"}
     if any(s["day"] == today for s in sessions):
         return {"done": False, "detail": f"Das {title} heute war zu schwach (unter {settings['min_score']:.0%}), "
                                          "bitte nochmal"}
