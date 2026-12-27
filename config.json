@@ -13,11 +13,26 @@
   },
   "reading": {
     "minutes": 20,
-    "min_note_chars": 20
+    "min_note_chars": 20,
+    "check_note": true,
+    "progress": { "label": "Seite", "rule": "above", "per": "Buch", "max_step": 150 }
   },
   "joker": {
-    "per_week": 1
+    "per_week": 3,
+    "delay_minutes": 15
   },
+  "away": {
+    "krank": { "max_days": 3, "open_days": 5 },
+    "reise": { "max_days": 14, "open_days": 21 }
+  },
+  "stages": [
+    {
+      "name": "YouTube", "after": ["anki", "reading"],
+      "sites": ["youtube.com", "youtu.be", "youtube-nocookie.com"], "apps": ["com.google.android.youtube"]
+    }
+  ],
+  "night": { "from": "23:30", "until": "06:00", "skip": ["2026-12-31"] },
+  "note_check": { "model": "haiku", "timeout_seconds": 30 },
   "pages": {
     "papers_file": "papers.json",
     "paper_review_days": [7, 30, 90],
@@ -60,14 +75,16 @@
     },
     {
       "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 3,
-      "min_note_chars": 20, "prompt": "Welches Paper, und was nimmst du mit?",
+      "min_note_chars": 20, "check_note": true, "prompt": "Welches Paper, und was nimmst du mit?",
       "link": "/papers", "link_text": "Lesepfad öffnen"
     },
     {
       "id": "selbststudium", "title": "Selbststudium", "type": "timer", "minutes": 120,
       "weekdays": ["mo", "di", "mi", "do", "fr"], "skip_holidays": true,
-      "min_note_chars": 20,
-      "prompt": "Welche Konzepte sitzen jetzt (etwa 70 % Recall) und welche sind noch offen? Etwa: Metropolis-Hastings, Akzeptanzrate sitzen; Burn-in offen"
+      "min_note_chars": 20, "check_note": true,
+      "prompt": "Welche Konzepte sitzen jetzt (etwa 70 % Recall) und welche sind noch offen? Etwa: K07, K08 sitzen; K12 offen",
+      "note_pattern": "(?i)\\b(K\\d{2,3}|VL ?\\d{1,2})\\b",
+      "note_pattern_error": "Nenn bitte die Konzepte mit ihrer Nummer aus konzepte.md, etwa K07, oder die Vorlesung, etwa VL04. Danach fragt dich der Lernchat."
     }
   ],
   "phases": [
@@ -78,9 +95,12 @@
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
         {
-          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
-          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
-          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
+          "prompt": "Welche Lektion?",
+          "progress": {
+            "label": "Lektion", "rule": "not_below", "max_step": 3,
+            "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
+          }
         }
       ]
     },
@@ -91,9 +111,12 @@
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
         {
-          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
-          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
-          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
+          "prompt": "Welche Lektion?",
+          "progress": {
+            "label": "Lektion", "rule": "not_below", "max_step": 3,
+            "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
+          }
         }
       ]
     },
@@ -116,7 +139,7 @@
         "sprachchat": { "per_week": 3, "languages": { "no": "Norwegisch" } },
         "selbststudium": {
           "minutes": 60, "weekdays": ["mo", "di", "mi", "do"],
-          "prompt": "Welcher Kurs, und was sitzt jetzt?"
+          "prompt": "Welcher Kurs, und was sitzt jetzt?", "note_pattern": null
         },
         "projekt": { "per_week": 2 },
         "paper": { "per_week": 2 }
@@ -124,9 +147,12 @@
       "tasks": [
         { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 },
         {
-          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 1,
-          "prompt": "Welche Lektion?", "note_pattern": "\\d+",
-          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4."
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
+          "prompt": "Welche Lektion?",
+          "progress": {
+            "label": "Lektion", "rule": "not_below", "max_step": 3,
+            "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
+          }
         },
         {
           "id": "anki_zh", "title": "Anki Chinesisch", "type": "anki",

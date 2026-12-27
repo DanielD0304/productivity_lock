@@ -391,10 +391,10 @@ class HistoryRulesTest(unittest.TestCase):
 
     def test_week_counts_only_this_week_and_since_tracking_began(self):
         week = self.summary(d25="done", d28="done", d29="joker", d31="done")["week"]
-        self.assertEqual(week, {"done": 2, "joker": 1, "missed": 3})
+        self.assertEqual(week, {"done": 2, "joker": 1, "away": 0, "missed": 3})
 
     def test_days_before_tracking_are_not_missed(self):
-        self.assertEqual(self.summary(d31="partial")["week"], {"done": 0, "joker": 0, "missed": 0})
+        self.assertEqual(self.summary(d31="partial")["week"], {"done": 0, "joker": 0, "away": 0, "missed": 0})
 
 
 class HistoryRecordingTest(ServiceBase):
@@ -1122,15 +1122,14 @@ class JokerTest(ServiceBase):
         self.assertFalse(status["unlocked"])
         self.assertFalse(status["checks"]["leetcode"]["done"])
 
-    def test_each_task_has_its_own_joker_per_week(self):
+    def test_all_tasks_share_the_jokers_of_a_week(self):
         self.service.use_joker("anki", "krank")
         self.at(2026, 11, 1, 12, 0)
         self.assertEqual(self.check("anki")["joker"]["left"], 0)
-        self.assertEqual(self.check("leetcode")["joker"]["left"], 1)
+        self.assertEqual(self.check("leetcode")["joker"]["left"], 0)
         with self.assertRaisesRegex(ValueError, "verbraucht"):
-            self.service.use_joker("anki", "nochmal")
-        self.service.use_joker("leetcode", "Reise")
-        self.assertTrue(self.check("leetcode")["done"])
+            self.service.use_joker("leetcode", "Reise")
+        self.assertFalse(self.check("leetcode")["done"])
 
     def test_new_week_brings_new_jokers_at_rollover(self):
         self.service.use_joker("anki", "krank")
@@ -1172,7 +1171,7 @@ class JokerTest(ServiceBase):
 
     def test_state_file_from_before_task_jokers_still_works(self):
         with open(os.path.join(self.dir, "state.json"), "w", encoding="utf-8") as file:
-            json.dump({"day": "2026-10-31", "done": {}, "jokers": [{"day": "2026-10-30", "reason": "alt"}]}, file)
+            json.dump({"day": "2026-10-31", "done": {}, "jokers": [{"day": "2026-10-25", "reason": "alt"}]}, file)
         service = self.make_service()
         self.assertEqual(service.status()["checks"]["anki"]["joker"]["left"], 1)
         service.use_joker("anki", "krank")
@@ -1188,6 +1187,7 @@ class JokerTest(ServiceBase):
         self.assertEqual(details, {"done": 3, "total": 3, "jokers": ["Anki"]})
 
     def test_day_with_only_jokers_does_not_count_for_the_streak(self):
+        self.service.config = {**CONFIG, "joker": {"per_week": 3}}
         for task in ("anki", "leetcode", "reading"):
             self.service.use_joker(task, "frei")
         days = self.service.status()["history"]

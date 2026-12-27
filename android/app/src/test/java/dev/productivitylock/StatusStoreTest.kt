@@ -5,10 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
 
 class StatusStoreTest {
-    private val sites = StatusStore.DEFAULT_SITES
+    private val sites = LockRules.DEFAULT_SITES
 
     @Test
     fun matchesTheSiteWithOrWithoutSchemeAndSubdomain() {
@@ -40,11 +39,5 @@ class StatusStoreTest {
         assertFalse(StatusStore.isTailscaleAddress("192.168.0.10"))
         assertFalse(StatusStore.isTailscaleAddress("evil.example"))
         assertFalse(StatusStore.isTailscaleAddress("100.101.102"))
-    }
-
-    @Test
-    fun theLearningDayStartsAtTheRolloverHour() {
-        assertEquals("2026-11-19", StatusStore.logicalDay(4, LocalDateTime.of(2026, 11, 20, 3, 59)))
-        assertEquals("2026-11-20", StatusStore.logicalDay(4, LocalDateTime.of(2026, 11, 20, 4, 0)))
     }
 }

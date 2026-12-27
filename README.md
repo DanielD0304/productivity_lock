@@ -25,7 +25,8 @@ Der Tag beginnt um 1 Uhr (`day_rollover_hour`). Erledigtes bleibt bis dahin erle
 
    Seit Version 1.3.0 darf die Erweiterung außer den gesperrten Seiten auch `tv.nrk.no` lesen, und sie nutzt `idle`.
    Damit zählt sie die Lernzeit auf NRK (siehe „Lernzeit im Browser“). Andere Seiten sieht sie nicht. Version 1.3.1 hat
-   das Recht für `*.ntnu.edu` wieder abgegeben. Nach einem Update lädst du die Erweiterung neu.
+   das Recht für `*.ntnu.edu` wieder abgegeben. Seit Version 1.5.0 kennt sie Stufen, Nachtruhe und freie Tage (siehe
+   unten). Nach einem Update lädst du die Erweiterung neu.
 
 `install_autostart.ps1` richtet außerdem die geplante Aufgabe „Productivity Lock Waechter“ ein. Sie prüft alle
 5 Minuten, ob die Sperre läuft, und startet sie sonst über die Autostart-Verknüpfung neu. Im `data/lock.log` steht dann
@@ -40,10 +41,10 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 | --- | --- |
 | Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
 | LeetCode | An 2 Tagen pro Woche eine akzeptierte Lösung (`leetcode.per_week`); Pflicht erst, wenn die übrigen Tage gerade noch reichen. Ohne `per_week` jeden Tag |
-| Lesen | 20-Minuten-Timer abgelaufen und ein Satz dazu (mindestens 20 Zeichen) |
+| Lesen | 20-Minuten-Timer, dann Buch, Seite und ein Satz dazu (mindestens 20 Zeichen). Die Seite muss höher sein als beim letzten Mal in diesem Buch, und Claude prüft die Notiz (siehe „Nachweise“) |
 | Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
-| Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
-| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind. Vom 5. bis 17. 1. 2027 nicht, ab 18. 1. montags bis donnerstags 1 Stunde (siehe „Phasen“) |
+| Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Claude prüft die Notiz. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
+| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind, mit ihrer Nummer (`K07`) oder der Vorlesung (`VL04`). Danach fragt der Lernchat, und Claude prüft die Notiz. Vom 5. bis 17. 1. 2027 nicht, ab 18. 1. montags bis donnerstags 1 Stunde (siehe „Phasen“) |
 | Wochenreview | `/wochenreview` am Sonntag (`wochenreview.weekday`). Verpasst, bleibt es Pflicht, bis du es nachholst. Sonst steht es nicht auf der Liste |
 
 **Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
@@ -53,10 +54,8 @@ kannst sie trotzdem jederzeit machen, auch öfter als das Wochenziel: Timer, Ide
 Tag zählt mit, etwa 4/3. Erst dann ist sie für heute abgehakt. Ist das Ziel erreicht, steht sie bis Montag 1 Uhr auf
 „Wochenziel geschafft“. Einen Joker braucht eine freie Aufgabe nicht.
 
-Es müssen alle Aufgaben erledigt sein. Für schlechte Tage hat **jede Aufgabe einen eigenen Joker pro Kalenderwoche**
-(`joker.per_week`): Du setzt ihn an der Aufgabe mit einer kurzen Begründung ein, und sie gilt für heute als erledigt, bis
-zum nächsten Tag um 1 Uhr. Dieselbe Aufgabe kannst du in einer Woche nur einmal erlassen, damit keine Gewohnheit
-wegfällt. Die Woche beginnt montags um 1 Uhr, nicht genutzte Joker verfallen.
+Es müssen alle Aufgaben erledigt sein, damit alles frei ist. YouTube geht schon früher auf, siehe „Stufen“. Für schlechte
+Tage gibt es Joker, für echte Ausnahmen „Krank oder auf Reise“.
 
 Bei Anki zählen nur die Decks unter `Sprachen` und `Essential Spanish Vocabulary Top 5000`. `Sampling Methods for ML`
 zählt bis nach dem Erasmus-Semester nicht mit, die Prüfung ist verschoben. `Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
@@ -65,6 +64,71 @@ kann sich nach Datum ändern, siehe „Phasen“.
 
 Karten, die du am Handy lernst, zählen erst, nachdem Anki am PC synchronisiert hat. Der Check liest eine Kopie der
 Sammlung und braucht kein AnkiConnect.
+
+## Joker
+
+Du hast **3 Joker pro Kalenderwoche für alle Aufgaben zusammen** (`joker.per_week`). Du setzt einen an der Aufgabe mit
+einer kurzen Begründung ein. Er wirkt **erst nach 15 Minuten** (`joker.delay_minutes`), dann gilt die Aufgabe für heute als
+erledigt, bis zum nächsten Tag um 1 Uhr. Bis dahin kannst du ihn zurücknehmen; machst du die Aufgabe in der Zeit doch noch,
+bekommst du ihn auch zurück. Wäre er erst nach dem Tageswechsel wirksam, kostet er nichts. Die Woche beginnt montags um
+1 Uhr, nicht genutzte Joker verfallen. Die Begründungen liest du im Wochenreview wieder.
+
+## Krank oder auf Reise
+
+Unter den Aufgaben steht „Krank oder auf Reise?“. An diesen Tagen ist keine Aufgabe Pflicht, es kostet keinen Joker, die
+Serie bleibt stehen, und das Wochenziel der Wochenaufgaben schrumpft mit. YouTube, Netflix, Instagram, LinkedIn und Reddit
+sind offen, die Spiele nicht, außer du machst trotzdem alles. Wie ein Joker wirkt der Eintrag erst nach 15 Minuten.
+„Wieder da“ beendet ihn.
+
+Damit daraus kein Freifahrtschein wird, gibt es Grenzen (`away` in `config.json`):
+
+| | auf einmal (`max_days`) | Seiten offen (`open_days`) |
+| --- | --- | --- |
+| Krank | 3 Tage, danach neu eintragen | solange es in 30 Tagen nicht mehr als 5 Krankheitstage sind |
+| Reise | 14 Tage | solange es in 30 Tagen nicht mehr als 21 Reisetage sind |
+
+Danach sind die Aufgaben weiter keine Pflicht, aber die Seiten gehen erst auf, wenn alles erledigt ist. Eine Reise trägst
+du auch im Voraus ein, bis zu ein Jahr, dann gilt sie gleich ab dem ersten Tag. Das Handy weiß davon, sobald es einmal
+synchronisiert hat, auch wenn der PC unterwegs aus ist. Warst du krank und der PC war aus, kannst du bis zu 7 Tage
+nachtragen; sie zählen dann nur für den Verlauf. Ohne `away` in der Config gibt es das nicht.
+
+## Stufen
+
+`stages` öffnet einzelne Seiten früher als den Rest:
+
+```json
+"stages": [
+  { "name": "YouTube", "after": ["anki", "reading"],
+    "sites": ["youtube.com", "youtu.be", "youtube-nocookie.com"], "apps": ["com.google.android.youtube"] }
+]
+```
+
+Sind alle Aufgaben unter `after` erledigt, gehen die Seiten (`sites`) am PC und die Apps (`apps`) am Handy auf. Ein Joker
+zählt dabei wie erledigt. Netflix, Instagram, LinkedIn, Reddit, League und WoW brauchen weiter alle Aufgaben. Eine Seite
+muss schon gesperrt sein, um in einer Stufe zu stehen: am PC in `extension/rules.json`, am Handy in `phone`.
+
+## Nachtruhe
+
+Von 23:30 bis 6:00 Uhr ist alles gesperrt, auch wenn der Tag erledigt ist (`night`). Aufgaben kannst du nachts weiter
+abhaken, sie zählen. 10 Minuten vorher meldet sich das Symbol neben der Uhr, falls gerade etwas offen ist. `skip` nennt
+Abende ohne Nachtruhe, als Datum oder Wochentag (`"fr"`, `"sa"`); eingetragen ist Silvester. Eine Nacht gehört zu dem Abend,
+an dem sie beginnt. **WoW und der League-Client werden um 23:30 Uhr geschlossen, auch wenn du gerade spielst.** Nur ein
+laufendes League-Match darfst du zu Ende spielen. Ohne `night` gibt es keine Nachtruhe.
+
+## Nachweise
+
+- **Zahlen, die steigen müssen** (`progress`): Beim Lesen trägst du Buch und Seite ein. Die Seite muss höher sein als
+  zuletzt in diesem Buch. Beim E-Book ohne Seiten gehen auch Prozent oder Position. Bei Pimsleur darf die Lektion gleich bleiben, aber nicht sinken; ein neues Level zählst du
+  weiter (Level 2, Lektion 1 ist 31). Bei einem neuen Buch, einem großen Sprung (über 150 Seiten, über 3 Lektionen) oder
+  einer kleineren Zahl nach einem Tippfehler fragt die Checkliste einmal nach.
+- **Claude liest die Notiz** (`check_note`): bei Lesen, Paper und Selbststudium. „nix gelesen“ oder „heute nur gearbeitet“
+  wird abgelehnt, mit einem Satz, was fehlt. Im Zweifel nimmt Claude an, und ob der Inhalt stimmt, prüft es nicht. Lehnt
+  Claude auch die zweite, geänderte Notiz ab, kannst du sie trotzdem eintragen; das steht dann im Wochenreview. Ist
+  Claude nicht erreichbar oder dein Limit aufgebraucht, zählt die Notiz nach 10 Minuten auch ungeprüft.
+
+Für die Prüfung startet der Dienst `claude.exe` unsichtbar mit deinem Abo, etwa 1.200 Token pro Notiz. **An Claude gehen
+dabei der Name der Aufgabe, die Frage und deine Notiz**, sonst nichts. Modell und Wartezeit stehen in `config.json` unter
+`note_check` (`haiku`, 30 Sekunden). Ohne `note_check` prüft niemand.
 
 ## Eigene Aufgaben
 
@@ -107,12 +171,20 @@ Jede eigene Aufgabe kann außerdem haben:
 
 Bei `check`, `timer` und `browser_time` gelten für die Notiz `prompt` (die Frage), `min_note_chars` und optional
 `note_pattern`: ein regulärer Ausdruck, den die Notiz enthalten muss, etwa `"\\d+"` für eine Lektionsnummer. Passt sie
-nicht, kommt `note_pattern_error` als Meldung, sonst „Die Notiz passt noch nicht.“ mit der Frage dahinter.
+nicht, kommt `note_pattern_error` als Meldung, sonst „Die Notiz passt noch nicht.“ mit der Frage dahinter. In einer Phase
+schaltet `"note_pattern": null` den Ausdruck ab.
+
+Bei `timer` und `browser_time` (und bei `reading`) geht außerdem:
+
+- `check_note`: `true` lässt Claude die Notiz prüfen, siehe „Nachweise“.
+- `progress`: eine Zahl, die steigen muss. `label` ist ihr Name („Seite“), `rule` ist `above` (höher als zuletzt) oder
+  `not_below` (nicht niedriger). Optional: `per` führt die Zahl getrennt, etwa je „Buch“, `max_step` ist der größte Sprung
+  ohne Rückfrage, `hint` ein Hinweis bei einer zu kleinen Zahl. Mit `"min_note_chars": 0` reicht die Zahl allein.
 
 ```json
 { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
-{ "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "prompt": "Welche Lektion?",
-  "note_pattern": "\\d+", "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 4." }
+{ "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0, "prompt": "Welche Lektion?",
+  "progress": { "label": "Lektion", "rule": "not_below", "max_step": 3 } }
 ```
 
 Mehrere Anki-Aufgaben lesen dieselbe Kopie der Sammlung, kopiert wird pro Prüfung nur einmal. Eine Karte zählt nur für
@@ -141,9 +213,8 @@ Eingetragen sind vier Phasen:
 | 18. 1. 2027 | Semester | Anki Norwegisch (15 Min), Pimsleur, Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer, 3 pro Woche). Selbststudium 1 Stunde, montags bis donnerstags, für die Kurse in Kongsberg. Sprachchat Norwegisch 3, Projekt 2, Paper 2 pro Woche | Lernchat |
 
 Anki und Lesen laufen in allen Phasen unverändert weiter. Ab 18. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
-Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Joker hängen an der ID der
-Aufgabe. Behält eine Aufgabe ihre ID über Phasen hinweg (`anki_no`, `pimsleur`), bleibt auch ihr Joker der Woche
-verbraucht. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
+Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Die Joker der Woche gelten über
+einen Phasenwechsel hinweg, und die letzte Lektion bleibt gemerkt, solange die Aufgabe ihre ID behält. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
 
 ## Lernzeit im Browser
 
@@ -179,7 +250,8 @@ nach dem Eintrag.
 - **Lernchat** (`/lernchat`): Sampling, mit dem Lernprofil unter `~/Lernmeister/Sampling/`. Er **testet nur**,
   erarbeitet wird im Selbststudium. Die Einheit ist das **Konzept**: Der Chat führt in `konzepte.md` eine Liste aller
   prüfungsrelevanten Konzepte (eine Prüfungsfrage, die man in 1 bis 3 Minuten beantwortet, etwa 4 bis 8 je Vorlesung).
-  Er fragt wackelnde und fällige Konzepte ab, dann solche, die laut Selbststudium-Notiz sitzen, gibt nach jeder Antwort
+  Er fragt wackelnde und fällige Konzepte ab und in jeder Runde auch solche, die du in den Selbststudium-Notizen mit Nummer
+  genannt hast, zuerst die noch nie getesteten. Wer dort `K07` schreibt, wird also danach gefragt. Nach jeder Antwort gibt er
   Feedback und trägt einen Score je Konzept ein (`--concepts "K07 Box-Muller=1;K08 CVT=0.5"`). Ein Konzept sitzt, wenn
   es an zwei Tagen mindestens 0,85 erreicht, und kommt dann nach 2 Wochen wieder; einmal richtig heißt wieder nach
   3 Tagen. Am Ende nennt er die Konzepte für die nächste Selbststudium-Einheit. Sind alle Konzepte der Kernvorlesungen
@@ -212,10 +284,12 @@ ab 18. 1. dreimal pro Woche. Englisch, Spanisch und Chinesisch laufen dann über
 auch über HelloChinese). `scripts/chat.py` liest dieselbe Phase wie die Checkliste.
 
 - **Wochenreview** (`/wochenreview`): Rückblick auf die Woche und 3 bis 5 Vorhaben für die nächste. Claude liest dazu
-  die Checkliste der Woche, deine Notizen, die Chats und `data/kontext.md`. In diese Datei schreibst du, was gerade
+  die Checkliste der Woche mit Uhrzeiten, offenen Aufgaben und Joker-Begründungen, die Muster der letzten 4 Wochen (wann
+  du was meist machst und was an welchem Wochentag liegen bleibt), deine Notizen, die Chats und `data/kontext.md`. In diese Datei schreibst du, was gerade
   ansteht (Uni, Projekte, Termine, Ziele). Claude legt sie beim ersten Review an und hält sie mit dir aktuell. Die
   Vorhaben werden wie Schwächen eingetragen und bleiben offen, bis ein späteres Review sie als erledigt oder
-  gestrichen meldet. Stand: `python scripts/chat.py wochenreview status`.
+  gestrichen meldet. Holst du ein verpasstes Review unter der Woche nach, geht es um die Woche davor.
+  Stand: `python scripts/chat.py wochenreview status`.
 
 Ein Chat zählt, sobald du ihn vollständig gemacht hast. Der Score steuert nur, was wiederholt wird, und ob eine
 Vorlesung als erarbeitet (ab 0,7) oder gefestigt (ab 0,85) gilt. Unter 0,7 bietet Claude eine freiwillige zweite Runde
@@ -282,15 +356,20 @@ Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenrevi
 
 ## Verlauf und Tray-Symbol
 
-Die Checkliste zeigt deine Serie, den Rekord, die Wochenbilanz und einen Kalender. Der Kalender färbt jeden Tag nach den
-erledigten Aufgaben: rot für nichts, grün für alles, dazwischen Orange, Gelb und Hellgrün. Ein gestrichelter Rand
-markiert Tage, an denen ein Joker benutzt wurde. Nur komplett geschaffte Tage zählen für die Serie, auch wenn eine
+Die Checkliste zeigt deine Serie, den Rekord, die Wochenbilanz, die übrigen Joker und einen Kalender. Der Kalender färbt
+jeden Tag nach den erledigten Aufgaben, je mehr, desto kräftiger das Grün. Ein gelber Ring markiert Tage mit Joker, ein
+gestrichelter Tage, an denen du krank oder auf Reise warst. Nur komplett geschaffte Tage zählen für die Serie, auch wenn eine
 Aufgabe per Joker erlassen wurde. Ein Tag, an dem *alle* Aufgaben per Joker erlassen wurden, zählt nicht mit, unterbricht
-die Serie aber auch nicht. Der Verlauf beginnt mit dem ersten Tag, an dem du etwas erledigt hast.
+die Serie aber auch nicht, genauso wie Krank- und Reisetage. Der Verlauf beginnt mit dem ersten Tag, an dem du etwas
+erledigt hast.
+
+Pro Tag merkt sich der Dienst in `data/state.json` unter `history` auch, wann er jede Aufgabe zum ersten Mal als erledigt
+gesehen hat (`times`) und was offen blieb (`open`). Bei Anki am Handy ist das der Moment nach dem Synchronisieren. Daraus
+liest das Wochenreview seine Muster.
 
 Das Symbol neben der Uhr zeigt, wie viele Aufgaben erledigt sind: rot gesperrt, grün frei. Ein
 Klick öffnet die Checkliste. Zu den Zeiten in `reminders` erinnert es dich an alles, was noch offen ist. Die Zeiten
-stehen im Format `HH:MM`.
+stehen im Format `HH:MM`. Kurz vor der Nachtruhe meldet es sich auch.
 
 ## Sprachen lernen mit diesem Ziel
 
@@ -311,10 +390,12 @@ Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
 Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
 Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
-1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet.
+1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet. Stufen, Nachtruhe und freie Tage kennt die App seit Version 1.9.
+Die Nachtruhe und eine eingetragene Reise rechnet das Handy selbst aus, auch ohne PC.
 
 Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App oben rechts unter **Einstellungen** auf
-**Synchronisieren** tippst oder eine gesperrte App öffnest. Ist der Tag dann erledigt, geht die App gleich wieder auf.
+**Synchronisieren** tippst oder eine gesperrte App oder Seite öffnest. Ist sie dann frei, geht die App gleich wieder auf. Hat
+nur ein Krank- oder Reisetag etwas geöffnet, fragt es beim Benutzen alle paar Minuten nach, damit „Wieder da“ ankommt.
 
 Updates holt sich die App selbst: Nach `android\gradlew.bat -p android assembleRelease` am PC tippst du in der App auf
 **Einstellungen → Nach Update suchen**. Sie lädt die neue Version vom PC, Android fragt vor der Installation nach. Beim ersten Mal musst du
@@ -338,7 +419,8 @@ erlauben, dass Productivity Lock Apps installieren darf.
    „Eingeschränkte Einstellungen zulassen“ wählen.
 
 Welche Apps gesperrt sind, steht in `config.json` unter `phone.blocked_apps` (Paketnamen), welche Webseiten unter
-`phone.blocked_sites`. Webseiten erkennt die App an der Adresszeile von Chrome, Firefox, Edge, Brave, Samsung Internet,
+`phone.blocked_sites`. Apps in `phone.game_apps` (ohne Eintrag Wild Rift) gehen nur auf, wenn alles erledigt ist, nicht an
+Krank- oder Reisetagen. Webseiten erkennt die App an der Adresszeile von Chrome, Firefox, Edge, Brave, Samsung Internet,
 Opera, DuckDuckGo, Vivaldi und Kiwi. In anderen Browsern und in Apps, die Seiten selbst anzeigen, greift das nicht. Der
 Handy-Zugang lässt sich mit `"phone": {"enabled": false}` abschalten. Das Token liegt in `data/phone_token.txt`.
 Löschst du es, entsteht beim nächsten Start ein neues, und das Handy muss neu koppeln. Wer die Bedienungshilfe
@@ -358,8 +440,11 @@ Die Sperre ist eine Hürde, keine Festung. Sie lässt sich umgehen, indem du die
 Browser oder das Handy nutzt oder `data/state.json` bearbeitest. Die LeetCode-Prüfung nutzt eine inoffizielle
 öffentliche Schnittstelle. Fällt sie aus, bleibt die Sperre aktiv.
 
-- **Pimsleur und HelloChinese sind Selbstnachweise.** Sie haben keine Schnittstelle. Der Dienst sieht nur, dass
-  der Timer abgelaufen ist und du eine Lektionsnummer eingetragen hast, nicht ob du zugehört hast.
+- **Pimsleur, HelloChinese und Lesen bleiben Selbstnachweise.** Der Dienst sieht, dass der Timer abgelaufen ist und die
+  Zahl nicht zurückgeht, nicht ob du zugehört oder gelesen hast. Claude erkennt eine Notiz ohne Inhalt, aber keine
+  erfundene. Beim Selbststudium fällt es im Lernchat auf.
+- **Krank und Reise beruhen auf deinem Wort.** Die Wartezeit und die Grenzen verhindern nur, dass es zur Gewohnheit wird.
+- **Die Zeitzone zählt.** Nachtruhe und Tageswechsel gehen am PC und am Handy nach der eigenen Uhr des Geräts.
 - **Browser-Zeit misst Anwesenheit, nicht Lernen.** Sie sieht, dass die Seite vorne war und du am Rechner warst. Ein
   Tab, der Ton abspielt, zählt auch ohne Eingabe. Am Handy, in anderen Browsern oder ohne Erweiterung zählt nichts.
 - **Anki am Handy** zählt erst nach dem Synchronisieren am PC, das gilt auch für Anki Norwegisch.

@@ -4,7 +4,10 @@ import logging
 import threading
 import webbrowser
 
+from .rules import night_active
+
 LOOP_SECONDS = 5
+NIGHT_WARNING = dt.timedelta(minutes=10)
 ICON_SIZE = 64
 UNLOCKED_COLOR = "#1f6f54"
 LOCKED_COLOR = "#a8321f"
@@ -26,7 +29,9 @@ def progress_text(status):
 
 
 def tooltip(status):
-    return f"Productivity Lock: {progress_text(status)} · Serie {status['history']['streak']}"
+    night = status.get("night")
+    dark = f" · Nachtruhe bis {night['until']}" if night and night["active"] else ""
+    return f"Productivity Lock: {progress_text(status)} · Serie {status['history']['streak']}{dark}"
 
 
 def icon_label(status):
@@ -69,8 +74,20 @@ def _menu_items(pystray, service, url):
 
 def _remind_if_due(icon, status, times, sent_by_day):
     sent = sent_by_day.setdefault(status["day"], set())
-    if reminder_due(dt.datetime.now(), times, sent) and not status["unlocked"]:
+    # Nothing may be open although the lock holds: on a day away, or in the night.
+    if reminder_due(dt.datetime.now(), times, sent) and open_tasks(status):
         icon.notify("Noch offen: " + ", ".join(open_tasks(status)), "Productivity Lock")
+
+
+def night_warning_due(now, status, warned):
+    """True once an evening, shortly before the night lock takes something away that is open now."""
+    night = status.get("night")
+    something_open = status["unlocked"] or any(status["open"].values())
+    if (not night or not something_open or status["day"] in warned or night_active(night, now)
+            or not night_active(night, now + NIGHT_WARNING)):
+        return False
+    warned.add(status["day"])
+    return True
 
 
 def run_tray(service, url, reminder_times, stop=None):
@@ -86,6 +103,7 @@ def run_tray(service, url, reminder_times, stop=None):
     icon.run_detached()
     shown = None
     sent_by_day = {}
+    warned = set()
     while not stop.wait(LOOP_SECONDS):
         try:
             # With the network here, LeetCode counts even with no browser open.
@@ -97,6 +115,8 @@ def run_tray(service, url, reminder_times, stop=None):
                 icon.title = tooltip(status)
                 icon.update_menu()
             _remind_if_due(icon, status, reminder_times, sent_by_day)
+            if night_warning_due(dt.datetime.now(), status, warned):
+                icon.notify(f"Ab {status['night']['from']} ist Nachtruhe", "Productivity Lock")
         except Exception:
             logging.exception("Tray-Schleife fehlgeschlagen")
     icon.stop()

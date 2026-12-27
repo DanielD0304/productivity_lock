@@ -32,8 +32,20 @@ const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 
+// The button that answers a doubt of the service about a note (rules.ConfirmNeeded).
+const CONFIRM_TEXT = {
+  step: "Ja, stimmt", typo: "Ja, korrigieren", subject: "Ja, neues Buch", dispute: "Trotzdem abschließen",
+};
+const AWAY_TITLE = { krank: "Gute Besserung.", reise: "Gute Reise." };
+const AWAY_NAME = { krank: "Krank", reise: "Auf Reise" };
+
 const timerEnds = new Map();
-let wasUnlocked = false;
+let shownOpen = null; // What the extension was last told to open.
+let confirmedOpen = null; // What it answered; null outside the extension.
+let sendingAway = false; // A second click must not end or enter the same again.
+let away = null;
+let jokerDelay = 0;
+let editing = null; // The away form: null, "new", "current" or "planned".
 let shownMonth = null;
 let lastHistory = null;
 let lastCalendarKey = null;
@@ -77,6 +89,18 @@ function createRow(id, check, index) {
       error.hidden = false;
     }
   });
+  wireNote(row, id);
+  row.querySelector(".joker-back").addEventListener("click", async () => {
+    const error = row.querySelector(".action-error");
+    error.hidden = true;
+    try {
+      await post(`/tasks/${id}/joker-cancel`);
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    }
+    await refresh();
+  });
   const jokerForm = row.querySelector(".joker-form");
   const setJokerOpen = (open) => {
     row.dataset.jokerOpen = open ? "1" : "";
@@ -115,20 +139,104 @@ function createRow(id, check, index) {
       await refresh();
     });
   }
-  row.querySelector(".note-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const error = row.querySelector(".note-error");
-    error.hidden = true;
-    try {
-      await post(`/tasks/${id}/finish`, { note: row.querySelector(".note").value });
-      await refresh();
-    } catch (failure) {
-      error.textContent = failure.message;
-      error.hidden = false;
-    }
-  });
   $("tasks").append(row);
   return row;
+}
+
+// The note with its book and page. A doubt of the service becomes a question; its answer is a button of its own, so
+// pressing "Abschließen" twice confirms nothing.
+function wireNote(row, id) {
+  const form = row.querySelector(".note-form");
+  const [error, question, send, confirm, change] =
+    ["error", "question", "send", "confirm", "change"].map((name) => form.querySelector(`.note-${name}`));
+  let confirmed = [];
+
+  function ask(text = "", reason = null) {
+    question.hidden = confirm.hidden = change.hidden = !reason;
+    send.hidden = Boolean(reason);
+    question.textContent = text;
+    confirm.dataset.reason = reason || "";
+    confirm.textContent = CONFIRM_TEXT[reason] || "Ja, stimmt";
+  }
+
+  async function submit() {
+    if (form.dataset.busy) return;
+    form.dataset.busy = "1";
+    error.hidden = true;
+    ask();
+    send.disabled = true;
+    if (row.dataset.checksNote) send.textContent = "Claude liest die Notiz …";
+    try {
+      await post(`/tasks/${id}/finish`, {
+        note: form.querySelector(".note").value,
+        number: form.querySelector(".number").value.trim(),
+        subject: form.querySelector(".subject").value,
+        confirmed,
+      });
+      await refresh();
+    } catch (failure) {
+      if (failure.confirm) {
+        ask(failure.message, failure.confirm);
+        confirm.focus();
+      } else {
+        error.textContent = failure.message;
+        error.hidden = false;
+      }
+    } finally {
+      delete form.dataset.busy;
+      send.disabled = false;
+      send.textContent = "Abschließen";
+    }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!send.hidden) submit();
+  });
+  form.addEventListener("input", () => {
+    confirmed = []; // An answer holds only for what it was given to.
+    ask();
+  });
+  form.querySelector(".subject").addEventListener("input", () => renderNumberLabel(row));
+  confirm.addEventListener("click", () => {
+    confirmed.push(confirm.dataset.reason);
+    submit();
+  });
+  change.addEventListener("click", () => {
+    confirmed = [];
+    ask();
+    form.querySelector(row.dataset.per ? ".subject" : ".number").focus();
+  });
+}
+
+const plainName = (name) => (name || "").toLowerCase().match(/[\p{L}\p{N}_]+/gu)?.join(" ") || "";
+
+// "Seite (zuletzt 64)", for the book that is typed in.
+function renderNumberLabel(row) {
+  const { label = "", last = "[]", per = "" } = row.dataset;
+  const typed = plainName(row.querySelector(".subject").value);
+  const known = JSON.parse(last).find((entry) => !per || plainName(entry.name) === typed);
+  row.querySelector(".number-label").textContent = known ? `${label} (zuletzt ${known.number})` : label;
+}
+
+function renderNoteForm(row, check) {
+  row.dataset.checksNote = check.checks_note ? "1" : "";
+  // Before the update the service sends neither: then the note is all there is.
+  const needsNote = check.note_required !== false;
+  row.querySelector(".note").hidden = row.querySelector(".note-label").hidden = !needsNote;
+  row.querySelector(".note-label").textContent = check.prompt || "";
+  const { progress } = check;
+  row.querySelector(".note-where").hidden = !progress;
+  if (!progress) return;
+  Object.assign(row.dataset, { label: progress.label, per: progress.per || "", last: JSON.stringify(progress.last) });
+  row.querySelector(".subject-field").hidden = !progress.per;
+  row.querySelector(".subject-label").textContent = progress.per || "";
+  const subject = row.querySelector(".subject");
+  if (progress.per && !row.dataset.prefilled) {
+    row.dataset.prefilled = "1";
+    subject.value = progress.last[0]?.name || "";
+  }
+  renderNumberLabel(row);
 }
 
 function renderTask(id, check, index) {
@@ -165,17 +273,19 @@ function renderTask(id, check, index) {
   action.textContent = check.action_text || "";
   action.dataset.path = check.action_path || "";
 
-  const jokerNote = check.joker.left > 0 ? "Joker frei diese Woche" : "Joker diese Woche verbraucht";
-  const canJoker = !check.done && !check.optional && check.joker.left > 0 && check.joker.per_week > 0;
+  const { left, per_week: perWeek, pending_minutes: pending = 0, delay_minutes: delay = 0 } = check.joker;
+  const canJoker = !check.done && !check.optional && left > 0 && !pending;
   const jokerOpen = canJoker && row.dataset.jokerOpen === "1";
   row.classList.toggle("excused", check.joker_used);
   row.querySelector(".joker-open").hidden = !canJoker || jokerOpen;
   row.querySelector(".joker-form").hidden = !jokerOpen;
-  row.querySelector(".joker-open").title = jokerNote;
+  row.querySelector(".joker-back").hidden = !pending;
+  row.querySelector(".joker-info").textContent =
+    `Noch ${left} von ${perWeek} diese Woche.${delay ? ` Er wirkt nach ${delay} Minuten, bis dahin kannst du ihn zurücknehmen.` : ""}`;
 
   row.querySelector(".start").hidden = check.state !== "idle";
   row.querySelector(".note-form").hidden = check.state !== "note";
-  row.querySelector(".note-label").textContent = check.prompt || "";
+  renderNoteForm(row, check);
   row.querySelector(".pause").hidden = check.state !== "running";
   row.querySelector(".resume").hidden = check.state !== "paused";
   row.classList.toggle("paused", check.state === "paused");
@@ -234,13 +344,43 @@ function clearRing() {
   }
 }
 
-function title(allDone) {
-  return allDone ? "Geschafft. Viel Spaß!" : "Erst lernen, dann der Rest.";
+function title(allDone, status = {}) {
+  if (status.night?.active) return `Nachtruhe bis ${status.night.until}.`;
+  if (allDone) return "Geschafft. Viel Spaß!";
+  const gone = status.away?.current;
+  return gone?.active ? AWAY_TITLE[gone.kind] : "Erst lernen, dann der Rest.";
 }
 
-function lede(open) {
-  if (open === 0) return "Alles erledigt für heute.";
-  return open === 1 ? "Noch eine Aufgabe, dann ist alles offen." : `Noch ${open} Aufgaben, dann ist alles offen.`;
+const tasksText = (count) => (count === 1 ? "eine Aufgabe" : `${count} Aufgaben`);
+
+// The sentence under the title: what is left, and what opens when.
+function lede(open, status = {}) {
+  const night = status.night;
+  if (night?.active) return open ? `Noch ${tasksText(open)} offen, sie zählen weiter.` : "Alles erledigt für heute.";
+  if (open === 0) {
+    const tonight = night && !night.skip.includes(status.day);
+    return `Alles erledigt für heute.${tonight ? ` Offen bis ${night.from}.` : ""}`;
+  }
+  const gone = status.away?.current;
+  if (gone?.active) {
+    const what = gone.open ? "Spiele" : "Seiten und Spiele"; // The sites need the tasks again once the free days are used up.
+    return `Heute ist nichts Pflicht. ${what} öffnen sich nach ${open === 1 ? "einer Aufgabe" : `${open} Aufgaben`}.`;
+  }
+  const early = (status.stages || []).filter((stage) => !stage.open && stage.missing.length && stage.missing.length < open);
+  const sooner = early.map((stage) => ` ${stage.name} schon nach ${joinNames(stage.missing)}.`).join("");
+  return `Noch ${tasksText(open)}, dann ist alles offen.${sooner}`;
+}
+
+function joinNames(names) {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} und ${names.at(-1)}`;
+}
+
+function stateText(status, open) {
+  if (status.unlocked) return "Frei";
+  if (status.night?.active) return "Nachtruhe";
+  if (open.rest) return "Spiele gesperrt";
+  const early = (status.stages || []).filter((stage) => stage.open).map((stage) => stage.name);
+  return open.sites.length && early.length ? `${joinNames(early)} frei` : "Gesperrt";
 }
 
 function days(count) {
@@ -269,16 +409,19 @@ function appendDay(year, month, day, data) {
   const detail = data.details[iso];
   const share = dayShare(data, iso, detail);
   const used = detail?.jokers.length > 0;
+  const gone = detail?.away; // Ill or travelling: free, whatever was done.
   const cell = document.createElement("div");
   cell.className = "day";
   cell.classList.toggle("tracked", share !== null);
   cell.classList.toggle("today", iso === data.today);
   const level = dayLevel(share);
-  if (level !== null && iso !== data.today) cell.classList.add(`lv${level}`);
+  if (level !== null && iso !== data.today && !gone) cell.classList.add(`lv${level}`);
   cell.classList.toggle("joker", used && share < 1);
+  cell.classList.toggle("away", Boolean(gone) && iso !== data.today);
   cell.textContent = day;
 
-  if (detail) cell.title = `${detail.done} von ${detail.total}${used ? ` · Joker: ${detail.jokers.join(", ")}` : ""}`;
+  if (gone) cell.title = AWAY_NAME[gone];
+  else if (detail) cell.title = `${detail.done} von ${detail.total}${used ? ` · Joker: ${detail.jokers.join(", ")}` : ""}`;
   else if (share === 0) cell.title = "Nichts geschafft";
   $("calendar").append(cell);
 }
@@ -306,7 +449,7 @@ function renderCalendar(data) {
   for (let day = 1; day <= length; day++) appendDay(year, month, day, data);
 }
 
-function renderHistory(history, today) {
+function renderHistory(history, today, joker) {
   if (!shownMonth) {
     const [year, month] = today.split("-").map(Number);
     shownMonth = { year, month: month - 1 };
@@ -315,9 +458,10 @@ function renderHistory(history, today) {
   $("history").hidden = false;
   $("streak").innerHTML = days(history.streak);
   $("best").innerHTML = days(history.best);
-  const { done, joker, missed } = history.week;
+  const { done, missed, away: gone = 0 } = history.week;
   $("week-done").innerHTML = `${done}<small>/7</small>`;
-  $("week").textContent = `Diese Woche ${done} geschafft · ${joker} Joker · ${missed} verpasst`;
+  const week = [`${done} geschafft`, ...(gone ? [`${gone} krank oder weg`] : []), `${missed} verpasst`].join(" · ");
+  $("week").textContent = `Diese Woche ${week}${joker ? `\nNoch ${joker.left} von ${joker.per_week} Jokern` : ""}`;
   renderCalendar(lastHistory);
 }
 
@@ -331,36 +475,201 @@ function renderDate() {
   $("date").textContent = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 }
 
+// Days ill or travelling
+
+function shortDate(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return `${WEEKDAYS[(new Date(year, month - 1, day).getDay() + 6) % 7]}, ${day}. ${month}.`;
+}
+
+function addDays(iso, count) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const moved = new Date(year, month - 1, day + count);
+  return isoDay(moved.getFullYear(), moved.getMonth(), moved.getDate());
+}
+
+function awayButton(text, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-quiet";
+  button.textContent = text;
+  button.addEventListener("click", action);
+  return button;
+}
+
+function awayRow(which, period, text, detail, endText) {
+  const row = document.createElement("li");
+  const words = document.createElement("div");
+  const head = document.createElement("strong");
+  const line = document.createElement("span");
+  head.textContent = text;
+  line.textContent = detail;
+  words.append(head, line);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  actions.append(awayButton("Ändern", () => openAwayForm(which)),
+                 awayButton(endText, () => sendAway("/away/end", { planned: which === "planned" })));
+  row.append(words, actions);
+  return row;
+}
+
+function currentDetail(period, today) {
+  if (!period.active) return `Wirkt in ${period.pending_minutes} Minuten`;
+  if (!period.open) return "Aufgaben frei, Seiten erst nach den Aufgaben";
+  return period.open_until < period.until ? `Seiten offen bis ${shortDate(period.open_until)}` : "Aufgaben frei, Seiten offen";
+}
+
+function renderAway(next, today) {
+  // Missing before the update, null when the mode is switched off.
+  $("away").hidden = !next;
+  const key = JSON.stringify(next);
+  if (!next || key === $("away").dataset.key) return;
+  $("away").dataset.key = key;
+  away = { ...next, today };
+  const { current, planned } = next;
+  $("away-list").replaceChildren();
+  if (current) {
+    $("away-list").append(awayRow("current", current, `${AWAY_NAME[current.kind]} bis ${shortDate(current.until)}`,
+                                  currentDetail(current), current.active ? "Wieder da" : "Zurücknehmen"));
+  }
+  if (planned) {
+    $("away-list").append(awayRow("planned", planned, `Reise ab ${shortDate(planned.from)}`,
+                                  `Bis ${shortDate(planned.until)}`, "Streichen"));
+  }
+  showAwayForm(editing);
+}
+
+function showAwayForm(which) {
+  editing = which;
+  $("away-form").hidden = !which;
+  $("away-open").hidden = Boolean(which) || Boolean(away.current && away.planned);
+  $("away-open").textContent = away.current ? "Reise planen" : "Krank oder auf Reise?";
+}
+
+function openAwayForm(which) {
+  const period = which === "new" ? null : away[which];
+  const kind = period?.kind || (away.current ? "reise" : "krank");
+  for (const radio of document.getElementsByName("away-kind")) radio.checked = radio.value === kind;
+  // Beside a running period only a trip can be planned, and a planned one stays a trip.
+  $("away-kinds").hidden = which === "planned" || (which === "new" && Boolean(away.current));
+  $("away-from").value = $("away-until").value = "";
+  showAwayForm(which);
+  $("away-error").hidden = true;
+  fillAwayForm(period);
+  $("away-until").focus();
+}
+
+const awayKind = () => document.querySelector('[name="away-kind"]:checked').value;
+
+// The earliest and latest day each field allows; the service checks the same again.
+function fillAwayForm(period = null) {
+  const { today, back_to: backTo, limits, current, used_up: usedUp } = away;
+  const ill = awayKind() === "krank";
+  const from = $("away-from");
+  const until = $("away-until");
+  const planning = editing === "new" && Boolean(current);
+  from.min = ill ? backTo : planning ? addDays(current.until, 1) : editing === "planned" ? addDays(today, 1) : today;
+  from.max = ill ? today : "";
+  // Nothing to choose for a running period, or when ill with no day to go back to.
+  $("away-from-field").hidden = editing === "current" || (ill && backTo === today);
+  $("away-from-label").textContent = ill ? "Krank seit" : "Von";
+  if (period) from.value = period.from;
+  if (!from.value || from.value < from.min || (from.max && from.value > from.max)) from.value = ill ? today : from.min;
+  const first = from.value > today ? from.value : today;
+  until.min = first;
+  until.max = addDays(first, limits[awayKind()].max_days - 1);
+  if (period) until.value = period.until;
+  if (!until.value || until.value < until.min || until.value > until.max) until.value = until.min;
+  const wait = first > today ? "" : jokerDelay && !(editing === "current" && current.active) ? ` nach ${jokerDelay} Minuten` : "";
+  const { max_days: longest, open_days: openDays } = limits[awayKind()];
+  const pages = usedUp.includes(awayKind()) && first === today
+    ? `Seiten und Spiele öffnen sich erst nach den Aufgaben, denn in 30 Tagen warst du schon ${openDays} Tage ${ill ? "krank" : "weg"}.`
+    : `Die Seiten öffnen sich${wait}, Spiele erst nach den Aufgaben.`;
+  $("away-info").textContent = `Die Aufgaben sind dann frei und deine Serie bleibt stehen. ${pages} Höchstens ${longest} Tage auf einmal.`;
+}
+
+async function sendAway(path, body) {
+  if (sendingAway) return;
+  sendingAway = true;
+  const error = $("away-error");
+  error.hidden = true;
+  try {
+    await post(path, body);
+    showAwayForm(null);
+    await refresh();
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+  } finally {
+    sendingAway = false;
+  }
+}
+
+// What may be offered as open. Inside the extension only what it has confirmed: until it has lifted the block, a link
+// would lead straight back here. An extension from before the update answers with a plain true or false.
+async function openNow(status) {
+  const open = status.open || { rest: status.unlocked, sites: [] };
+  const key = JSON.stringify([open.rest, open.sites]);
+  if (!inExtension) return { ...open, blocked: false };
+  if (key !== shownOpen) {
+    shownOpen = key;
+    let reply = false;
+    try {
+      if (open.rest || open.sites.length || confirmedOpen) reply = await chrome.runtime.sendMessage({ type: "sync" });
+    } catch {
+      reply = { rest: false, sites: [] };
+    }
+    confirmedOpen = typeof reply === "object" ? reply : { rest: reply === true, sites: [], old: true };
+    // It could not reach the service just then: ask again with the next poll.
+    const all = confirmedOpen.rest || (!open.rest && open.sites.every((site) => confirmedOpen.sites.includes(site)));
+    if (!all && !confirmedOpen.old) shownOpen = null;
+  }
+  if (!confirmedOpen) return { rest: false, sites: [], blocked: false }; // An earlier poll is still waiting for it.
+  const rest = open.rest && confirmedOpen.rest;
+  const sites = open.sites.filter((site) => confirmedOpen.rest || confirmedOpen.sites.includes(site));
+  return { rest, sites, blocked: Boolean(confirmedOpen.old) && (open.rest || open.sites.length > 0) && !rest && !sites.length };
+}
+
+function renderLinks(open, status) {
+  const links = [...$("site-links").children];
+  for (const link of links) link.hidden = !open.rest && !open.sites.includes(link.dataset.site);
+  const some = links.some((link) => !link.hidden);
+  $("links").hidden = !some && !open.blocked;
+  $("site-links").hidden = !some;
+  const names = joinNames(links.filter((link) => !link.hidden).map((link) => link.textContent));
+  $("links-text").textContent = open.blocked ? "Lade die Browser-Erweiterung einmal neu, damit die Seiten aufgehen."
+    : open.rest ? "Die Seiten sind offen." : `${names} ist schon offen.`;
+}
+
 async function render(status) {
   const ids = Object.keys(status.checks);
-  // Optional tasks (free today) count only once they are done: never ticked by themselves, never blocking.
-  const counted = ids.filter((id) => status.checks[id].done || !status.checks[id].optional);
+  // Optional tasks (free today) count only once they are done: never ticked by themselves, never blocking. Those free
+  // for a day away stay in the ring, because the games wait for them.
+  const counted = ids.filter((id) => status.checks[id].done || !status.checks[id].optional || status.checks[id].waived);
   const checks = counted.map((id) => status.checks[id]);
   const finished = checks.filter((check) => check.done).length;
   const allDone = finished === checks.length;
   $("offline").hidden = true;
   $("count-done").textContent = finished;
   $("count-total").textContent = `von ${checks.length}`;
-  $("progress").textContent = lede(checks.length - finished);
-  $("state").textContent = status.unlocked ? "Frei" : "Gesperrt";
-  $("title").textContent = title(allDone);
-  document.body.classList.toggle("unlocked", status.unlocked);
+  $("progress").textContent = lede(checks.length - finished, status);
+  $("title").textContent = title(allDone, status);
+  jokerDelay = status.joker?.delay_minutes || 0;
   // A task can leave the list during the day (the Wochenreview once done this week).
   for (const row of $("tasks").querySelectorAll(".task")) {
     if (!(row.id.slice("task-".length) in status.checks)) row.remove();
   }
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
   renderRing(counted, status.checks);
-  renderHistory(status.history, status.day);
+  renderHistory(status.history, status.day, status.joker);
+  renderAway(status.away, status.day);
   PLOCK_SIDE.render(status.side);
   renderDate();
   tickTimers();
-  if (status.unlocked && !wasUnlocked && inExtension) {
-    // Lift the block before offering the links.
-    await chrome.runtime.sendMessage({ type: "sync" });
-  }
-  wasUnlocked = status.unlocked;
-  $("links").hidden = !status.unlocked;
+  const open = await openNow(status);
+  $("state").textContent = stateText(status, open);
+  document.body.classList.toggle("unlocked", status.unlocked || open.rest || open.sites.length > 0);
+  renderLinks(open, status);
 }
 
 async function refresh(force = false) {
@@ -377,7 +686,7 @@ async function refresh(force = false) {
     document.body.classList.remove("unlocked");
     clearRing();
     $("links").hidden = true;
-    wasUnlocked = false;
+    shownOpen = null;
   }
 }
 
@@ -388,7 +697,7 @@ async function post(path, body = {}) {
     body: JSON.stringify(body),
   });
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error);
+  if (!response.ok) throw Object.assign(new Error(payload.error), { confirm: payload.confirm });
   return payload;
 }
 
@@ -404,6 +713,24 @@ $("month-prev").addEventListener("click", () => moveMonth(-1));
 PLOCK_SIDE.wire(post, refresh);
 
 $("month-next").addEventListener("click", () => moveMonth(1));
+$("away-open").addEventListener("click", () => openAwayForm("new"));
+$("away-cancel").addEventListener("click", () => {
+  showAwayForm(null);
+  $("away-error").hidden = true;
+  $("away-open").focus();
+});
+$("away-kinds").addEventListener("change", () => fillAwayForm());
+// While a day is being typed, the field already reports the first digit as a date: only a possible one counts, the rest
+// is put right when the field is left.
+$("away-from").addEventListener("change", ({ target }) => {
+  if (target.value >= target.min && (!target.max || target.value <= target.max)) fillAwayForm();
+});
+$("away-from").addEventListener("blur", () => fillAwayForm());
+$("away-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const from = $("away-from-field").hidden ? null : $("away-from").value;
+  sendAway("/away", { kind: awayKind(), from, until: $("away-until").value });
+});
 
 renderDate();
 setInterval(tickTimers, 1000);

@@ -25,6 +25,8 @@ DEFAULT_BLOCKED_APPS = [
     "com.linkedin.android",
     "com.reddit.frontpage",
 ]
+# Of these, the ones that open only when everything is done; early stages and days away do not open them.
+DEFAULT_GAME_APPS = ["com.riotgames.league.wildrift"]
 # Checked against the address bar of the phone's browsers; subdomains (m., www.) count too.
 DEFAULT_BLOCKED_SITES = [
     "youtube.com", "youtu.be", "netflix.com", "instagram.com",
@@ -69,6 +71,7 @@ def phone_settings(config):
         "port": phone.get("port", PHONE_PORT),
         "blocked_apps": phone.get("blocked_apps", DEFAULT_BLOCKED_APPS),
         "blocked_sites": phone.get("blocked_sites", DEFAULT_BLOCKED_SITES),
+        "game_apps": phone.get("game_apps", DEFAULT_GAME_APPS),
     }
 
 
@@ -84,8 +87,8 @@ def serve_phone(service, static_dir, config, data_dir, find_ip=tailscale_ip, sle
         if host:
             try:
                 server = LockServer(service, static_dir, port=settings["port"], host=host, token=token,
-                                    phone={"blocked_apps": settings["blocked_apps"],
-                                           "blocked_sites": settings["blocked_sites"]},
+                                    phone={key: settings[key]
+                                           for key in ("blocked_apps", "blocked_sites", "game_apps")},
                                     apk_dir=os.path.join(os.path.dirname(static_dir), *APK_DIR), pages=pages)
             except OSError as error:
                 logging.warning("Handy-Zugang auf %s:%s nicht möglich: %s", host, settings["port"], error)
