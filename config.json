@@ -31,7 +31,6 @@
       "sites": ["youtube.com", "youtu.be", "youtube-nocookie.com"], "apps": ["com.google.android.youtube"]
     }
   ],
-  "night": { "from": "23:30", "until": "06:00", "skip": ["2026-12-31"] },
   "note_check": { "model": "haiku", "timeout_seconds": 30 },
   "pages": {
     "papers_file": "papers.json",

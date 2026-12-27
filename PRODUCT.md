@@ -37,7 +37,7 @@ Claude reads, page and lesson numbers that have to grow). The day rolls over at 
 - Joker: three a calendar week for all tasks together, each with a short reason; takes effect after 15 minutes and can be
   taken back until then.
 - Away: days ill or travelling, on which no task is due and the sites are open but the games are not; limited per month.
-- Stages: YouTube opens after Anki and reading, everything else after all tasks. Night lock from 23:30 to 06:00.
+- Stages: YouTube opens after Anki and reading, everything else after all tasks. An optional night lock (`night`) is off.
 - Notes: a page or lesson number that has to grow; Claude refuses a note that says nothing was done. Doubts are asked
   once and can be confirmed, so an honest user is never stuck.
 - History: streak, record, this week (done / joker / missed), month calendar with per-day completion, joker days and days

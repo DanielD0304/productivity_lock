@@ -109,11 +109,17 @@ muss schon gesperrt sein, um in einer Stufe zu stehen: am PC in `extension/rules
 
 ## Nachtruhe
 
-Von 23:30 bis 6:00 Uhr ist alles gesperrt, auch wenn der Tag erledigt ist (`night`). Aufgaben kannst du nachts weiter
-abhaken, sie zählen. 10 Minuten vorher meldet sich das Symbol neben der Uhr, falls gerade etwas offen ist. `skip` nennt
-Abende ohne Nachtruhe, als Datum oder Wochentag (`"fr"`, `"sa"`); eingetragen ist Silvester. Eine Nacht gehört zu dem Abend,
-an dem sie beginnt. **WoW und der League-Client werden um 23:30 Uhr geschlossen, auch wenn du gerade spielst.** Nur ein
-laufendes League-Match darfst du zu Ende spielen. Ohne `night` gibt es keine Nachtruhe.
+Ausgeschaltet: Ab 1 Uhr beginnt der neue Tag, dann ist ohnehin alles zu, bis die Aufgaben wieder erledigt sind. Willst du
+abends früher Schluss machen, trägst du in `config.json` ein:
+
+```json
+"night": { "from": "23:30", "until": "06:00", "skip": ["fr", "sa", "2026-12-31"] }
+```
+
+In dieser Zeit ist alles gesperrt, auch wenn der Tag erledigt ist. Aufgaben kannst du nachts weiter abhaken, sie zählen.
+10 Minuten vorher meldet sich das Symbol neben der Uhr, falls gerade etwas offen ist. `skip` nennt Abende ohne Nachtruhe,
+als Datum oder Wochentag. Eine Nacht gehört zu dem Abend, an dem sie beginnt. **WoW und der League-Client werden zu
+Beginn geschlossen, auch wenn du gerade spielst.** Nur ein laufendes League-Match darfst du zu Ende spielen.
 
 ## Nachweise
 
