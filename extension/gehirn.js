@@ -296,7 +296,33 @@ function scaleMap() {
   $("zoom-out").disabled=zoom<=-2;
   $("zoom-in").disabled=zoom>=6;
   $("zoom-reset").textContent=zoom?`${Math.round(scale*100)} %`:"Standard";
+  $("map-center").disabled=!mapNode();
 }
+// MAP-CENTER-START
+// Scroll offsets that centre a node (svg units x,y) in the scroll area, limited to the scrollable range.
+function mapCenter(m) {
+  const vals=[m.x,m.y,m.vw,m.vh,m.sw,m.sh,m.ox,m.oy,m.cw,m.ch,m.W,m.H];
+  if (!vals.every(Number.isFinite) || m.vw<=0 || m.vh<=0) return null;
+  const fit=(v,max)=>Math.max(0,Math.min(Math.max(0,max),v));
+  return {
+    left:fit(m.ox+m.x*m.sw/m.vw-m.cw/2,m.W-m.cw),
+    top:fit(m.oy+m.y*m.sh/m.vh-m.ch/2,m.H-m.ch)
+  };
+}
+// MAP-CENTER-END
+function mapNode() {
+  return sel ? $("map").querySelector(`.nd[data-k="${sel}"]`) : null;
+}
+$("map-center").onclick=()=>{
+  const node=mapNode(),svg=$("map"),box=svg.parentElement;
+  if (!node) return;
+  const b=node.getBBox(),r=svg.getBoundingClientRect(),c=box.getBoundingClientRect(),v=svg.viewBox.baseVal;
+  const to=mapCenter({x:b.x+b.width/2,y:b.y+b.height/2,vw:v.width,vh:v.height,sw:r.width,sh:r.height,
+    ox:r.left-c.left+box.scrollLeft,oy:r.top-c.top+box.scrollTop,cw:box.clientWidth,ch:box.clientHeight,
+    W:box.scrollWidth,H:box.scrollHeight});
+  if (to) box.scrollTo({left:to.left,top:to.top,behavior:still?"auto":"smooth"});
+  node.focus({preventScroll:true});
+};
 $("zoom-out").onclick=()=>{zoom--;scaleMap()};
 $("zoom-in").onclick=()=>{zoom++;scaleMap()};
 $("zoom-reset").onclick=()=>{zoom=0;scaleMap()};
@@ -354,7 +380,11 @@ function refresh(){const R0=CC.filter(read),me=K.filter(k=>!isV(k)&&read(k)),con
   return`<button data-t="${t}" style="--c:var(--${t||'ink'})" aria-pressed="${(area||'')===t}">${Reading.wave(TR.indexOf(t))}<strong>${t?A[t][0]:'Alles'}</strong><span>${r} von ${c.length}</span><i><b style="width:${r/c.length*100}%"></b></i></button>`}).join('');$('areas').scrollLeft=sx;updateTopics();
  road();
  const M=me.sort((a,b)=>due(b)-due(a)||S[b].r-S[a].r);$('mem').innerHTML=M.length?`<div class="two">${M.map(k=>`<div style="--c:${col(k)}"><h3 style="color:var(--c)">${N[k].n}</h3><small class="mut">${fd(S[k].r)}${due(k)?', heute wiederholen':''}</small><p class="note" style="margin-top:6px">${due(k)?'Verdeckt, bis du es aus dem Kopf aufgeschrieben hast.':esc(S[k].g?S[k].g.map(i=>i.text).join(' '):S[k].m)}</p><button data-go="${k}">${due(k)?'Wiederholen':'Öffnen'}</button></div>`).join('')}</div>`:'<p>Hier sammeln sich deine Kernaussagen.</p>';
- $('due').innerHTML=d.map(k=>`<button data-k="${k}" style="border-color:${col(k)}">↻ ${N[k].n} wiederholen</button>`).join('');panel();map();dirty=true}
+ $('due').innerHTML=d.map(k=>`<button data-k="${k}" style="border-color:${col(k)}">↻ ${N[k].n} wiederholen</button>`).join('');
+ // Optional overview: only read, unarchived papers that are really due, by due date and then title
+ const dueAt=k=>{const t=Date.parse(S[k].d);return Number.isFinite(t)?t:Infinity},queue=d.filter(k=>!archived(k)).sort((a,b)=>dueAt(a)===dueAt(b)?N[a].T.localeCompare(N[b].T,'de'):dueAt(a)<dueAt(b)?-1:1);
+ $('due-list').hidden=!queue.length;$('due-sum').textContent=`Fällige Wiederholungen (${queue.length})`;
+ $('due-items').innerHTML=queue.map(k=>`<li><button data-k="${k}" style="border-color:${col(k)}"><b>${esc(N[k].n)}</b><small>${esc(N[k].T)}${S[k].d?' · fällig '+fd(S[k].d):''}</small></button></li>`).join('');panel();map();dirty=true}
 const strip=$("areas");
 function updateTopics() {
   const end=strip.scrollWidth-strip.clientWidth;
@@ -389,6 +419,8 @@ $('pv').onclick=()=>{setPrev(!prev);if(mobile.matches&&prev)scrollToPart('brain'
 refresh();requestAnimationFrame(frame);
 
 $('due').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.k)};
+// Opens the existing review dialog of the paper; nothing is rated or sent from here
+$('due-items').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(b.dataset.k);if(mobile.matches)scrollToPart('panel')}});
 // ---- Finder: searches the loaded titles and short names only. Choosing a hit opens the panel and never touches the read state.
 {
   const input=$("q"),list=$("qres"),status=$("qs");

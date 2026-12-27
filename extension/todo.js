@@ -155,13 +155,20 @@ const PLOCK_TODO = (() => {
     let drawn = null;
     let last = null;
 
+    let busy = false; // While a request runs, no switching and no further request.
+    let isDirty = () => false; // Asks the open editor whether its input differs from the saved to-do.
+
     async function act(path, body, error) {
+      if (busy) return null;
+      busy = true;
       try {
         return await send(path, body);
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;
         return null;
+      } finally {
+        busy = false;
       }
     }
 
@@ -172,10 +179,13 @@ const PLOCK_TODO = (() => {
       return error;
     }
 
-    function setEditing(id) {
+    const triggers = new Map();
+
+    function setEditing(id, restoreFor = null) {
       editing = id;
       redraw();
-      root.querySelector(".td-edit input")?.focus();
+      if (restoreFor !== null) triggers.get(restoreFor)?.focus();
+      else root.querySelector(".td-edit input")?.focus();
     }
 
     function editor(item, today) {
@@ -213,15 +223,33 @@ const PLOCK_TODO = (() => {
         setEditing(null);
         changed(data);
       };
+      // Leaving without saving asks first when something changed; focus returns to the trigger.
+      const dirty = () => text.value !== item.text || day.value !== (item.day || "");
+      isDirty = dirty;
+      const discard = () => {
+        if (busy) return;
+        if (dirty() && !confirm("Ungesicherte Änderungen verwerfen?")) return;
+        setEditing(null, item.id);
+      };
       const actions = element("div", "td-actions");
       actions.append(
         save,
-        button("td-btn", "Abbrechen", () => setEditing(null)),
-        button("td-btn danger", "Löschen", async () => close(await act(`/todos/${item.id}/delete`, {}, error))),
+        button("td-btn", "Abbrechen", discard),
+        button("td-btn danger", "Löschen", async () => {
+          if (busy) return;
+          if (!confirm(`„${item.text}“ von der Liste streichen?`)) return;
+          close(await act(`/todos/${item.id}/delete`, {}, error));
+        }),
       );
       form.append(text, picks, day, error, actions);
+      form.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        discard();
+      });
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (busy) return;
         close(await act(`/todos/${item.id}/edit`, { text: text.value, day: day.value || null }, error));
       });
       return form;
@@ -245,8 +273,14 @@ const PLOCK_TODO = (() => {
       });
       check.innerHTML = CHECK; // Fixed markup from above.
       check.setAttribute("aria-label", `${item.done_on ? "Wieder öffnen" : "Erledigt"}: ${item.text}`);
-      const text = button("td-text", item.text, () => setEditing(item.id));
+      const text = button("td-text", item.text, () => {
+        if (busy) return;
+        // Same discard protection as "Abbrechen"; on refusal the draft and focus stay untouched.
+        if (editing !== null && isDirty() && !confirm("Ungesicherte Änderungen verwerfen?")) return;
+        setEditing(item.id);
+      });
       text.title = "Bearbeiten";
+      triggers.set(item.id, text);
       line.append(check, text);
       const due = dueText(item, today);
       if (due) line.append(element("span", "td-due", due));
@@ -267,6 +301,8 @@ const PLOCK_TODO = (() => {
 
     function redraw() {
       drawn = JSON.stringify(last);
+      triggers.clear();
+      isDirty = () => false;
       root.replaceChildren(...last.items.map((item) => row(item, last.today)));
     }
 
@@ -285,16 +321,24 @@ const PLOCK_TODO = (() => {
     const field = form.querySelector("input");
     const error = form.querySelector(".td-error");
     field.addEventListener("input", () => { error.hidden = true; });
+    let busy = false; // One request per form at a time; other forms are independent.
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (busy) return;
+      busy = true;
+      form.setAttribute("aria-busy", "true");
+      const sent = field.value;
       try {
-        const data = await send("/todos", { text: field.value, day: day() });
-        field.value = "";
+        const data = await send("/todos", { text: sent, day: day() });
+        if (field.value === sent) field.value = ""; // Text typed meanwhile stays.
         error.hidden = true;
         changed(data);
       } catch (failure) {
-        error.textContent = failure.message;
+        error.textContent = failure.message; // The input stays, so a retry is possible.
         error.hidden = false;
+      } finally {
+        busy = false;
+        form.removeAttribute("aria-busy");
       }
     });
   }

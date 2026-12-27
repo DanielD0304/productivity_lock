@@ -18,7 +18,14 @@
   min-height: 32px; border-radius: 9px; margin: 0; padding: 4px 14px;
 }
 .cal-views button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+#month-next-event { min-height: 44px; }
+#next-status { margin: 6px 0; overflow-wrap: anywhere; color: var(--ink-2); }
+#next-status:empty { display: none; }
 .month-bar h2 { order: -1; letter-spacing: -.025em; }
+/* Weekend columns, headings included: a faint tint, no extra colour. */
+.calendar-shell .month-day[data-weekend]:not([aria-pressed="true"]), .calendar-shell .other-month[data-weekend],
+.calendar-shell .td-weekday[data-weekend] { background: color-mix(in srgb, var(--ink-3) 9%, transparent); }
+.calendar-shell .td-weekday[data-weekend] { font-weight: 700; }
 .month-grid .month-day[aria-pressed="true"], .week-row[aria-pressed="true"] {
   background: color-mix(in srgb, var(--go) 7%, var(--surface));
   box-shadow: inset 0 0 0 1.5px var(--go);
@@ -35,10 +42,16 @@
 .week-items { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
 .week-event { border-left: 3px solid var(--tint); padding: 5px 10px; border-radius: 4px 8px 8px 4px;
   background: color-mix(in srgb, var(--tint) 10%, var(--surface)); overflow-wrap: anywhere; white-space: pre-wrap; }
+.week-busy { font-weight: 650; color: var(--ink); }
+.week-unsure { color: var(--ink-2); font-style: italic; border-left: 3px solid var(--t-amber); padding-left: 6px; }
 .cal-find { padding: 14px 18px; border-top: 1px solid var(--hair); }
 .cal-find label, .task-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .cal-find input, .cal-find select { background: var(--fill); border: 0; margin: 0; min-width: 0; font-size: 14px; min-height: 38px; }
 .cal-find select { flex: 0 0 min(44%, 148px); max-width: 44%; }
+.cal-find { flex-wrap: wrap; }
+.cal-find input { flex: 1 1 140px; }
+.cal-find #filter-range { flex: 0 0 min(44%, 148px); max-width: 44%; }
+#find-reset { min-height: 44px; margin: 0; }
 #find-results { padding: 0 18px 10px; }
 #find-summary { margin: 0; font-size: 13px; color: var(--ink-2); }
 #matches, #upcoming, #past { max-height: 55vh; overflow-y: auto; }
@@ -96,5 +109,5 @@
 }
 @container (max-width: 315px) {
   .cal-find { flex-direction: column; }
-  .cal-find select { max-width: 100%; width: 100%; flex: auto; }
+  .cal-find select, .cal-find #filter-range { max-width: 100%; width: 100%; flex: auto; }
 }

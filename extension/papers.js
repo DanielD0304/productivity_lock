@@ -180,6 +180,28 @@ function renderReviewBox() {
   }));
 }
 
+// Optional compact list of unread papers; display only, the path order is kept.
+let unreadOpen = false;
+function renderUnread() {
+  const inPath = path();
+  const unread = inPath.papers
+    .map((paper, index) => ({ paper, index }))
+    .filter(({ paper }) => !data.progress[paper.id]);
+  $("unread-box").hidden = unread.length === 0;
+  $("unread-toggle").textContent = unreadOpen ? "Ungelesene ausblenden" : `Ungelesene anzeigen (${unread.length})`;
+  $("unread-toggle").setAttribute("aria-expanded", String(unreadOpen));
+  $("unread-list").hidden = !unreadOpen || unread.length === 0;
+  $("unread-list").replaceChildren(...unread.map(({ paper, index }) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${index + 1}. ${paper.short}`;
+    button.addEventListener("click", () => openPaper(paper.id));
+    item.append(button);
+    return item;
+  }));
+}
+
 function nextUnread(inPath) {
   return inPath.papers.find((paper) => !data.progress[paper.id]);
 }
@@ -431,6 +453,7 @@ function renderSummary() {
   $("summary").textContent = `${done} von ${total} in diesem Pfad gelesen · Heute: ${today ? "✓ Paper gelesen" : "noch offen"}`;
   $("path-title").textContent = inPath.title;
   $("path-source").textContent = inPath.source ? `Quelle: ${inPath.source}` : "";
+  renderUnread();
   $("prev").disabled = current === 0;
   $("next").disabled = current === paths().length - 1;
   $("dots").querySelectorAll("button").forEach((dot, index) => dot.setAttribute("aria-current", String(index === current)));
@@ -499,6 +522,10 @@ async function load() {
 }
 
 $("track").addEventListener("scroll", onScroll, { passive: true });
+$("unread-toggle").addEventListener("click", () => {
+  unreadOpen = !unreadOpen;
+  renderUnread();
+});
 $("prev").addEventListener("click", () => goTo(current - 1));
 $("next").addEventListener("click", () => goTo(current + 1));
 document.addEventListener("keydown", (event) => {

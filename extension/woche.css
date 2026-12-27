@@ -1,5 +1,8 @@
 /* The week page: one ring on the left, the week and the savings on the right. On a PC it fits on one screen,
    so heights follow the window. Base elements come from theme.css. */
+.goal-preview { margin: 0; padding: 8px 10px; border-left: 3px solid var(--go); overflow-wrap: anywhere; color: var(--ink); }
+.goal-preview:empty { display: none; }
+.goal-preview.invalid { border-left-color: currentColor; font-weight: 600; }
 .week-page {
   --gap-y: clamp(10px, 1.9vh, 20px);
   display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: clamp(24px, 3vw, 64px);
@@ -73,6 +76,17 @@ button.plain svg { width: 20px; height: 20px; fill: none; stroke: currentColor; 
 .key b { display: block; color: var(--tint); font-weight: 600; }
 .key span { color: var(--ink-2); }
 
+.week-table { margin-top: clamp(8px, 1.4vh, 14px); font-size: 14px; }
+.week-table summary { min-height: 44px; display: flex; align-items: center; color: var(--ink-2); font-weight: 600; cursor: pointer; }
+.week-table summary:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; border-radius: 6px; }
+.week-table .table-wrap { overflow-x: auto; }
+.week-table table { width: 100%; border-collapse: collapse; }
+.week-table th, .week-table td { padding: 8px 10px 8px 0; border-top: 1px solid var(--hair); text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.week-table thead th { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.week-table tbody th { font-weight: 600; }
+.week-table tr.open td { color: var(--ink-2); font-style: italic; }
+.week-table .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Pots, transfers and rewards */
 .week-list { max-height: 33vh; padding: 0; overflow: hidden auto; list-style: none; scrollbar-width: thin; }
 .week-list li { position: relative; display: flex; align-items: center; gap: 14px; min-height: clamp(44px, 6vh, 60px); padding: 0 16px 0 18px; }
@@ -87,6 +101,16 @@ button.plain svg { width: 20px; height: 20px; fill: none; stroke: currentColor; 
 .save i { display: block; height: 100%; border-radius: 3px; background: var(--tint); }
 .week-list button { position: relative; flex: none; min-height: 32px; padding: 0 15px; background: var(--fill-strong); color: var(--ink); font-weight: 650; }
 .week-list button::after { content: ""; position: absolute; inset: -6px; }
+
+/* Copyable review */
+.week-review { margin-top: var(--gap-y); }
+.week-review button { min-height: 44px; }
+.week-review p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; }
+.week-review textarea {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; border: 1px solid var(--hair);
+  border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; resize: vertical;
+}
+.week-review textarea[hidden] { display: none; }
 
 /* Dialogs */
 dialog {

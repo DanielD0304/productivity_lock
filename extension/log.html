@@ -34,6 +34,10 @@
       <div>
       <section class="card">
         <h2 id="form-title">Heute</h2>
+        <details class="hint" id="hint" hidden>
+          <summary id="hint-summary">Zuletzt geplant</summary>
+          <p id="hint-text"></p>
+        </details>
         <form id="form">
           <label for="f-done">Was hast du heute gemacht?</label>
           <textarea id="f-done" rows="3" maxlength="2000"></textarea>
@@ -46,6 +50,7 @@
           <p class="count" id="c-next"></p>
           <p class="error" id="form-error" hidden></p>
           <button type="submit" id="submit">Eintrag speichern</button>
+          <p class="shortcut-hint" id="shortcut-hint">Tastenkürzel: <kbd>Strg</kbd>+<kbd>Enter</kbd> oder <kbd>Cmd</kbd>+<kbd>Enter</kbd> speichert. Enter allein macht einen Zeilenumbruch.</p>
           <p class="ok-text" id="saved" hidden></p>
         </form>
       </section>
@@ -57,9 +62,14 @@
             <label for="since">Einträge seit</label>
             <input id="since" type="date">
           </div>
+          <div>
+            <label for="until">Bis (optional)</label>
+            <input id="until" type="date">
+          </div>
           <button class="secondary" type="button" id="copy">Als Text kopieren</button>
-          <span class="muted" id="copied"></span>
         </div>
+        <p class="muted export-status" id="export-count" role="status" aria-live="polite"></p>
+        <p class="muted export-status" id="copied" role="status" aria-live="polite"></p>
       </section>
       </div>
 

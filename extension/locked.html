@@ -233,12 +233,14 @@
               <button class="icon-btn small" id="month-prev" type="button" aria-label="Voriger Monat">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>
               </button>
+              <button class="icon-btn small month-today" id="month-today" type="button" aria-label="Zum aktuellen Monat">Heute</button>
               <button class="icon-btn small" id="month-next" type="button" aria-label="Nächster Monat">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>
               </button>
             </div>
           </div>
-          <div class="calendar" id="calendar"></div>
+          <div class="calendar" id="calendar" role="group" aria-label="Tage des Monats"></div>
+          <p class="day-info" id="day-info" aria-live="polite">Tag auswählen, um Details zu sehen.</p>
           <ul class="legend">
             <li><span class="swatch lv4"></span>Alles</li>
             <li><span class="swatch lv2"></span>Teilweise</li>

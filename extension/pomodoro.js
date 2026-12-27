@@ -16,7 +16,32 @@ let endsAt = 0; // Local time at which the running phase is over.
 let rendered = null; // What the list was last drawn from.
 let asking = false;
 let version = 0; // A poll that started before the last click must not overwrite its answer.
-let span = "week";
+// SPAN-MEMORY-START
+const SPAN_KEY = "plock.statsSpan";
+const SPANS = ["week", "month", "year"];
+
+/** The remembered statistics mode; anything invalid or unreadable gives "week". Only the mode is ever stored. */
+function readSpan(getStore) {
+  try {
+    const value = getStore().getItem(SPAN_KEY);
+    return SPANS.includes(value) ? value : "week";
+  } catch (error) {
+    return "week";
+  }
+}
+
+function saveSpan(getStore, value) {
+  if (!SPANS.includes(value)) return false;
+  try {
+    getStore().setItem(SPAN_KEY, value);
+    return true;
+  } catch (error) {
+    return false; // Storage denied or full: the choice just is not kept.
+  }
+}
+// SPAN-MEMORY-END
+
+let span = readSpan(() => window.localStorage); // Opens on the current period of the remembered mode.
 let anchor = null;
 let statsKey = null;
 
@@ -186,6 +211,30 @@ function drawFinish() {
   $("finish").textContent = `Noch ${pomodoros(finish.left)}, fertig um ${clockTime(finish.at)} Uhr${later}`;
 }
 
+/** The next phase boundary of the running timer; nothing while paused or stopped. */
+function nextPhaseText() {
+  if (!data.running) return "";
+  const at = new Date(Date.now() + remaining() * 1000);
+  const later = at.toDateString() === new Date().toDateString() ? "" : ` (${T.shortDate(T.isoOf(at))})`;
+  const when = `um ${clockTime(at)} Uhr${later}`;
+  const focus = data.mode === "focus";
+  const automatic = focus ? data.settings.auto_breaks : data.settings.auto_focus;
+  const long = data.round + 1 >= data.settings.rounds;
+  const upcoming = long ? PHASES.long : PHASES.short;
+  if (!automatic) {
+    // No autostart: the phase ends and waits for the manual start.
+    return focus ? `Fokus endet ${when}. Nächste Pause (${upcoming}) danach manuell starten.` : `${PHASES[data.mode]} endet ${when}. Nächster Fokus danach manuell starten.`;
+  }
+  if (!focus) return `Nächster Fokus ${when}`;
+  return `Nächste Pause ${when} (${upcoming})`;
+}
+
+function drawNextPhase() {
+  const text = nextPhaseText();
+  $("next-phase").hidden = !text;
+  $("next-phase").textContent = text;
+}
+
 function button(className, text, label, onClick) {
   const node = T.element("button", className, text);
   node.type = "button";
@@ -279,6 +328,7 @@ function render() {
   drawWork();
   drawCredit();
   drawFinish();
+  drawNextPhase();
   drawClock();
 }
 
@@ -491,6 +541,27 @@ function sessionSummary(selection, loaded, total, format) {
 }
 // SESSION-FILTER-END
 
+// BEST-DAY-START
+/** The strongest day of a period, only from complete daily values; null for months-as-buckets or gaps. */
+function strongestDay(period) {
+  const buckets = period?.buckets;
+  if (!period || period.span === "year" || !Array.isArray(buckets) || !buckets.length) return null;
+  const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+  let expected = period.from;
+  let best = null;
+  for (const bucket of buckets) {
+    if (!isoDay.test(String(bucket.key)) || bucket.key !== expected || !bucket.parts) return null;
+    const seconds = Object.values(bucket.parts).reduce((sum, value) => sum + value, 0);
+    if (!Number.isFinite(seconds)) return null;
+    if (seconds > 0 && (!best || seconds > best.seconds)) best = { key: bucket.key, seconds };
+    const next = new Date(`${expected}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    expected = next.toISOString().slice(0, 10);
+  }
+  return period.to && buckets[buckets.length - 1].key !== period.to ? null : best;
+}
+// BEST-DAY-END
+
 let sessionQuery = "";
 let sessionKind = "all";
 
@@ -511,6 +582,8 @@ function renderStats() {
   $("newer").disabled = stats.to >= stats.today;
   const figures = [["Fokuszeit", duration(stats.seconds)], ["Pomodoros", String(stats.full)],
     ["Tage mit Fokus", String(stats.days)], ["Schnitt pro Fokustag", stats.days ? duration(stats.seconds / stats.days) : "–"]];
+  const best = strongestDay(stats);
+  if (best) figures.push(["Stärkster Fokustag", `${duration(best.seconds)} · ${T.shortDate(best.key)}`]);
   $("figures").replaceChildren(...figures.map(([name, value]) => {
     const tile = T.element("div");
     tile.append(T.element("dt", "", name), T.element("dd", "", value));
@@ -528,13 +601,15 @@ function renderStats() {
 }
 
 async function loadStats() {
+  const requested = `${span}${anchor ? `&day=${anchor}` : ""}`;
   try {
-    const wanted = `${span}${anchor ? `&day=${anchor}` : ""}`;
+    const wanted = requested;
     const next = await call(`/pomodoro/stats?span=${wanted}`);
     if (wanted !== `${span}${anchor ? `&day=${anchor}` : ""}`) return; // Another period was chosen meanwhile.
     stats = next;
     renderStats();
   } catch (error) {
+    if (requested !== `${span}${anchor ? `&day=${anchor}` : ""}`) return; // An old request failing must not hide the new period.
     $("period").textContent = `Nicht geladen: ${error.message}`;
   }
 }
@@ -564,6 +639,7 @@ for (const tab of $("spans").children) {
   tab.addEventListener("click", () => {
     span = tab.dataset.span;
     anchor = null;
+    saveSpan(() => window.localStorage, span);
     loadStats();
   });
 }
@@ -636,6 +712,7 @@ setInterval(() => {
   if (minute !== finishMinute) {
     finishMinute = minute;
     drawFinish();
+    drawNextPhase();
   }
   // The service moves on to the next phase; fetch it right away.
   if (data.running && remaining() === 0) load();

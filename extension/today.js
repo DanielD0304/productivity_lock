@@ -6,6 +6,8 @@ const PLOCK_TODAY = (() => {
   let todoKey = null;
   let todoData = null;
   let todoList = null;
+  let hideDone = false;
+  let shown = null;
   let postTo = null;
   let refreshPage = null;
   const COLUMNS = matchMedia("(min-width: 1500px)");
@@ -101,6 +103,61 @@ const PLOCK_TODAY = (() => {
     $("termine-list").replaceChildren(...events.map((event) => termineRow(event, today)));
   }
 
+  /** Open to-dos with a day before today: how many, and the oldest day. */
+  function overdueOf(items, today) {
+    const late = items.filter((item) => !item.done_on && item.day && item.day < today);
+    if (!late.length) return null;
+    return { count: late.length, oldest: late.reduce((min, item) => (item.day < min ? item.day : min), late[0].day) };
+  }
+
+  // One quiet line above the list; the list itself is drawn only once.
+  function renderOverdue(items, today) {
+    let note = $("todo-overdue");
+    if (!note) {
+      note = element("p", "todo-overdue");
+      note.id = "todo-overdue";
+      $("todo-list").before(note);
+    }
+    const late = overdueOf(items, today);
+    note.hidden = !late;
+    if (!late) {
+      note.textContent = "";
+      return;
+    }
+    const noun = late.count === 1 ? "überfälliges To-do" : "überfällige To-dos";
+    note.textContent = `${late.count} ${noun} · ältestes seit ${PLOCK_TODO.shortDate(late.oldest)}`;
+  }
+
+  const isEditing = () => Boolean($("todo-list").querySelector(".td-edit"));
+
+  // Hiding is local and cosmetic: rings, week count and data keep using every to-do.
+  function paintList() {
+    const { open, later, done, today } = shown;
+    todoList.render(hideDone && done.length ? [...open, ...later] : [...open, ...later, ...done], today);
+  }
+
+  function renderDoneToggle() {
+    let toggle = $("todo-hide-done");
+    if (!toggle) {
+      toggle = element("button", "todo-toggle");
+      toggle.id = "todo-hide-done";
+      toggle.type = "button";
+      toggle.addEventListener("click", () => {
+        if (isEditing()) return; // Never reshuffle the list under an open editor.
+        hideDone = !hideDone;
+        renderDoneToggle();
+        paintList();
+      });
+      $("todo-list").before(toggle);
+    }
+    const count = shown.done.length;
+    toggle.hidden = !count;
+    if (!count) return;
+    const hidden = hideDone;
+    toggle.textContent = `${hidden ? "Erledigte anzeigen" : "Erledigte ausblenden"} · ${count}`;
+    toggle.setAttribute("aria-pressed", String(hidden));
+  }
+
   // To-dos: this week as rings, the list below. `freshId` is the one just ticked off.
   function renderTodos(todos, freshId = null) {
     const key = JSON.stringify(todos);
@@ -121,7 +178,10 @@ const PLOCK_TODAY = (() => {
       cell.classList.toggle("complete", iso === today && Boolean(freshId) && !open.length);
       return cell;
     }));
-    todoList.render([...open, ...later, ...done], today);
+    renderOverdue(items, today);
+    shown = { open, later, done, today };
+    renderDoneToggle();
+    paintList();
     $("todo-empty").hidden = open.length > 0;
     if (done.length) {
       const count = done.length === 1 ? "Ein To-do" : `${done.length} To-dos`;

@@ -142,6 +142,14 @@ code {
   background: var(--fill);
 }
 
+.icon-btn.month-today {
+  width: auto;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
 .icon-btn.small svg {
   width: 15px;
   height: 15px;
@@ -722,10 +730,30 @@ h1 {
   border-radius: 50%;
   color: var(--ink-3);
   font-size: 13px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .day.tracked {
   color: var(--ink);
+}
+
+.day[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.day-info {
+  min-height: 2.9em;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .day { width: min(100%, 40px); }
 }
 
 /* Completion as one calm green ramp: the fuller the day, the deeper the green. */

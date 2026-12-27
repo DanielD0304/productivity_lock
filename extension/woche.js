@@ -19,6 +19,7 @@ let drawn = null; // What the page was last drawn from.
 let busy = false; // A change or the draw is under way.
 let holding = false; // A fresh win stays in the ring until it is taken.
 let version = 0; // An answer that started before the last click must not overwrite it.
+let reviewRun = 0; // Identifies the latest copy attempt.
 
 async function call(path, body) {
   const response = await fetch(`${PLOCK.api}${path}`, body === undefined ? { cache: "no-store" } : {
@@ -201,11 +202,67 @@ function pace() {
   return `Noch ${duration(missing)} bis zum Wochenziel, ${span}: ${duration(each)} pro Tag.`;
 }
 
-function drawRange() {
-  const first = parse(data.week);
-  const last = parse(data.days[6]);
+function rangeText(week) {
+  const first = parse(week.week);
+  const last = parse(week.days[6]);
   const month = first.getMonth() === last.getMonth() ? "" : ` ${MONTHS[first.getMonth()]}`;
-  $("range").textContent = `${first.getDate()}.${month} bis ${last.getDate()}. ${MONTHS[last.getMonth()]}`;
+  return `${first.getDate()}.${month} bis ${last.getDate()}. ${MONTHS[last.getMonth()]}`;
+}
+
+// Whole minutes, rounded: "0 Min", "45 Min", "2 Std", "3 Std 20 Min".
+function minutesText(seconds) {
+  const total = Math.max(0, Math.round(seconds / 60));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} Min`;
+  return minutes ? `${hours} Std ${minutes} Min` : `${hours} Std`;
+}
+
+// Only range, focus time, goal and active days. No tasks, notes, subjects or money.
+function weekSummary(week) {
+  const active = week.parts.filter((parts) => daySeconds(parts) >= 60).length;
+  const percent = week.goal_seconds > 0 ? Math.round(100 * week.seconds / week.goal_seconds) : 0;
+  return [
+    `Wochenrückblick ${rangeText(week)}`,
+    `Fokuszeit: ${minutesText(week.seconds)}`,
+    `Ziel: ${minutesText(week.goal_seconds)} (${percent} %)`,
+    `Aktive Tage: ${active} von 7`,
+  ].join("\n");
+}
+
+// A copy answer that arrives after a week change belongs to the old week and is dropped.
+function resetReview() {
+  reviewRun += 1;
+  const box = $("review-text");
+  box.value = "";
+  box.hidden = true;
+  $("review-status").textContent = "";
+}
+
+async function copyReview() {
+  const text = weekSummary(data);
+  const box = $("review-text");
+  const status = $("review-status");
+  const run = ++reviewRun;
+  box.value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (run !== reviewRun) return false;
+    box.hidden = true;
+    status.textContent = "Rückblick kopiert.";
+    return true;
+  } catch {
+    if (run !== reviewRun) return false;
+    box.hidden = false;
+    box.focus();
+    box.select();
+    status.textContent = "Kopieren nicht erlaubt. Der Text ist markiert, bitte selbst kopieren.";
+    return false;
+  }
+}
+
+function drawRange() {
+  $("range").textContent = rangeText(data);
   $("earlier").disabled = data.week <= data.first;
   $("later").disabled = data.current;
 }
@@ -253,6 +310,24 @@ function drawChart() {
     return item;
   }));
   read();
+  drawTable();
+}
+
+// Same sums as the chart, read from the same data. Days after today are still open; past days without focus show 0.
+function drawTable() {
+  const rows = data.days.map((day, index) => {
+    const parts = data.parts[index];
+    const seconds = daySeconds(parts);
+    const name = el("th", "", `${DAY_NAMES[index]}, ${parse(day).getDate()}.`);
+    name.scope = "row";
+    if (day > data.today) return el("tr", "open", name, el("td", "", "offen"), el("td", "", "offen"));
+    let top = null;
+    for (const subject of data.subjects) {
+      if (parts[subject.id] > 0 && (!top || parts[subject.id] > parts[top.id])) top = subject;
+    }
+    return el("tr", "", name, el("td", "", seconds ? duration(seconds) : "0"), el("td", "", top ? top.title : "–"));
+  });
+  $("week-rows").replaceChildren(...rows);
 }
 
 function row([tint, glyph], ...content) {
@@ -298,6 +373,7 @@ function drawSide() {
 
 function render(next, enter = false) {
   const key = JSON.stringify(next);
+  if (data && data.week !== next.week) resetReview();
   data = next;
   if (key === drawn) return; // Nothing new: keep focus and hover where they are.
   drawn = key;
@@ -407,6 +483,35 @@ function showOdds() {
   $("odds").showModal();
 }
 
+// Local preview only: reads the loaded week, sends nothing and changes nothing.
+function goalPreview(value) {
+  const text = String(value).trim();
+  const hours = /^\d{1,3}$/.test(text) ? Number(text) : NaN;
+  if (!Number.isInteger(hours) || hours < 1 || hours > 60) {
+    return { ok: false, text: "Bitte ganze Stunden von 1 bis 60 eingeben, zum Beispiel 10." };
+  }
+  const goal = hours * 3600;
+  const { seconds } = data;
+  const weekday = parse(data.today).getDay();
+  const monday = parse(shift(data.today, (8 - weekday) % 7 || 7));
+  const valid = `Gilt erst ab Montag, ${monday.getDate()}. ${MONTHS[monday.getMonth()]}, nicht rückwirkend.`;
+  const compare = `Vergleichswoche: ${rangeText(data)} mit ${duration(seconds)} Fokuszeit.`;
+  const head = `Vorschau (noch nicht gespeichert): Mit ${duration(goal)} Ziel`;
+  const percent = Math.floor(100 * seconds / goal);
+  const result = seconds >= goal
+    ? `${head} wäre die Vergleichswoche geschafft (${percent} %).`
+    : `${head} wären in der Vergleichswoche ${percent} % erreicht, es fehlten noch ${duration(Math.ceil((goal - seconds) / 60) * 60)}.`;
+  return { ok: true, text: `${result} ${compare} ${valid}` };
+}
+
+function showPreview() {
+  const box = $("goal-preview");
+  if (!data) return;
+  const result = goalPreview($("settings-form").elements.goal.value);
+  box.textContent = result.text;
+  box.classList.toggle("invalid", !result.ok);
+}
+
 function openSettings() {
   const { elements } = $("settings-form");
   const { settings, pots } = data;
@@ -418,7 +523,13 @@ function openSettings() {
   elements.saved.value = pots.ziel.balance;
   elements.fun.value = pots.spass.balance;
   $("settings-error").hidden = true;
+  showPreview();
   $("settings").showModal();
+}
+
+function closeSettings() {
+  $("goal-preview").textContent = "";
+  $("settings").close();
 }
 
 async function saveSettings(event) {
@@ -432,7 +543,7 @@ async function saveSettings(event) {
       gifts: [...elements.gift].map((input) => input.value), euros: [...elements.euro].map((input) => Number(input.value)),
       pot: elements.pot.value, target: number("target"), saved: number("saved"), fun: number("fun"),
     }));
-    $("settings").close();
+    closeSettings();
   } catch (error) {
     $("settings-error").textContent = error.message;
     $("settings-error").hidden = false;
@@ -448,9 +559,16 @@ const poll = () => {
 $("earlier").addEventListener("click", () => go(-7));
 $("later").addEventListener("click", () => go(7));
 $("settings-open").addEventListener("click", openSettings);
-$("settings-cancel").addEventListener("click", () => $("settings").close());
+$("settings-cancel").addEventListener("click", closeSettings);
+$("settings").addEventListener("cancel", () => { $("goal-preview").textContent = ""; });
+$("settings-form").addEventListener("input", (event) => {
+  if (event.target?.name === "goal") showPreview();
+});
 $("settings-form").addEventListener("submit", saveSettings);
 $("odds-close").addEventListener("click", () => $("odds").close());
+$("review-copy").addEventListener("click", () => {
+  if (data) copyReview();
+});
 for (const kind of ["pointerover", "focusin"]) {
   document.addEventListener(kind, (event) => {
     if (data) read(event.target.closest?.(".col[data-day]"));

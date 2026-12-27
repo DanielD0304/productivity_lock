@@ -42,8 +42,23 @@
         <p class="read" id="read"></p>
         <div class="week-chart" id="chart"></div>
         <ul class="key" id="key"></ul>
+        <details class="week-table" id="week-table">
+          <summary>Woche als Tabelle</summary>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Fokuszeit und wichtigstes Thema je Tag</caption>
+              <thead><tr><th scope="col">Tag</th><th scope="col">Fokuszeit</th><th scope="col">Wichtigstes Thema</th></tr></thead>
+              <tbody id="week-rows"></tbody>
+            </table>
+          </div>
+        </details>
       </div>
       <ul class="group week-list" id="list"></ul>
+      <div class="week-review">
+        <button type="button" class="secondary" id="review-copy">Wochenrückblick kopieren</button>
+        <p class="muted" id="review-status" role="status"></p>
+        <textarea id="review-text" readonly rows="4" aria-label="Wochenrückblick zum Kopieren" hidden></textarea>
+      </div>
     </section>
   </main>
 
@@ -63,6 +78,7 @@
         <label>Höchstens im Monat (€)<input name="cap" type="number" min="0" max="1000" required></label>
       </div>
       <p class="muted">Ein neues Ziel gilt ab nächstem Montag.</p>
+      <p class="muted goal-preview" id="goal-preview" role="status" aria-live="polite"></p>
       <fieldset>
         <legend>Was du gewinnen kannst</legend>
         <div class="reward"><span>Klein</span><input name="gift" aria-label="Kleine Belohnung" maxlength="40" required><input name="euro" aria-label="Kleiner Betrag in Euro" type="number" min="0" max="500" required><span>€</span></div>

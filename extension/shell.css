@@ -126,7 +126,7 @@
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .topbar { min-height: calc(64px + env(safe-area-inset-top)); grid-template-columns: 1fr auto; }
   .topbar .brand-name { display: none; }
-  .topbar .state { display: flex; }
+  .topbar .state { display: flex; white-space: normal; line-height: 1.25; }
   .topbar-end { grid-column: 2; }
   .nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; justify-content: space-around; gap: 0;

@@ -17,8 +17,33 @@ const nextIso = (iso) => {
 };
 const clock = (min) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
 
+/** Busy minutes of one day (0-24 h), overlaps counted once, midnight-crossing events split; all-day/incomplete ones are uncertain. */
+function busyMinutes(iso, events) {
+  const { busy, uncertain } = dayPeriods(iso, events);
+  let total = 0;
+  let cursor = 0;
+  for (const [from, to] of busy) {
+    total += Math.max(0, to - Math.max(from, cursor));
+    cursor = Math.max(cursor, to);
+  }
+  return { minutes: total, uncertain };
+}
+
 /** Free gaps (minutes) of one day within 08-20 h; all-day and incomplete events are returned as uncertain. */
 function freeSlots(iso, events) {
+  const { busy, uncertain } = dayPeriods(iso, events);
+  busy.sort((a, b) => a[0] - b[0]);
+  const slots = [];
+  let cursor = FREE_FROM;
+  for (const [from, to] of busy) {
+    if (from > cursor && Math.min(from, FREE_TO) - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(Math.min(from, FREE_TO)) });
+    cursor = Math.max(cursor, to);
+  }
+  if (FREE_TO - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(FREE_TO) });
+  return { slots, uncertain };
+}
+
+function dayPeriods(iso, events) {
   const busy = [];
   const uncertain = [];
   for (const e of events) {
@@ -33,16 +58,41 @@ function freeSlots(iso, events) {
     if (to > from) busy.push([from, to]);
   }
   busy.sort((a, b) => a[0] - b[0]);
-  const slots = [];
-  let cursor = FREE_FROM;
-  for (const [from, to] of busy) {
-    if (from > cursor && Math.min(from, FREE_TO) - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(Math.min(from, FREE_TO)) });
-    cursor = Math.max(cursor, to);
-  }
-  if (FREE_TO - cursor >= FREE_MIN) slots.push({ from: clock(cursor), to: clock(FREE_TO) });
-  return { slots, uncertain };
+  return { busy, uncertain };
 }
+const hoursText = (min) => `${Math.floor(min / 60)} Std.${min % 60 ? ` ${min % 60} Min.` : ""}`;
 // FREE-SLOTS-END
+
+// WEEKEND-START
+/** Column of a local ISO date in a Monday-first grid (0 = Monday ... 6 = Sunday). */
+function weekdayColumn(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return (new Date(year, month - 1, day).getDay() + 6) % 7;
+}
+const isWeekend = (iso) => weekdayColumn(iso) >= 5;
+// WEEKEND-END
+
+// NEXT-EVENT-START
+/** Day to show for the next running or upcoming event, or null. An end time of 00:00 is exclusive; all-day events last through their final day. */
+function nextEventFocus(events, today, nowTime) {
+  let best = null;
+  for (const e of events) {
+    const last = e.end || e.date;
+    let running;
+    if (!e.time) running = last >= today;
+    else if (!e.end_time) running = e.end ? last >= today : e.date > today || (e.date === today && e.time >= nowTime);
+    else {
+      const endDate = e.end || (e.end_time <= e.time ? nextIso(e.date) : e.date);
+      running = endDate > today || (endDate === today && e.end_time > nowTime);
+    }
+    if (!running) continue;
+    const day = e.date < today ? today : e.date;
+    const start = e.date < today ? "" : e.time || "";
+    if (!best || day < best.day || (day === best.day && start < best.start)) best = { day, start, event: e };
+  }
+  return best && { day: best.day, event: best.event };
+}
+// NEXT-EVENT-END
 
 let data = null;
 let freeShown = false;
@@ -100,6 +150,11 @@ function eventItem(event, compact = false) {
     edit.setAttribute("aria-label", `Termin bearbeiten: ${event.title}`);
     edit.addEventListener("click", () => event.conflict ? openGoogle() : openEvent(event));
     line.append(edit);
+    const copy = T.element("button", "td-btn template", "Vorlage");
+    copy.type = "button";
+    copy.setAttribute("aria-label", `Als Vorlage für neuen Termin verwenden: ${event.title}`);
+    copy.addEventListener("click", () => openEvent(null, event));
+    line.append(copy);
   }
   return line;
 }
@@ -122,6 +177,9 @@ function renderWeek(){
       item.style.setProperty("--tint", T.kindTint(e.kind));
       items.append(item);
     }
+    const load = busyMinutes(iso, data.events);
+    if (load.minutes) items.append(T.element("small", "week-busy", `Belegt: ${hoursText(load.minutes)}`));
+    if (load.uncertain.length) items.append(T.element("small", "week-unsure", `${load.uncertain.length} ganztägig oder ohne Endzeit, nicht gezählt`));
     const tasks = T.todosOn(iso,data.todos);
     if(tasks.length) items.append(T.element("small","muted",`${tasks.filter(i=>i.done_on).length}/${tasks.length} To-dos erledigt`));
     if(!items.childElementCount) items.append(T.element("span","muted","Keine Einträge"));
@@ -131,15 +189,34 @@ function renderWeek(){
   }));
 }
 
+// FIND-RANGE-START
+const RANGE_LABELS = { today: "Ab heute", week: "Nächste 7 Tage" };
+const shiftIso = (iso, days) => {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+/** True if the event overlaps the range ("" = all, "today" = from today on, "week" = today plus six days). A timed end of 00:00 is exclusive. */
+function inRange(e, range, today) {
+  if (!range || !RANGE_LABELS[range]) return true;
+  let last = e.end || (e.time && e.end_time && e.end_time <= e.time ? nextIso(e.date) : e.date);
+  if (e.time && e.end_time === "00:00" && last > e.date) last = shiftIso(last, -1);
+  if (last < today) return false;
+  return range === "today" || e.date <= shiftIso(today, 6);
+}
+// FIND-RANGE-END
+
 function search(){
   if(!data)return;
   const text=$("find-event").value.trim().toLocaleLowerCase("de");
   const kind=$("filter-kind").value;
-  $("find-results").hidden=!text&&!kind;
+  const range=$("filter-range").value;
+  $("find-results").hidden=!text&&!kind&&!range;
   if($("find-results").hidden)return;
-  const matches=data.events.filter(e=>(!kind||e.kind===kind)&&
+  const matches=data.events.filter(e=>(!kind||e.kind===kind)&&inRange(e,range,data.todos.today)&&
     [e.title,e.note,e.location].some(value=>value&&value.toLocaleLowerCase("de").includes(text)));
-  $("find-summary").textContent=`${matches.length} Treffer · Alle Monate`;
+  $("find-summary").textContent=matches.length?`${matches.length} Treffer · ${RANGE_LABELS[range]||"Alle Monate"}`:
+    `Keine Treffer · ${RANGE_LABELS[range]||"Alle Monate"}`;
   $("matches").replaceChildren(...matches.map(e=>{
     const line=eventItem(e);
     const jump=T.element("button","td-btn","Anzeigen");
@@ -165,6 +242,7 @@ function monthCell(iso, freshId) {
   for (const name of ["title", "aria-label", "data-day"]) mark.removeAttribute(name);
   cell.type = "button";
   cell.dataset.day = iso;
+  if (isWeekend(iso)) cell.dataset.weekend = "true";
   cell.title = label.join(" · ");
   cell.setAttribute("aria-label", label.join(", "));
   cell.setAttribute("aria-pressed", String(iso === selected));
@@ -188,6 +266,7 @@ function monthCell(iso, freshId) {
 function otherMonth(iso) {
   const blank = T.element("span", "other-month", String(T.parse(iso).getDate()));
   blank.setAttribute("aria-hidden", "true");
+  if (isWeekend(iso)) blank.dataset.weekend = "true";
   return blank;
 }
 
@@ -209,7 +288,9 @@ function renderCalendar(freshId = null) {
     return index < lead || index >= lead + length ? otherMonth(iso) : monthCell(iso, freshId);
   });
   $("calendar").style.setProperty("--weeks", cells.length / 7); // The month keeps its height, see pages.css.
-  $("calendar").replaceChildren(...T.weekdayHeads(), ...cells);
+  const heads = T.weekdayHeads();
+  heads.forEach((head, column) => { if (column >= 5) head.dataset.weekend = "true"; });
+  $("calendar").replaceChildren(...heads, ...cells);
 }
 
 function renderLegend() {
@@ -417,18 +498,31 @@ function moveMonth(step) {
 $("month-prev").addEventListener("click", () => moveMonth(-1));
 $("month-next").addEventListener("click", () => moveMonth(1));
 $("month-today").addEventListener("click", () => select(data.todos.today));
-function openEvent(event=null){
+// Navigation only: jumps to the day of the next running or upcoming event, or explains that there is none.
+$("month-next-event").addEventListener("click", () => {
+  const found = nextEventFocus(data.events, data.todos.today, new Date().toTimeString().slice(0, 5));
+  if (!found) {
+    $("next-status").textContent = "Keine laufenden oder kommenden Termine.";
+    return;
+  }
+  $("next-status").textContent = `Nächster Termin: ${found.event.title}, ${T.shortDate(found.day)}`;
+  select(found.day);
+});
+// A template copies only title, kind, location and times into a new local entry; never id, revision, Google link, sharing or note.
+function openEvent(event=null,template=null){
   editing=event;
   $("form").reset();
-  $("editor-title").textContent=event?"Termin bearbeiten":"Neuer Termin";
+  $("editor-title").textContent=event?"Termin bearbeiten":template?"Neuer Termin aus Vorlage":"Neuer Termin";
   $("save-event").textContent=event?"Speichern":"Hinzufügen";
   $("delete-event").hidden=!event;
   $("form-error").hidden=true;
   $("t-title").maxLength=event?250:120;
+  const source=event||template;
   for(const key of ["title","date","time","end","kind","location","note"]){
-    $("t-"+key).value=event?.[key]||(key==="date"?selected:key==="kind"?"frist":"");
+    const copied=key==="note"&&!event?"":source?.[key];
+    $("t-"+key).value=copied||(key==="date"?selected:key==="kind"?"frist":"");
   }
-  $("t-until").value=event?.end_time||"";
+  $("t-until").value=source?.end_time||"";
   $("share-row").hidden=!sync.connected&&!event?.google;
   $("t-sync").checked=!!event?.google;
   $("t-sync").disabled=!!event?.google;
@@ -463,6 +557,14 @@ $("week-view").onclick=()=>{view="week";saveView(view);renderCalendar();};
 $("free-toggle").onclick=()=>{freeShown=!freeShown;render();};
 $("find-event").oninput=search;
 $("filter-kind").onchange=search;
+$("filter-range").onchange=search;
+$("find-reset").onclick=()=>{
+  $("find-event").value="";
+  $("filter-kind").value="";
+  $("filter-range").value="";
+  search();
+  $("find-event").focus();
+};
 $("add").onclick=$("day-new").onclick=()=>openEvent();
 $("cancel").onclick=()=>$("editor").close();
 $("delete-event").onclick=()=>removeEvent(editing);

@@ -106,6 +106,14 @@ footer{margin:64px 0 40px;border-top:1px solid var(--line);padding-top:16px;font
 #panel .bar { margin-top: 15px; }
 #panel .bar + .go { margin-top: 12px; }
 
+/* Collapsible overview of due reviews, readable on the dark field and on narrow screens. */
+#due-list { margin-top: 8px; pointer-events: auto; max-width: 440px; font-size: 14px; color: #efeaff; }
+#due-list summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-weight: 600; width: fit-content; padding: 4px 6px; border-radius: 10px; background: #111126cc; }
+#due-list ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; max-height: 190px; overflow: auto; }
+#due-list li button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; background: #222046; color: #efeaff; border-radius: 14px; overflow-wrap: anywhere; }
+#due-list li small { font-weight: 400; color: #d3d0e7; }
+@media(max-width: 900px) { #due-list { max-width: none; } #due-list ul { max-height: 240px; } }
+
 /* Topic cards remain scrollable by touch, mouse and keyboard. */
 #topics { position: absolute; display: flex; align-items: center; gap: 8px; bottom: 14px; inset-inline: 20px; }
 #topics > button { display: none; font: 25px/1 system-ui; width: 32px; min-height: 38px; padding: 0 0 4px; flex: none; border-color: #ffffff36; }
@@ -134,6 +142,9 @@ footer{margin:64px 0 40px;border-top:1px solid var(--line);padding-top:16px;font
 .map-tools button { font-size: 15px; min-height: 36px; min-width: 36px; padding: 4px 10px; border-color: var(--line); }
 .map-tools button:disabled { opacity: .4; }
 .map-tools button:hover { background: var(--fill); }
+.map-tools { flex-wrap: wrap; }
+#map-center { margin-right: auto; }
+.scroll { scroll-behavior: auto; }
 #map { margin-inline: auto; }
 #mem .two { grid-template-columns: repeat(auto-fill,minmax(min(100%,340px),1fr)); gap: 18px; margin-top: 18px; }
 #mem .two > div { background: var(--surface); box-shadow: var(--shadow); border-radius: var(--radius); padding: 18px; }

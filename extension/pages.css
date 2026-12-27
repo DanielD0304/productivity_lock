@@ -10,6 +10,12 @@
 .entry dt { color: var(--muted); font-size: 13.5px; }
 .entry dd { margin: 0; }
 @media (max-width: 560px) { .entry dl { grid-template-columns: 1fr; gap: 2px; } .entry dd { margin-bottom: 8px; } }
+.hint { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.hint[hidden] { display: none; }
+.shortcut-hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.shortcut-hint kbd { font: inherit; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; }
+.hint summary { margin: 0; min-height: 28px; cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.hint p { margin: 8px 0 0; font-size: 14.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .search { margin-bottom: 14px; }
 .search-row { display: flex; gap: 10px; align-items: center; }
 .search-row input { flex: 1; min-width: 0; }
@@ -20,6 +26,8 @@
 .export label { margin: 0; }
 .export input { width: auto; }
 .export button { margin: 0; }
+.export-status { margin: 8px 0 0; min-height: 1.4em; }
+@media (max-width: 560px) { .export > div, .export input, .export button { width: 100%; } }
 
 /* Calendar page: a big month with the names of the deadlines; rows and rings are in todo.css */
 #add { margin: 0; min-height: 44px; padding-inline: 18px; }

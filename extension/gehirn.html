@@ -27,7 +27,8 @@
 <section id="hero">
 <canvas id="brain" role="img" aria-label="Drehbares Gehirn. Jedes Neuron ist ein Paper, gelesene leuchten. Alle Paper stehen auch in der Route darunter."></canvas>
 <div id="top"><h1>Lesepfad</h1><p id="cnt"></p>
-<div class="bar"><button id="show-brain">Zum Gehirn</button><button id="ba" aria-pressed="false">Auch Vertiefung</button><button id="pv" aria-pressed="false">Vorschau: alles gelesen</button></div><div id="due"></div></div>
+<div class="bar"><button id="show-brain">Zum Gehirn</button><button id="ba" aria-pressed="false">Auch Vertiefung</button><button id="pv" aria-pressed="false">Vorschau: alles gelesen</button></div><div id="due"></div>
+<details id="due-list" hidden><summary id="due-sum">Fällige Wiederholungen</summary><ul id="due-items" aria-label="Fällige Wiederholungen, nach Fälligkeit und Titel sortiert"></ul></details></div>
 <aside id="panel" aria-label="Paperauswahl und Notizen"></aside>
 <div id="topics"><button id="area-prev" aria-label="Vorherige Themen">‹</button><nav id="areas" aria-label="Themen"></nav><button id="area-next" aria-label="Weitere Themen">›</button></div><div id="toast" role="status"></div></section>
 <main>
@@ -38,7 +39,8 @@
 <div id="road"></div>
 <div id="net" hidden>
   <div class="map-tools" role="group" aria-label="Größe des Netzplans">
-    <button id="zoom-out" aria-label="Netzplan verkleinern">−</button>
+    <button id="map-center" disabled>Zum ausgewählten Paper</button>
+    <button id="zoom-out"aria-label="Netzplan verkleinern">−</button>
     <button id="zoom-reset" title="Standardgröße wiederherstellen">Standard</button>
     <button id="zoom-in" aria-label="Netzplan vergrößern">+</button>
   </div>

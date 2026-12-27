@@ -36,7 +36,25 @@ function matches(entry, query) {
   return haystack.some((value) => fold(value).includes(needle));
 }
 
+// Latest entry strictly before today with a non-blank "next" value; the list order does not matter.
+function previousNext(entries, today) {
+  let best = null;
+  for (const entry of entries) {
+    if (!(entry.day < today) || !String(entry.next || "").trim()) continue;
+    if (!best || entry.day > best.day) best = entry;
+  }
+  return best;
+}
+
+function renderHint() {
+  const previous = previousNext(data.entries, data.today);
+  $("hint").hidden = !previous;
+  $("hint-text").textContent = previous ? previous.next : "";
+  if (previous) $("hint-summary").textContent = `Zuletzt geplant am ${germanDate(previous.day)}`;
+}
+
 function render() {
+  renderHint();
   const todayEntry = data.entries.find((entry) => entry.day === data.today);
   const file = data.file ? ` · → ${data.file.split(/[\\/]/).pop()}` : "";
   $("summary").textContent = `${data.entries.length} Einträge · Heute: ${todayEntry ? "✓ geschrieben" : "noch offen"}${file}`;
@@ -76,8 +94,31 @@ function fillForm() {
   }
 }
 
-function exportText(since) {
-  const entries = data.entries.filter((entry) => !since || entry.day >= since).reverse();
+// Both bounds are optional, inclusive ISO calendar days (plain string comparison, no time zones). Ascending order.
+function exportEntries(since, until) {
+  return data.entries
+    .filter((entry) => (!since || entry.day >= since) && (!until || entry.day <= until))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+function rangeInvalid(since, until) {
+  return Boolean(since && until && since > until);
+}
+
+function updatePreview() {
+  const since = $("since").value;
+  const until = $("until").value;
+  const preview = $("export-count");
+  if (rangeInvalid(since, until)) {
+    preview.textContent = "Das Von-Datum liegt nach dem Bis-Datum.";
+    return;
+  }
+  const count = exportEntries(since, until).length;
+  preview.textContent = count === 1 ? "1 Eintrag im Zeitraum" : `${count} Einträge im Zeitraum`;
+}
+
+function exportText(since, until) {
+  const entries = exportEntries(since, until);
   return entries.map((entry) => [
     `${germanDate(entry.day)}`,
     ...KEYS.map((key) => `- ${data.fields[key]}: ${entry[key]}`),
@@ -99,9 +140,11 @@ async function load() {
   $("content").hidden = false;
   const weekAgo = new Date();
   weekAgo.setDate(weekAgo.getDate() - 7);
-  $("since").value = weekAgo.toISOString().slice(0, 10);
+  const pad = (number) => String(number).padStart(2, "0");
+  $("since").value = `${weekAgo.getFullYear()}-${pad(weekAgo.getMonth() + 1)}-${pad(weekAgo.getDate())}`;
   fillForm();
   render();
+  updatePreview();
 }
 
 for (const key of KEYS) $(`f-${key}`).addEventListener("input", () => updateCount(key));
@@ -113,8 +156,26 @@ $("q-reset").addEventListener("click", () => {
   $("q").focus();
 });
 
+let saving = false;
+
+// Ctrl/Cmd+Enter submits through the form, so validation is identical to the button.
+function onFieldKeydown(event) {
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (event.repeat || saving) return;
+  const form = $("form");
+  if (typeof form.requestSubmit === "function") form.requestSubmit($("submit"));
+  else $("submit").click();
+}
+
+for (const key of KEYS) $(`f-${key}`).addEventListener("keydown", onFieldKeydown);
+
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (saving) return;
+  saving = true;
+  $("submit").disabled = true;
   $("form-error").hidden = true;
   $("saved").hidden = true;
   try {
@@ -128,16 +189,31 @@ $("form").addEventListener("submit", async (event) => {
     if (!response.ok) throw new Error(payload.error);
     data = payload;
     render();
+    updatePreview();
     $("saved").textContent = data.file ? "Gespeichert, auch in der Markdown-Datei." : "Gespeichert.";
     $("saved").hidden = false;
   } catch (error) {
     $("form-error").textContent = error.message;
     $("form-error").hidden = false;
+  } finally {
+    saving = false;
+    $("submit").disabled = false;
   }
 });
 
+for (const id of ["since", "until"]) {
+  $(id).addEventListener("input", () => { $("copied").textContent = ""; if (data) updatePreview(); });
+  $(id).addEventListener("change", () => { $("copied").textContent = ""; if (data) updatePreview(); });
+}
+
 $("copy").addEventListener("click", async () => {
-  const text = exportText($("since").value);
+  const since = $("since").value;
+  const until = $("until").value;
+  if (rangeInvalid(since, until)) {
+    $("copied").textContent = "Das Von-Datum liegt nach dem Bis-Datum. Nichts kopiert.";
+    return;
+  }
+  const text = exportText(since, until);
   if (!text) {
     $("copied").textContent = "Keine Einträge in diesem Zeitraum.";
     return;

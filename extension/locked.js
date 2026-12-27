@@ -257,7 +257,8 @@ function appendDay(year, month, day, data) {
   const share = dayShare(data, iso, detail);
   const dayJoker = data.days[iso] === "joker";
   const used = dayJoker || detail?.jokers.length > 0;
-  const cell = document.createElement("div");
+  const cell = document.createElement("button");
+  cell.type = "button";
   cell.className = "day";
   cell.classList.toggle("tracked", share !== null);
   cell.classList.toggle("today", iso === data.today);
@@ -266,10 +267,74 @@ function appendDay(year, month, day, data) {
   cell.classList.toggle("joker", used && share < 1);
   cell.textContent = day;
 
-  if (detail) cell.title = `${detail.done} von ${detail.total}${dayJoker ? " · Tages-Joker" : used ? ` · Joker: ${detail.jokers.join(", ")}` : ""}`;
-  else if (share === 0) cell.title = "Nichts geschafft";
+  registerDay(cell, iso, year, month, day, describeDay(detail, share, dayJoker, used));
   $("calendar").append(cell);
 }
+
+// Everything below belongs to the day selection of the history calendar.
+const dayCells = new Map();
+let selectedDay = null;
+
+// Unknown, joker and measured zero each get their own wording.
+function describeDay(detail, share, dayJoker, used) {
+  if (detail) {
+    const counted = detail.done === 0 ? `Gemessene Null: 0 von ${detail.total} geschafft` : `${detail.done} von ${detail.total} geschafft`;
+    const jokers = detail.jokers ?? [];
+    return `${counted}${dayJoker ? " · Tages-Joker" : used ? ` · Joker: ${jokers.join(", ")}` : ""}`;
+  }
+  if (dayJoker) return "Tages-Joker";
+  if (share === 0) return "Gemessene Null: nichts geschafft";
+  return "Unbekannt: für diesen Tag gibt es keine Daten";
+}
+
+function longDate(entry) {
+  return new Date(entry.year, entry.month, entry.day).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function registerDay(cell, iso, year, month, day, text) {
+  const entry = { cell, year, month, day, text };
+  dayCells.set(iso, entry);
+  cell.dataset.iso = iso;
+  cell.tabIndex = -1;
+  cell.setAttribute("aria-pressed", "false");
+  cell.setAttribute("aria-label", `${longDate(entry)}: ${text}`);
+  cell.addEventListener("click", () => selectDay(iso, false));
+}
+
+// One cell is reachable with Tab; the arrow keys move between the days.
+function syncDays() {
+  const info = $("day-info");
+  const chosen = dayCells.get(selectedDay);
+  if (!chosen) selectedDay = null;
+  const stop = chosen || dayCells.get(lastHistory?.today) || dayCells.values().next().value;
+  for (const [iso, entry] of dayCells) {
+    entry.cell.setAttribute("aria-pressed", iso === selectedDay ? "true" : "false");
+    entry.cell.tabIndex = entry === stop ? 0 : -1;
+  }
+  info.textContent = chosen ? `${longDate(chosen)}: ${chosen.text}` : "Tag auswählen, um Details zu sehen.";
+}
+
+function selectDay(iso, focus) {
+  if (!dayCells.has(iso)) return;
+  selectedDay = iso;
+  syncDays();
+  if (focus) dayCells.get(iso).cell.focus();
+}
+
+$("calendar").addEventListener("keydown", (event) => {
+  const iso = event.target?.dataset?.iso;
+  const entry = iso && dayCells.get(iso);
+  if (!entry) return;
+  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  let target = null;
+  if (event.key in steps) target = isoDay(entry.year, entry.month, entry.day + steps[event.key]);
+  else if (event.key === "Home") target = isoDay(entry.year, entry.month, 1);
+  else if (event.key === "End") target = isoDay(entry.year, entry.month, new Date(entry.year, entry.month + 1, 0).getDate());
+  else return;
+  event.preventDefault();
+  // Days outside the shown month do not exist as cells, so the move stops at the edge.
+  selectDay(target, true);
+}, false);
 
 function renderCalendar(data) {
   const key = JSON.stringify([data, shownMonth]);
@@ -279,9 +344,12 @@ function renderCalendar(data) {
   const { year, month } = shownMonth;
   const [todayYear, todayMonth] = data.today.split("-").map(Number);
   $("month-label").textContent = `${MONTHS[month]} ${year}`;
-  $("month-next").disabled = year === todayYear && month === todayMonth - 1;
+  const inCurrent = year === todayYear && month === todayMonth - 1;
+  $("month-next").disabled = inCurrent;
+  $("month-today").disabled = inCurrent;
 
   $("calendar").replaceChildren();
+  dayCells.clear();
   for (const weekday of WEEKDAYS) {
     const head = document.createElement("div");
     head.className = "weekday";
@@ -292,6 +360,7 @@ function renderCalendar(data) {
   for (let blank = 0; blank < leadingBlanks; blank++) $("calendar").append(document.createElement("div"));
   const length = new Date(year, month + 1, 0).getDate();
   for (let day = 1; day <= length; day++) appendDay(year, month, day, data);
+  syncDays();
 }
 
 function renderHistory(history, today) {
@@ -312,8 +381,20 @@ function renderHistory(history, today) {
 function moveMonth(step) {
   const moved = new Date(shownMonth.year, shownMonth.month + step, 1);
   shownMonth = { year: moved.getFullYear(), month: moved.getMonth() };
+  selectedDay = null; // A new month starts without a selection.
   renderCalendar(lastHistory);
 }
+
+// Jumps to the month of the app's own "today" (respects its rollover), not the device clock.
+function moveToToday() {
+  if (!lastHistory) return;
+  const [year, month] = lastHistory.today.split("-").map(Number);
+  shownMonth = { year, month: month - 1 };
+  selectedDay = null;
+  renderCalendar(lastHistory);
+}
+
+$("month-today").addEventListener("click", moveToToday);
 
 function renderDate(day) {
   $("date").textContent = (day ? PLOCK_TODO.parse(day) : new Date()).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });

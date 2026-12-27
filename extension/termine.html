@@ -45,15 +45,19 @@
             <button type="button" id="week-view" aria-pressed="false">Woche</button></div>
           <h2 id="month-label" aria-live="polite"></h2>
           <button class="td-btn" id="month-today" type="button">Heute</button>
+          <button class="td-btn" id="month-next-event" type="button">Nächster Termin</button>
           <button class="td-btn month-step" id="month-prev" type="button" aria-label="Voriger Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
           <button class="td-btn month-step" id="month-next" type="button" aria-label="Nächster Monat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
         </div>
+        <p class="muted" id="next-status" role="status"></p>
         <div class="td-calendar month-grid" id="calendar" role="group" aria-labelledby="month-label"></div>
         <div id="week-grid" hidden></div>
         <div class="cal-find">
           <label for="find-event">Termine suchen</label>
           <input type="search" id="find-event" placeholder="Titel, Ort oder Notiz" autocomplete="off">
           <select id="filter-kind" aria-label="Nach Art filtern"><option value="">Alle Arten</option></select>
+          <select id="filter-range" aria-label="Zeitraum"><option value="">Alle Zeiten</option><option value="today">Ab heute</option><option value="week">Nächste 7 Tage</option></select>
+          <button type="button" class="td-btn" id="find-reset">Zurücksetzen</button>
         </div>
         <div id="find-results" hidden><p id="find-summary" role="status"></p><ul class="td-list" id="matches"></ul></div>
       </section>

@@ -216,9 +216,15 @@ const PLOCK = (() => {
     if (!status) {
       top.timer.hidden = true;
       top.endsAt = 0;
-      if (top.state) top.state.textContent = "Keine Verbindung";
+      if (top.state) {
+        // Only a real earlier success gets a time; before that there is nothing to show.
+        const at = top.lastOk && new Date(top.lastOk);
+        const hhmm = at && `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+        top.state.textContent = hhmm ? `Keine Verbindung, Stand ${hhmm} Uhr` : "Keine Verbindung";
+      }
       return;
     }
+    top.lastOk = Date.now();
     nav.querySelector('[data-path="/woche"]').classList.toggle("waiting", Boolean(status.week?.draw));
     drawTimer(status);
     if (!top.state) return;

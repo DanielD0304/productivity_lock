@@ -11,6 +11,7 @@
 #credit { margin-top: 12px; font-size: 15px; color: var(--ink-2); overflow-wrap: anywhere; }
 #credit-note { display: inline-block; margin-top: 6px; font-weight: 600; }
 .pick { min-width: 0; }
+#next-phase { color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
 
 .segmented { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); }
 .segmented button {

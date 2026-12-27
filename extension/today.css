@@ -13,6 +13,18 @@
 .td-row.event:hover { background: color-mix(in srgb, var(--tint) 10%, transparent); }
 .td-row.event:has(> .td-link:focus-visible) { outline: 2px solid var(--tint); outline-offset: 2px; }
 
+.todo-overdue { margin: 0 0 8px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.todo-overdue[hidden] { display: none; }
+
+.todo-toggle {
+  display: inline-flex; align-items: center; min-height: 36px; margin: 0 0 8px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: var(--track); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
+}
+.todo-toggle[hidden] { display: none; }
+.todo-toggle:hover { color: var(--ink); }
+.todo-toggle:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+@media (pointer: coarse) { .todo-toggle { min-height: 44px; } }
+
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px;
