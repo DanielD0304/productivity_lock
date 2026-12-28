@@ -1,4 +1,4 @@
-// The side column of the checklist: next deadlines, the week's plans from the Wochenreview, the AI news headlines.
+// The side column of the checklist: the week plan, next deadlines, the Wochenreview's plans, the AI news headlines.
 // locked.js hands over status.side on every poll; lists are only rebuilt when their content changed, so a field
 // being typed in keeps its focus and text.
 const PLOCK_SIDE = (() => {
@@ -85,9 +85,49 @@ const PLOCK_SIDE = (() => {
       check.title = "Erledigt";
       check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
       check.addEventListener("click", () => finishTodo(item, todo.text));
-      item.append(check, element("span", "todo-text", todo.text));
+      const text = element("span", "todo-text", todo.text);
+      if (todo.due) text.append(element("span", "todo-due", `Pflicht am ${dateText(todo.due)}`));
+      item.append(check, text);
       return item;
     }));
+  }
+
+  const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
+  const dayAndMonth = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "numeric" });
+  const noon = (iso) => new Date(iso + "T12:00:00");
+  const dateText = (iso) => `${weekday.format(noon(iso))} ${dayAndMonth.format(noon(iso))}`;
+  const FREE = { feiertag: "Feiertag", krank: "Krank", reise: "Auf Reise" };
+  const STATE = { done: "erledigt", joker: "Joker", open: "offen geblieben" };
+  let weeks = null;
+  let shownWeek = 0;
+
+  // The fixed days of the weekly tasks and the plans with a date; what is due every day stands once below.
+  function renderWeek(today) {
+    $("week-plan").hidden = !weeks;
+    if (!weeks || !changed("week", [weeks[shownWeek], shownWeek, today])) return;
+    const week = weeks[shownWeek];
+    $("week-plan-switch").textContent = shownWeek ? "Diese Woche" : "Nächste Woche";
+    $("week-list").replaceChildren(...week.days.map((day) => {
+      const row = element("li", "week-day");
+      row.classList.toggle("today", day.day === today);
+      row.classList.toggle("past", day.day < today);
+      if (day.day === today) row.setAttribute("aria-current", "date");
+      const when = element("time", "week-when");
+      when.dateTime = day.day;
+      when.append(element("strong", "", weekday.format(noon(day.day))), ` ${dayAndMonth.format(noon(day.day))}`);
+      const items = element("ul", "week-items");
+      if (day.free) items.append(element("li", "week-free", FREE[day.free] || "Frei"));
+      for (const item of day.items) {
+        const line = element("li", `week-item ${item.state}`, item.title);
+        if (STATE[item.state]) line.append(" ", element("span", "week-state", STATE[item.state]));
+        items.append(line);
+      }
+      if (!items.children.length) items.append(element("li", "week-free", day.known ? "Nur die täglichen Aufgaben" : "Keine Aufzeichnung"));
+      row.append(when, items);
+      return row;
+    }));
+    $("week-list").dataset.today = today;
+    $("week-daily").textContent = `Jeden Tag: ${week.daily.join(", ")}`;
   }
 
   function renderNews(news) {
@@ -112,9 +152,11 @@ const PLOCK_SIDE = (() => {
     }
   }
 
-  function render(side) {
+  function render(side, nextWeeks, today) {
     if (!side) return;
     $("side-panels").hidden = false;
+    weeks = nextWeeks || null; // Before the update the service sends none.
+    renderWeek(today);
     renderTermine(side.termine);
     renderSync(side.termine_sync);
     renderTodos(side.todos, side.papers_due);
@@ -149,6 +191,11 @@ const PLOCK_SIDE = (() => {
         $("todo-error").textContent = failure.message;
         $("todo-error").hidden = false;
       }
+    });
+
+    $("week-plan-switch").addEventListener("click", () => {
+      shownWeek = shownWeek ? 0 : 1;
+      renderWeek($("week-list").dataset.today);
     });
 
     $("termin-open").addEventListener("click", () => setTerminOpen(true));

@@ -1,6 +1,8 @@
 """Streak, weekly summary and patterns from the per-day history."""
 import datetime as dt
 
+from .todos import ID_PREFIX
+
 ONE_DAY = dt.timedelta(days=1)
 # Results that neither extend nor break a streak: everything excused by joker, or a day ill or travelling.
 NEUTRAL = ("joker", "away")
@@ -91,10 +93,13 @@ def patterns(days, today, rollover_hour, span=PATTERN_DAYS):
         jokers = entry.get("joker_ids", [])
         for outcome, ids in (("done", entry["times"]), ("joker", jokers), ("open", entry.get("open", []))):
             for task_id in ids:
+                if task_id.startswith(ID_PREFIX):
+                    continue  # A plan happens once, so it shows no pattern.
                 task = tasks.setdefault(task_id, {"done": 0, "joker": 0, "open": 0, "clocks": []})
                 task[outcome] += 1
         for task_id, clock in entry["times"].items():
-            tasks[task_id]["clocks"].append(clock)
+            if task_id in tasks:
+                tasks[task_id]["clocks"].append(clock)
         weekday = weekdays.setdefault(WEEKDAYS[day.weekday()], {"days": 0, "open": 0})
         weekday["days"] += 1
         weekday["open"] += len(entry.get("open", [])) + len(jokers)

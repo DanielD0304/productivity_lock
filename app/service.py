@@ -9,7 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import checks, history, rules
+from . import checks, history, rules, todos, weekplan
 from .chats import CHATS, read_sessions, status as chat_status
 from .note_check import NoteChecker
 
@@ -45,6 +45,7 @@ ANKI_KEYS = ("profile", "decks", "cards", "minutes", "min_answer_ms")
 ANKI_HINT = "Auf dem Handy gelernt? Synchronisiere Anki einmal am PC."
 PHASE_KEYS = {"from", "name", "disable", "tasks", "override"}
 WEEKDAY_NAMES = rules.WEEKDAY_NAMES
+WEEKDAYS_LONG = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 # Days a task with per_week remembers; more than a week is never needed.
 COMPLETED_KEEP_DAYS = 14
 
@@ -54,7 +55,7 @@ def _custom_task(custom):
     kind = custom["type"]
     if kind == "github":
         return {**base, "kind": "remote", "username": custom["username"], "ttl": GITHUB_TTL_SECONDS,
-                "ignore_repos": list(custom.get("ignore_repos", [])),
+                "ignore_repos": list(custom.get("ignore_repos", [])), "repos": list(custom.get("repos", [])),
                 "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen"}
     if kind not in ("timer", "check"):
         raise ValueError(f"Unbekannter Aufgabentyp: {kind}")
@@ -62,6 +63,7 @@ def _custom_task(custom):
         **base,
         "kind": "timer",
         "minutes": custom["minutes"] if kind == "timer" else 0,
+        "skip_timer": kind == "timer" and bool(custom.get("skip_timer")),
         "link": custom.get("link"), "link_text": custom.get("link_text") or "Öffnen",
         **_note_rules(custom),
     }
@@ -150,7 +152,10 @@ def _browser_task(definition):
 
 
 def _schedule(definition, task):
-    """per_week: due only once the days left just reach the goal. weekdays: only on these days, like ["so"]."""
+    """per_week: due only once the days left just reach the goal. weekdays: only on these days, like ["so"].
+
+    Both together: a weekly task with fixed days. It is due on them, stays free on the others, can be done ahead, and a
+    missed day is made up for at the end of the week."""
     per_week = definition.get("per_week")
     if per_week is not None and definition["type"] not in ("leetcode", "chat"):
         if not isinstance(per_week, int) or not 1 <= per_week <= 7:
@@ -160,7 +165,10 @@ def _schedule(definition, task):
     if weekdays is not None:
         if not weekdays or not set(weekdays) <= set(WEEKDAY_NAMES):
             raise ValueError(f"weekdays von {definition['id']} sind Tage aus {', '.join(WEEKDAY_NAMES)}")
-        task["weekdays"] = [WEEKDAY_NAMES.index(name) for name in weekdays]
+        days = sorted({WEEKDAY_NAMES.index(name) for name in weekdays})
+        if per_week is not None and per_week != len(days):
+            raise ValueError(f"{definition['id']}: per_week ist {per_week}, weekdays nennt aber {len(days)} Tage")
+        task["weekdays" if per_week is None else "fixed_days"] = days
     if definition.get("skip_holidays"):
         task["skip_holidays"] = True
     if definition.get("suggestions"):
@@ -196,7 +204,7 @@ def _base_definitions(config):
     reading = config["reading"]
     definitions = [
         {"id": "anki", "title": "Anki", "type": "anki"},
-        {"id": "leetcode", "title": "LeetCode", "type": "leetcode"},
+        {**config["leetcode"], "id": "leetcode", "title": "LeetCode", "type": "leetcode"},
         {"prompt": "Was hast du gelesen?", **reading, "id": "reading", "title": "Lesen", "type": "timer"},
     ]
     for chat_id, chat in CHATS.items():
@@ -245,8 +253,10 @@ def _apply_phase(definitions, phase, paused):
     return definitions
 
 
-def build_tasks(config, day=None):
-    """The tasks of a learning day; without a day (or without phases) the tasks without any phase."""
+def build_tasks(config, day=None, plan=None):
+    """The tasks of a learning day; without a day (or without phases) the tasks without any phase.
+
+    `plan` holds the weeks in which a task with weekdays is due on other days than usual (see weekplan)."""
     definitions = _base_definitions(config) + [dict(custom) for custom in config.get("custom_tasks", [])]
     phase = phase_for(config, day) if day else None
     if phase:
@@ -257,7 +267,7 @@ def build_tasks(config, day=None):
         if not definition.get("builtin") and definition.get("type") not in CUSTOM_TYPES:
             raise ValueError(f"Unbekannter Aufgabentyp: {definition.get('type')}")
         task = _schedule(definition, _builtin_task(definition, config))
-        if day and "weekdays" in task and day.weekday() not in task["weekdays"]:
+        if day and "weekdays" in task and day.weekday() not in weekplan.due_days(plan or {}, task["id"], task["weekdays"], day):
             continue
         if holiday and task.get("skip_holidays"):
             continue
@@ -324,6 +334,7 @@ class LockService:
         self.clock = clock
         self.state_path = os.path.join(data_dir, "state.json")
         self.log_path = os.path.join(data_dir, "notes_log.jsonl")
+        self.plan_path = os.path.join(data_dir, "wochenplan.json")
         self.chat_paths = {chat_id: os.path.join(data_dir, f"{chat_id}.jsonl") for chat_id in CHATS}
         self.anki_check = anki_check or self._read_anki
         self.leetcode_check = leetcode_check or self._read_leetcode
@@ -337,7 +348,7 @@ class LockService:
         self.away_limits = rules.away_settings(config)
         self.stages = config.get("stages", [])
         self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
-        self.tasks = build_tasks(config, dt.date.fromisoformat(self.tasks_day))
+        self.tasks = self._tasks_of(self.tasks_day)
         self.lock = threading.RLock()
         self.anki_cache = {}
         self.remote_cache = {}
@@ -347,6 +358,9 @@ class LockService:
 
     def _now(self):
         return dt.datetime.fromtimestamp(self.clock())
+
+    def _tasks_of(self, day):
+        return build_tasks(self.config, dt.date.fromisoformat(day), weekplan.read(self.plan_path))
 
     def _load_state(self):
         try:
@@ -387,7 +401,7 @@ class LockService:
             self._save_state()
         if self.tasks_day != day:
             # A phase may start today: the tasks hold per learning day, without a restart.
-            self.tasks = build_tasks(self.config, dt.date.fromisoformat(day))
+            self.tasks = self._tasks_of(day)
             self.tasks_day = day
         return self.state
 
@@ -397,7 +411,7 @@ class LockService:
             return
         completed = state.setdefault("completed", {})
         for task in self.tasks:
-            if not task.get("per_week"):
+            if not task.get("per_week") and ("fixed_days" not in task or task["kind"] == "chat"):
                 continue
             done = task["id"] in state.get("done", {}) or state.get("timers", {}).get(task["id"], {}).get("note")
             days = completed.setdefault(task["id"], [])
@@ -445,7 +459,8 @@ class LockService:
             entry.update(result="away", away=kind)
 
     def _settle_jokers(self, entry, joker_ids, day):
-        titles = {task["id"]: task["title"] for task in build_tasks(self.config, dt.date.fromisoformat(day))}
+        titles = {task["id"]: task["title"] for task in self._tasks_of(day)}
+        titles.update({todo["id"]: todo["text"] for todo in self._todos()})
         late = [task_id for task_id in entry["open"] if task_id in joker_ids]
         entry["open"] = [task_id for task_id in entry["open"] if task_id not in late]
         entry["joker_ids"] = entry.get("joker_ids", []) + late
@@ -499,6 +514,8 @@ class LockService:
             return {"done": True, "detail": today["done"][chat_id], "error": None}
         sessions = read_sessions(self.chat_paths[chat_id], self.config["day_rollover_hour"])
         settings, days_left = task["settings"], None
+        if "fixed_days" in task:
+            return self._fixed_chat_status(task, today, sessions)
         if settings.get("per_week"):
             goal, days_left = self._week_goal(settings["per_week"], today)
             settings = {**settings, "per_week": goal}
@@ -511,9 +528,25 @@ class LockService:
         return {"done": result["done"], "optional": result.get("optional", False),
                 "hidden": result.get("hidden", False), "detail": result["detail"], "error": None}
 
+    def _fixed_chat_status(self, task, today, sessions):
+        """Only whether today's chat was good enough; when one is due, _fixed_day_status decides."""
+        if any(day.isoformat() == today["day"] for day in self._made_chats(task, sessions)):
+            today["done"][task["id"]] = "Heute erledigt"
+            self._save_state()
+            return {"done": True, "detail": "Heute erledigt", "error": None}
+        if any(session["day"].isoformat() == today["day"] for session in sessions):
+            return {"done": False, "retry": True, "error": None,
+                    "detail": f"Der {task['title']} heute war zu schwach (unter {task['settings']['min_score']:.0%}), "
+                              "bitte nochmal mit den Schwächen"}
+        return {"done": False, "detail": "", "error": None}
+
+    @staticmethod
+    def _made_chats(task, sessions):
+        return {session["day"] for session in sessions if session["score"] >= task["settings"]["min_score"]}
+
     def _read_leetcode(self, username, start):
         per_week = self.config["leetcode"].get("per_week")
-        if per_week is None:
+        if per_week is None or any(task["id"] == "leetcode" and "fixed_days" in task for task in self.tasks):
             return checks.check_leetcode(username, start)
         with self.lock:
             goal, days_left = self._week_goal(per_week, self._today())
@@ -522,7 +555,7 @@ class LockService:
     def _run_remote(self, task, start):
         if task["id"] == "leetcode":
             return self.leetcode_check(self.config["leetcode"]["username"], start)
-        return checks.check_github(task["username"], start, task.get("ignore_repos", ()))
+        return checks.check_github(task["username"], start, task.get("ignore_repos", ()), task.get("repos", ()))
 
     def _refresh_remote(self, task, refresh):
         # Runs outside the state lock so a slow network never stalls the enforcer.
@@ -560,6 +593,7 @@ class LockService:
         base = {"error": None, "minutes": minutes, **self._note_form(task, today)}
         if timer.get("note"):
             return {**base, "done": True, "detail": timer["note"], "state": "done", "remaining_seconds": 0}
+        base["can_skip"] = task["skip_timer"]
         started = timer.get("started_at")
         if minutes and started is None:
             then = "ein Satz dazu" if base["note_required"] else f"die {task['progress']['label']}"
@@ -660,10 +694,16 @@ class LockService:
             result = self._browser_status(task, today)
         else:
             result = self._timer_status(task, today)
-        if task.get("per_week"):
+        if "fixed_days" in task:
+            result = self._fixed_day_status(task, today, result)
+        elif task.get("per_week"):
             result = self._weekly_status(task, today, result)
         if task.get("holiday_free") and not result["done"] and not result.get("optional"):
             result = {**result, "optional": True, "detail": "Heute frei (Feiertag)"}
+        return self._with_joker(task, today, result)
+
+    def _with_joker(self, task, today, result):
+        """What a joker or a day away makes of a task, and everything else the page shows of it."""
         due = not result["done"] and not result.get("optional")
         away = self._away_active(today)
         if away or not due:
@@ -703,12 +743,7 @@ class LockService:
     def _weekly_status(self, task, today, result):
         """Like the chats: optional on the early days of the week, required once the days left just reach the goal."""
         day = dt.date.fromisoformat(today["day"])
-        completed = today.setdefault("completed", {})
-        days = completed.get(task["id"], [])
-        if result["done"] and today["day"] not in days:
-            oldest = (day - dt.timedelta(days=COMPLETED_KEEP_DAYS)).isoformat()
-            days = completed[task["id"]] = [d for d in days if d >= oldest] + [today["day"]]
-            self._save_state()
+        days = self._completed(task, today, result)
         monday = (day - dt.timedelta(days=day.weekday())).isoformat()
         count = len([d for d in days if monday <= d <= today["day"]])
         per_week, days_left = self._week_goal(task["per_week"], today)
@@ -721,6 +756,83 @@ class LockService:
         if needed < days_left:
             return {**result, "optional": True, "detail": f"Heute frei ({progress})"}
         return {**result, "detail": f"{progress}: heute dran. {result['detail']}"}
+
+    def _completed(self, task, today, result):
+        """The days a weekly task was done on, with today and with what its check found (LeetCode knows the week)."""
+        completed = today.setdefault("completed", {})
+        days = completed.get(task["id"], [])
+        new = set(result.get("made", [])) | ({today["day"]} if result["done"] else set())
+        if not new <= set(days):
+            oldest = (dt.date.fromisoformat(today["day"]) - dt.timedelta(days=COMPLETED_KEEP_DAYS)).isoformat()
+            days = completed[task["id"]] = sorted(d for d in new | set(days) if d >= oldest)
+            self._save_state()
+        return days
+
+    def _made(self, task, today, result=None):
+        """The days a weekly task with fixed days was done on, as dates."""
+        if task["kind"] == "chat":
+            return self._made_chats(task, read_sessions(self.chat_paths[task["id"]], self.config["day_rollover_hour"]))
+        return {dt.date.fromisoformat(day) for day in self._completed(task, today, result or {"done": False})}
+
+    def _fixed_day_status(self, task, today, result):
+        """Due on its fixed days, free on the others; see rules.fixed_day_state."""
+        day = dt.date.fromisoformat(today["day"])
+        days = weekplan.due_days(weekplan.read(self.plan_path), task["id"], task["fixed_days"], day)
+        # On a day away the full goal holds, because it decides about the games.
+        lost = weekplan.lost_days(self.config, task, today, away_counts=not self._away_active(today))
+        made = self._made(task, today, result)
+        week = rules.fixed_day_state(days, lost, made, day)
+        progress = f"{week['count']}/{week['goal']} diese Woche"
+        result = {key: value for key, value in result.items() if key != "made"}
+        if result["done"]:
+            return {**result, "detail": f"{result['detail']} ({progress})"}
+        if result.pop("retry", False):
+            return result
+        if week["state"] == "reached":
+            return {**result, "optional": True, "detail": f"Wochenziel geschafft ({progress})" if week["goal"] else "Diese Woche frei"}
+        if week["state"] == "free":
+            coming = rules.next_fixed_day(days, lost, made, day)
+            when = f", am {WEEKDAYS_LONG[coming.weekday()]} dran" if coming else ""
+            return {**result, "optional": True, "detail": f"Heute frei{when} ({progress})"}
+        call = "heute dran" if week["state"] == "due" else "heute nachholen"
+        return {**result, "detail": f"{progress}: {call}. {result['detail']}".strip()}
+
+    # Plans with a day
+
+    def _todos(self):
+        return todos.read(self.chat_paths["wochenreview"], self.config["day_rollover_hour"])
+
+    def _todo_status(self, todo, today):
+        """A plan from the Wochenreview on its day, and after it until it is ticked."""
+        due, day = todo["due"], dt.date.fromisoformat(today["day"])
+        if todo["done"]:
+            detail = "Erledigt"
+        elif due == day:
+            detail = "Vorhaben, heute dran"
+        else:
+            detail = f"Vorhaben, offen seit {WEEKDAYS_LONG[due.weekday()]}, {self._short_date(due.isoformat())}"
+        task = {"id": todo["id"], "title": todo["text"], "kind": "todo"}
+        if not todo["done"]:
+            task.update(action_path=f"/tasks/{todo['id']}/done", action_text="Erledigt")
+        return self._with_joker(task, today, {"done": bool(todo["done"]), "detail": detail, "error": None})
+
+    def finish_todo(self, task_id):
+        with self.lock:
+            day = dt.date.fromisoformat(self._today()["day"])
+            todo = next((todo for todo in todos.for_day(self._todos(), day) if todo["id"] == task_id), None)
+            if not todo:
+                raise ValueError("Dieses Vorhaben ist nicht mehr offen")
+            if not todo["done"]:
+                todos.log(self.chat_paths["wochenreview"], self._now(), done=[todo["text"]])
+            return {"done": True}
+
+    def weeks(self, items):
+        """This and the next week for the page; `items` are the checks of the status just asked for."""
+        with self.lock:
+            today = self._today()
+            plan = weekplan.read(self.plan_path)
+            return weekplan.WeekView(self.config, plan, today, self._todos(), lambda day: build_tasks(self.config, day, plan),
+                                     lambda task: self._made(task, today), items).weeks()
 
     def _week_goal(self, per_week, today):
         """The weekly goal and the days left for it, without the days lost to being away.
@@ -962,6 +1074,8 @@ class LockService:
             today = self._today()
             items = {task["id"]: self._task_status(task, today) for task in self.tasks}
             items = {task_id: item for task_id, item in items.items() if not item.get("hidden")}
+            items.update({todo["id"]: self._todo_status(todo, today)
+                          for todo in todos.for_day(self._todos(), dt.date.fromisoformat(today["day"]))})
             # An optional task counts only once it is done: it never blocks, and it is never ticked by itself.
             counted = {task_id: item for task_id, item in items.items() if item["done"] or not item.get("optional")}
             complete = all(item["done"] for item in counted.values()) and not any(
@@ -1143,7 +1257,7 @@ class LockService:
                 return self._note_status(task, today)
             if state == "counting":
                 raise ValueError(f"Die {task['minutes']} Minuten sind noch nicht erreicht")
-            if state != "note":
+            if state != "note" and not task.get("skip_timer"):
                 raise ValueError("Der Timer ist noch nicht abgelaufen")
             entry, record = self._checked_note(task, today, note, number, subject, confirmed)
         if task["check_note"] and self.note_check:

@@ -1,4 +1,4 @@
-/* The checklist's side column: deadlines, the week's plans, AI news, then the history (locked.css). */
+/* The checklist's side column: the week plan, deadlines, the Wochenreview's plans, AI news, then the history (locked.css). */
 .side { display: grid; min-width: 0; gap: var(--section-gap); --tint: var(--ink); }
 .side-panels { display: grid; min-width: 0; gap: var(--section-gap); }
 .panel { min-width: 0; }
@@ -9,6 +9,26 @@
 .panel-note { color: var(--ink-3); font-size: 12.5px; text-align: right; }
 .panel-empty { margin: 0 0 4px; color: var(--ink-2); font-size: 14px; }
 .side .error { margin: 8px 0 0; font-size: 13.5px; }
+
+/* The week plan: one row a day; today is set off by weight, not by colour. */
+.panel-switch {
+  position: relative; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 550;
+  white-space: nowrap; cursor: pointer;
+}
+.panel-switch:hover { color: var(--ink); }
+.panel-switch::after { content: ""; position: absolute; inset: -12px -10px; } /* larger tap target */
+.week-list { margin: 0; padding: 0; list-style: none; }
+.week-day { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; padding: 9px 0; font-size: 14px; line-height: 1.4; }
+.week-day + .week-day { border-top: 1px solid var(--hair); }
+.week-when { color: var(--ink-3); font-size: 13px; line-height: 1.5; white-space: nowrap; }
+.week-when strong { display: inline-block; min-width: 22px; color: var(--ink-2); font-weight: 550; }
+.week-items { display: grid; gap: 3px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.week-free { color: var(--ink-3); }
+.week-state { margin-left: 3px; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.week-item.done, .week-item.joker, .week-item.open { color: var(--ink-2); }
+.week-item.done .week-state { color: var(--go); }
+.week-day.today .week-when, .week-day.today .week-when strong { color: var(--ink); font-weight: 650; }
+.week-day.today .week-item.due { font-weight: 600; }
 
 /* Short calendar dates keep the event titles aligned, even for long countdowns. */
 .termine-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 16px; }
@@ -37,6 +57,7 @@
 .todo { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start; padding: 10px 0; font-size: 14px; line-height: 1.4; }
 .todo + .todo { border-top: 1px solid var(--hair); }
 .todo-text { padding-top: 3px; overflow-wrap: anywhere; transition: color 150ms ease; }
+.todo-due { display: block; margin-top: 1px; color: var(--ink-2); font-size: 13px; }
 .todo-check {
   display: grid; place-items: center; width: 21px; height: 21px; margin-top: 3px; padding: 0;
   border: 0; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent);

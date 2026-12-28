@@ -34,6 +34,8 @@ Claude reads, page and lesson numbers that have to grow). The day rolls over at 
   note, Lernchat and Sprachchat (weekly count, start button only on PC), custom tasks (check, timer, github, anki,
   browser_time: minutes a learning site was in front on the PC, then a note; on the phone only shown).
 - Phases: from a date on, tasks are added, switched off or changed; the task list holds per learning day.
+- Week plan: weekly tasks have fixed days and are free on the others; a missed day comes back at the end of the week. Days
+  change for one week only, and only when the user asks for it in the Wochenreview. A plan (Vorhaben) with a date is due on it.
 - Joker: three a calendar week for all tasks together, each with a short reason; takes effect after 15 minutes and can be
   taken back until then.
 - Away: days ill or travelling, on which no task is due and the sites are open but the games are not; limited per month.

@@ -19,7 +19,7 @@ const TASK_STYLE = {
   projekt: { tint: "var(--t-graphite)", icon: "branch" },
   paper: { tint: "var(--t-sand)", icon: "book" },
 };
-const KIND_ICON = { remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
+const KIND_ICON = { todo: "flag", remote: "branch", timer: "clock", check: "check", chat: "chat", anki: "cards", browser_time: "book" };
 const FALLBACK_TINTS = ["var(--t-blue)", "var(--t-sand)", "var(--t-green)", "var(--t-amber)", "var(--t-violet)", "var(--t-graphite)"];
 const ICONS = {
   cards: '<rect x="4" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A2.5 2.5 0 0 1 20 6.5V16"/>',
@@ -30,6 +30,7 @@ const ICONS = {
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3-3 4-10 6"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  flag: '<path d="M6.5 20V4.5M6.5 5.5h10.5l-2.3 3.75L17 13H6.5"/>',
 };
 
 // The button that answers a doubt of the service about a note (rules.ConfirmNeeded).
@@ -65,6 +66,7 @@ function formatTime(seconds) {
 function styleFor(id, kind, index) {
   const known = TASK_STYLE[id];
   if (known) return known;
+  if (kind === "todo") return { tint: "var(--t-graphite)", icon: KIND_ICON.todo };
   return { tint: FALLBACK_TINTS[index % FALLBACK_TINTS.length], icon: KIND_ICON[kind] || "check" };
 }
 
@@ -84,6 +86,7 @@ function createRow(id, check, index) {
     error.hidden = true;
     try {
       await post(row.querySelector(".action").dataset.path);
+      await refresh();
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
@@ -100,6 +103,17 @@ function createRow(id, check, index) {
       error.hidden = false;
     }
     await refresh();
+  });
+  // Done without the timer: straight to the note. The timer, if one runs, goes on until the note is sent.
+  const setSkipOpen = (open) => {
+    row.dataset.skipOpen = open ? "1" : "";
+    renderSkip(row);
+    row.querySelector(open ? ".number-field:not([hidden]) .number, .note:not([hidden])" : ".skip").focus();
+  };
+  row.querySelector(".skip").addEventListener("click", () => setSkipOpen(true));
+  row.querySelector(".note-cancel").addEventListener("click", () => {
+    row.querySelector(".note-error").hidden = true;
+    setSkipOpen(false);
   });
   const jokerForm = row.querySelector(".joker-form");
   const setJokerOpen = (open) => {
@@ -139,7 +153,6 @@ function createRow(id, check, index) {
       await refresh();
     });
   }
-  $("tasks").append(row);
   return row;
 }
 
@@ -239,8 +252,22 @@ function renderNoteForm(row, check) {
   renderNumberLabel(row);
 }
 
+// The way past the timer, for a task that allows it (skip_timer).
+function renderSkip(row) {
+  const { state, canSkip } = row.dataset;
+  const open = canSkip === "1" && row.dataset.skipOpen === "1" && state !== "note";
+  row.querySelector(".skip").hidden = canSkip !== "1" || open || state === "note";
+  row.querySelector(".note-cancel").hidden = !open;
+  row.querySelector(".note-form").hidden = state !== "note" && !open;
+  row.querySelector(".start").hidden = state !== "idle" || open;
+}
+
 function renderTask(id, check, index) {
-  const row = $(`task-${id}`) || createRow(id, check, index);
+  let row = $(`task-${id}`);
+  if (!row) {
+    row = createRow(id, check, index);
+    $(check.optional ? "tasks-free" : "tasks").append(row);
+  }
   row.classList.toggle("done", check.done);
   row.classList.toggle("optional", !check.done && Boolean(check.optional));
   row.querySelector(".task-title").textContent = check.title;
@@ -283,8 +310,8 @@ function renderTask(id, check, index) {
   row.querySelector(".joker-info").textContent =
     `Noch ${left} von ${perWeek} diese Woche.${delay ? ` Er wirkt nach ${delay} Minuten, bis dahin kannst du ihn zurücknehmen.` : ""}`;
 
-  row.querySelector(".start").hidden = check.state !== "idle";
-  row.querySelector(".note-form").hidden = check.state !== "note";
+  Object.assign(row.dataset, { state: check.state || "", canSkip: check.can_skip && !check.done ? "1" : "" });
+  renderSkip(row);
   renderNoteForm(row, check);
   row.querySelector(".pause").hidden = check.state !== "running";
   row.querySelector(".resume").hidden = check.state !== "paused";
@@ -641,6 +668,14 @@ function renderLinks(open, status) {
     : open.rest ? "Die Seiten sind offen." : `${names} ist schon offen.`;
 }
 
+// Moves only the rows that are not in their place yet: moving one takes the focus from what is typed in it.
+function placeRows(list, ids) {
+  ids.forEach((id, index) => {
+    const row = $(`task-${id}`);
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+  });
+}
+
 async function render(status) {
   const ids = Object.keys(status.checks);
   // Optional tasks (free today) count only once they are done: never ticked by themselves, never blocking. Those free
@@ -656,14 +691,19 @@ async function render(status) {
   $("title").textContent = title(allDone, status);
   jokerDelay = status.joker?.delay_minutes || 0;
   // A task can leave the list during the day (the Wochenreview once done this week).
-  for (const row of $("tasks").querySelectorAll(".task")) {
+  for (const row of document.querySelectorAll(".tasks > .task")) {
     if (!(row.id.slice("task-".length) in status.checks)) row.remove();
   }
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
+  // What is free today moves below, so the first list is exactly what the day asks for.
+  const free = ids.filter((id) => !counted.includes(id));
+  placeRows($("tasks"), counted);
+  placeRows($("tasks-free"), free);
+  $("free-title").hidden = $("tasks-free").hidden = free.length === 0;
   renderRing(counted, status.checks);
   renderHistory(status.history, status.day, status.joker);
   renderAway(status.away, status.day);
-  PLOCK_SIDE.render(status.side);
+  PLOCK_SIDE.render(status.side, status.weeks, status.day);
   renderDate();
   tickTimers();
   const open = await openNow(status);

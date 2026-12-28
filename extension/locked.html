@@ -62,6 +62,9 @@
         </div>
         <ul class="tasks" id="tasks"></ul>
 
+        <h2 class="free-title" id="free-title" hidden>Heute frei</h2>
+        <ul class="tasks" id="tasks-free" aria-labelledby="free-title" hidden></ul>
+
         <section class="away-box" id="away" aria-label="Krank oder auf Reise" hidden>
           <ul class="away-list" id="away-list"></ul>
           <p class="error" id="away-error" role="alert" hidden></p>
@@ -110,6 +113,7 @@
                   <button class="btn btn-primary resume" type="button" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9.5-6z"/></svg>Weiter
                   </button>
+                  <button class="btn btn-quiet skip" type="button" hidden>Erledigt</button>
                   <button class="btn btn-quiet joker-open" type="button" aria-label="Joker einsetzen" hidden>Joker</button>
                   <button class="btn btn-quiet joker-back" type="button" hidden>Joker zurücknehmen</button>
                 </div>
@@ -145,6 +149,7 @@
                   <button class="btn btn-primary note-send" type="submit">Abschließen</button>
                   <button class="btn btn-primary note-confirm" type="button" hidden></button>
                   <button class="btn btn-quiet note-change" type="button" hidden>Ändern</button>
+                  <button class="btn btn-quiet note-cancel" type="button" hidden>Abbrechen</button>
                 </div>
               </form>
             </div>
@@ -154,6 +159,15 @@
 
       <aside class="side">
         <div class="side-panels" id="side-panels" hidden>
+          <section class="panel" id="week-plan" aria-labelledby="week-plan-title" hidden>
+            <div class="panel-head">
+              <h2 class="section-title" id="week-plan-title">Wochenplan</h2>
+              <button class="panel-switch" id="week-plan-switch" type="button">Nächste Woche</button>
+            </div>
+            <ol class="week-list" id="week-list"></ol>
+            <p class="footnote" id="week-daily"></p>
+          </section>
+
           <section class="panel" id="termine" aria-labelledby="termine-title">
             <div class="panel-head">
               <h2 class="section-title" id="termine-title">Termine</h2>
@@ -201,7 +215,7 @@
             <ul class="todo-list" id="todo-list"></ul>
             <p class="panel-empty" id="todo-empty" hidden>Keine offenen Vorhaben.</p>
             <form class="todo-add" id="todo-form">
-              <input class="field" required id="todo-text" maxlength="200" autocomplete="off" placeholder="Neues Vorhaben" aria-label="Neues Vorhaben">
+              <input class="field" required id="todo-text" maxlength="200" autocomplete="off" placeholder="Etwa: Koffer packen bis 3.1." aria-label="Neues Vorhaben">
               <button class="btn btn-primary" type="submit" aria-label="Vorhaben hinzufügen" title="Hinzufügen">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
               </button>
