@@ -81,6 +81,17 @@ def is_daily(task):
                 or task["kind"] == "chat" and (task["settings"].get("weekday") or task["settings"].get("per_week")))
 
 
+def planned_repo(task, day):
+    """The short name of the repository planned for this weekday, or None."""
+    repo = task.get("day_repos", {}).get(day.weekday())
+    return repo.split("/")[-1] if repo else None
+
+
+def title_on(task, day):
+    repo = planned_repo(task, day)
+    return f"{task['title']}: {repo}" if repo else task["title"]
+
+
 class WeekView:
     """What is on each day of this and the next week, beside the daily tasks.
 
@@ -135,7 +146,7 @@ class WeekView:
             item = self.items.get(task["id"])
             if is_daily(task) or not item or (item.get("optional") and not item["done"]):
                 continue
-            found.append({"id": task["id"], "title": task["title"], "state": self._state(item)})
+            found.append({"id": task["id"], "title": title_on(task, self.today), "state": self._state(item)})
             if "fixed_days" in task:
                 made[task["id"]] = set(self.made(task)) | {self.today}
         return found + [{"id": item_id, "title": item["title"], "state": self._state(item)}
@@ -151,7 +162,7 @@ class WeekView:
         for task in self.tasks_of(day):
             if is_daily(task) or away or not self._due(task, day, made):
                 continue
-            found.append({"id": task["id"], "title": task["title"], "state": "planned"})
+            found.append({"id": task["id"], "title": title_on(task, day), "state": "planned"})
         for todo in self.todos:
             if todo["due"] == day or (day == self.today and todo["due"] and todo["due"] < day and not todo["done"]):
                 found.append({"id": todo["id"], "title": todo["text"], "state": "done" if todo["done"] else "planned"})

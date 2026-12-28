@@ -21,6 +21,7 @@ TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|unread|review)$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
+TERMIN_SKIP_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/skip$")
 PROPOSAL_ROUTE = re.compile(r"^/termine/vorschlaege/([a-f0-9]{10})/(accept|dismiss)$")
 NEWS_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HTML, SCRIPT, STYLE = "text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/css; charset=utf-8"
@@ -121,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
                 if check and launcher.running():
                     check.update(action_path=f"/chats/{chat_id}/stop", action_text=f"{check['title']} beenden")
             status["weeks"] = self.server.service.weeks(status["checks"])
+            status["plan"] = self.server.service.day_plan(status["checks"], status["weeks"],
+                                                          self.server.pages.all_termine() if self.server.pages else [])
             if self.server.pages:
                 status["side"] = self.server.pages.side()
             if self.server.token:
@@ -171,6 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         paper_route = PAPER_ROUTE.match(self.path)
         delete_route = TERMIN_DELETE_ROUTE.match(self.path)
+        skip_route = TERMIN_SKIP_ROUTE.match(self.path)
         proposal_route = PROPOSAL_ROUTE.match(self.path)
         if paper_route and paper_route[2] == "read":
             result = pages.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
@@ -180,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             result = pages.review_paper(paper_route[1], body.get("recall"), body.get("rating"))
         elif delete_route:
             result = pages.delete_termin(delete_route[1])
+        elif skip_route:
+            result = pages.skip_termin(skip_route[1], body.get("day"))
         elif self.path == "/termine":
             result = pages.add_termin(body)
         elif (proposal_route or self.path == "/termine/sync") and not pages.sync:

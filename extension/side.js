@@ -1,4 +1,4 @@
-// The side column of the checklist: the week plan, next deadlines, the Wochenreview's plans, the AI news headlines.
+// The side column of the checklist: tomorrow, the week plan, next deadlines, the Wochenreview's plans, the AI news headlines.
 // locked.js hands over status.side on every poll; lists are only rebuilt when their content changed, so a field
 // being typed in keeps its focus and text.
 const PLOCK_SIDE = (() => {
@@ -47,7 +47,7 @@ const PLOCK_SIDE = (() => {
       const text = element("span", "termin-text");
       text.append(element("span", "termin-title", event.title));
       const meta = [countdown(event)];
-      if (event.time) meta.push(event.time + " Uhr");
+      if (event.time) meta.push(`${event.time}${event.until ? `–${event.until}` : ""} Uhr`);
       if (event.end) {
         const end = new Date(event.end + "T12:00:00");
         meta.push("bis " + end.toLocaleDateString("de-DE", { day: "numeric", month: "short" }));
@@ -130,6 +130,26 @@ const PLOCK_SIDE = (() => {
     $("week-daily").textContent = `Jeden Tag: ${week.daily.join(", ")}`;
   }
 
+  // The day after this one with its usual times, to see in the evening what is coming.
+  function renderTomorrow(plan) {
+    if (!changed("tomorrow", plan)) return;
+    $("tomorrow").hidden = !plan;
+    if (!plan) return;
+    $("tomorrow-date").textContent = dateText(plan.day);
+    const blocks = plan.blocks.filter((block) => block.kind !== "pause");
+    $("tomorrow-list").replaceChildren(...blocks.map((block) => {
+      const row = element("li", `day-row is-${block.kind}`);
+      row.append(element("span", "day-time", block.start), element("span", "day-title", block.title));
+      if (block.kind === "termin" && block.end) row.lastChild.append(" ", element("span", "week-state", `bis ${block.end}`));
+      return row;
+    }));
+    const note = !blocks.length ? "Nichts geplant." : plan.too_late.length
+      ? `Kein Platz mehr für ${plan.too_late.map((block) => block.title).join(", ")}.`
+      : plan.done_by ? `Fertig gegen ${plan.done_by}.` : "";
+    $("tomorrow-note").textContent = note;
+    $("tomorrow-note").hidden = !note;
+  }
+
   function renderNews(news) {
     if (!changed("news", news)) return;
     $("news").hidden = !news || !news.points.length;
@@ -152,10 +172,11 @@ const PLOCK_SIDE = (() => {
     }
   }
 
-  function render(side, nextWeeks, today) {
+  function render(side, nextWeeks, today, tomorrow) {
     if (!side) return;
     $("side-panels").hidden = false;
     weeks = nextWeeks || null; // Before the update the service sends none.
+    renderTomorrow(tomorrow);
     renderWeek(today);
     renderTermine(side.termine);
     renderSync(side.termine_sync);
@@ -172,6 +193,14 @@ const PLOCK_SIDE = (() => {
       if (!$("termin-date").value) $("termin-date").value = new Date().toLocaleDateString("sv-SE");
       $("termin-title").focus();
     }
+  }
+
+  // From the list of today: the same form, already set to today.
+  function addTermin() {
+    $("termin-date").value = new Date().toLocaleDateString("sv-SE");
+    $("termin-kind").value = "treffen";
+    setTerminOpen(true);
+    $("termin-form").scrollIntoView({ block: "center" });
   }
 
   function wire(postFn, refreshFn) {
@@ -208,6 +237,8 @@ const PLOCK_SIDE = (() => {
           title: $("termin-title").value,
           date: $("termin-date").value,
           time: $("termin-time").value,
+          until: $("termin-until").value,
+          weekly: $("termin-weekly").checked,
           kind: $("termin-kind").value,
         });
         $("termin-form").reset();
@@ -220,5 +251,5 @@ const PLOCK_SIDE = (() => {
     });
   }
 
-  return { render, wire };
+  return { render, wire, addTermin };
 })();

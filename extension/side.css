@@ -1,4 +1,4 @@
-/* The checklist's side column: the week plan, deadlines, the Wochenreview's plans, AI news, then the history (locked.css). */
+/* The checklist's side column: tomorrow, the week plan, deadlines, the Wochenreview's plans, AI news, then the history (locked.css). */
 .side { display: grid; min-width: 0; gap: var(--section-gap); --tint: var(--ink); }
 .side-panels { display: grid; min-width: 0; gap: var(--section-gap); }
 .panel { min-width: 0; }
@@ -9,6 +9,13 @@
 .panel-note { color: var(--ink-3); font-size: 12.5px; text-align: right; }
 .panel-empty { margin: 0 0 4px; color: var(--ink-2); font-size: 14px; }
 .side .error { margin: 8px 0 0; font-size: 13.5px; }
+
+/* Tomorrow: time and title, nothing to tap. */
+.day-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.4; }
+.day-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; }
+.day-time { color: var(--ink-3); font-size: 13px; line-height: 1.5; }
+.day-title { overflow-wrap: anywhere; }
+.day-row.is-termin .day-title { font-weight: 600; }
 
 /* The week plan: one row a day; today is set off by weight, not by colour. */
 .panel-switch {
@@ -48,7 +55,10 @@
 .termin.soon .termin-meta { color: var(--ink); font-weight: 600; }
 .add-open { margin: 14px 0 -8px -10px; font-size: 13px; }
 .add-form { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
-.add-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; }
+.add-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.add-times .field { width: 100%; margin-top: 4px; }
+.add-weekly { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; cursor: pointer; }
+.add-weekly input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 .add-form .actions { margin-top: 4px; }
 .side select.field { appearance: auto; }
 

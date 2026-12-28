@@ -54,6 +54,8 @@ WINDOWS_ZONES = {
 KIND_WORDS = (
     ("pruefung", ("prüfung", "pruefung", "klausur", "exam", "eksamen")),
     ("frist", ("frist", "deadline", "abgabe", "einreichung", "due", "innlevering")),
+    ("vorlesung", ("vorlesung", "lecture", "forelesning")),
+    ("sport", ("training", "tennis")),
     ("reise", ("flug", "flight", "zug", "train", "reise", "check-in", "fly ")),
     ("geburtstag", ("geburtstag", "birthday", "bursdag")),
 )
@@ -159,7 +161,7 @@ def _parse_when(value, params, local_zone):
 
 
 def parse_ics(text, local_zone=None):
-    """Events of one calendar: dicts with uid, title, date, time, end, tz, note, sequence, cancelled, recurring."""
+    """Events of one calendar: dicts with uid, title, date, time, until, end, tz, note, sequence, cancelled, recurring."""
     method, events, current = "", [], None
     for line in _unfold(text):
         name, params, value = _split_line(line)
@@ -187,7 +189,7 @@ def _event_from(props, method, local_zone):
     uid = _clean(props["UID"][1])
     start_params, start_value = props["DTSTART"]
     date, clock, zone = _parse_when(start_value, start_params, local_zone)
-    end = None
+    end = until = None
     if "DTEND" in props:
         end_date, end_clock, _ = _parse_when(props["DTEND"][1], props["DTEND"][0], local_zone)
         if clock is None:
@@ -195,6 +197,8 @@ def _event_from(props, method, local_zone):
         elif end_clock == "00:00" and end_date > date:
             end_date -= dt.timedelta(days=1)
         end = end_date if end_date > date else None
+        if clock and end is None and end_clock and end_clock != clock:
+            until = end_clock
     status = props.get("STATUS", ({}, ""))[1].strip().upper()
     try:
         sequence = int(props.get("SEQUENCE", ({}, "0"))[1].strip() or 0)
@@ -203,7 +207,7 @@ def _event_from(props, method, local_zone):
     title = _clean(_unescape(props.get("SUMMARY", ({}, ""))[1]))[:TITLE_MAX] or "Termin"
     location = _clean(_unescape(props.get("LOCATION", ({}, ""))[1]))
     return {
-        "uid": uid, "title": title, "date": date, "time": clock, "end": end, "tz": zone,
+        "uid": uid, "title": title, "date": date, "time": clock, "until": until, "end": end, "tz": zone,
         "note": location[:NOTE_MAX] if location else "", "sequence": sequence,
         "cancelled": method == "CANCEL" or status == "CANCELLED",
         "recurring": "RRULE" in props or "RECURRENCE-ID" in props,
@@ -485,6 +489,8 @@ class TerminSync:
         fields = {"date": candidate["date"].isoformat(), "title": candidate["title"]}
         if candidate["time"]:
             fields["time"] = candidate["time"]
+        if candidate["until"]:
+            fields["until"] = candidate["until"]
         if candidate["end"]:
             fields["end"] = candidate["end"].isoformat()
         if candidate["tz"]:
@@ -532,7 +538,7 @@ class TerminSync:
                     updated = {**kept, **fields, "sources": sorted(set(existing.get("sources", [])) | sources_of[uid]),
                                "seq": candidate["sequence"]}
                     if {key: existing.get(key) for key in fields} != fields or any(
-                            key in existing and key not in fields for key in ("time", "end", "tz", "note")):
+                            key in existing and key not in fields for key in ("time", "until", "end", "tz", "note")):
                         changes["geaendert"] += 1
                     events[events.index(existing)] = updated
                     by_uid[uid] = updated

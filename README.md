@@ -181,6 +181,9 @@ Jede eigene Aufgabe kann außerdem haben:
   `ignore_repos`: Repositories, deren Pushes nicht zählen. Private Repositories stehen nicht in `config.json`, sondern in
   `data/privat.json`, das nicht in git liegt. Ihre `repos` und `suggestions` kommen beim Start zu denen der Aufgabe dazu:
   `{"projekt": {"repos": ["DanielD0304/geheim"], "suggestions": ["geheim: den nächsten Schritt angehen"]}}`
+- nur `github`: `day_repos`, das geplante Repository je Wochentag, etwa `{"sa": "DanielD0304/pokerschule"}`. Es steht im
+  Wochenplan und an der Aufgabe („Heute geplant: pokerschule“), und die Idee des Tages kommt aus diesem Repository. Es ist
+  nur ein Plan: Ein Push in ein anderes Repository aus `repos` zählt an dem Tag auch. Geht auch in `data/privat.json`.
 - nur `timer`: `"skip_timer": true` zeigt neben dem Timer den Knopf „Erledigt“, der gleich zur Notiz führt. So lässt
   sich Pimsleur eintragen, wenn du die Lektion unterwegs in der App gehört hast. Es zählt dann allein die Lektionsnummer.
 
@@ -266,6 +269,37 @@ python scripts/chat.py wochenreview plan --todo "Umzug: Rest packen bis So 3.1."
 die Woche eines Tages in `--week 2027-01-25`. Heute und vergangene Tage ändern sich nie, dafür ist der Joker da. Die
 Änderungen stehen in `data/wochenplan.json`, danach gelten wieder die festen Tage. Ein Neustart ist nicht nötig. Für immer
 änderst du einen Tag unter `weekdays` in `config.json`.
+
+## Tagesplan
+
+Die Liste „Heute“ steht in der Reihenfolge des Tages: Jede Aufgabe hat eine Uhrzeit, Termine stehen als eigene Zeilen
+dazwischen, und eine Zeile darüber sagt, was jetzt dran ist und was danach kommt. Rechts daneben (am Handy darunter) steht
+„Morgen“ mit den Zeiten des nächsten Tages.
+
+**Die Zeiten binden nicht.** Gesperrt wird wie immer, bis alles erledigt ist, egal wann. Was du verpasst, rückt in den Abend
+unter „Nachholen“. Wird es dort eng, fallen zuerst die Pausen weg, dann kommen die kurzen Aufgaben zuerst, und die Liste
+sagt, was bis 1 Uhr nicht mehr reicht.
+
+**Termine schieben die Aufgaben weg.** Trag sie mit „+ Termin für heute“ oder unter Termine ein, mit „Von“ und „Bis“. Mit
+„Jede Woche“ gilt ein Termin jede Woche an diesem Wochentag, etwa eine Vorlesung oder ein Training. An Feiertagen fällt er
+aus, an einem einzelnen Tag mit „Fällt aus“. Ohne Ende zählt ein Termin eine Stunde, eine Frist nur als Zeitpunkt. Heißt ein
+Termin wie eine Aufgabe („Pimsleur“ oder „Paper: eine Session“), ist er die Uhrzeit für diese Aufgabe. Dasselbe gilt für ein
+Vorhaben mit Uhrzeit im Text („am Di 29.12. um 18 Uhr“).
+
+Die Einstellungen stehen in `config.json`, Änderungen gelten nach einem Neustart:
+
+```json
+"day_plan": {
+  "start": "09:00", "start_on": { "sa": "10:00" }, "evening": "20:00", "pause_minutes": 10,
+  "order": ["anki", "selbststudium", "vorhaben", "reading"],
+  "minutes": { "leetcode": 45, "vorhaben": 60 },
+  "breaks": [{ "title": "Mittag", "from": "12:30", "until": "13:15" }]
+}
+```
+
+`start` ist der Beginn des Tages, `evening` der Abend zum Nachholen. `order` ist die Reihenfolge; passt eine Aufgabe nicht vor
+den nächsten Termin, rückt eine kürzere vor. `minutes` nennt die Dauer, wo keine Minuten in der Aufgabe stehen. Ohne
+`day_plan` gibt es keinen Tagesplan.
 
 ## Lernzeit im Browser
 
@@ -359,8 +393,8 @@ Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und dre
   (`pages.paper_review_days`) ist es zum Wiederholen aus dem Kopf fällig; die Checkliste zeigt das unter „Vorhaben“.
   Die Datei wird bei jedem Aufruf neu gelesen. Der Lesestand liegt in `data/papers_progress.json`.
 - **Termine** (<http://127.0.0.1:47615/termine>): Fristen, Prüfungen, Treffen, Reisen, Geburtstage mit Countdown und
-  Zeitstrahl über zwölf Wochen. Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer
-  eintragen. Gespeichert in `data/termine.json`; von der Kommandozeile mit `python scripts/termin.py add|list|delete`.
+  Zeitstrahl über zwölf Wochen, dazu Vorlesungen, Sport und anderes, das jede Woche ist (siehe „Tagesplan“). Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer
+  eintragen. Gespeichert in `data/termine.json`; von der Kommandozeile mit `python scripts/termin.py add|list|skip|delete`.
   Die Termine gleichen sich täglich mit Kalendern und Postfächern ab, siehe unten.
 - **AI News** (<http://127.0.0.1:47615/news>): tägliche Briefings als `data/news/JJJJ-MM-TT.md` (`pages.news_dir`),
   geschrieben von einer geplanten Claude-Aufgabe. Die Checkliste zeigt die Punkte unter `**TL;DR**` des neuesten.

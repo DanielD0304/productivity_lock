@@ -18,6 +18,7 @@ sys.path.insert(0, ROOT)
 
 from app import checks, chats, history, todos, weekplan  # noqa: E402
 from app.pages import Pages  # noqa: E402
+from app.private import add_private  # noqa: E402
 from app.service import build_tasks, chat_settings  # noqa: E402
 from scripts.termin import print_upcoming  # noqa: E402
 
@@ -385,7 +386,7 @@ def main():
     args = parser.parse_args()
 
     with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as file:
-        config = json.load(file)
+        config = add_private(json.load(file), os.path.join(ROOT, "data"))
     spec = chats.CHATS[args.chat]
     rollover = config["day_rollover_hour"]
     # The phase of today decides the weekly goal and the languages, the same as on the checklist.

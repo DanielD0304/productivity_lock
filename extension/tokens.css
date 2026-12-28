@@ -117,6 +117,9 @@
   --kind-frist: var(--t-amber);
   --kind-pruefung: var(--t-rose);
   --kind-treffen: var(--t-green);
+  --kind-vorlesung: var(--t-indigo);
+  --kind-sport: var(--t-green);
+  --kind-arbeit: var(--t-graphite);
   --kind-reise: var(--t-blue);
   --kind-geburtstag: var(--t-violet);
   --kind-meilenstein: var(--t-indigo);

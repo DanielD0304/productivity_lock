@@ -37,9 +37,14 @@ class PrivateTest(unittest.TestCase):
         del self.config["custom_tasks"][0]["repos"]
         self.assertNotIn("repos", self.added({"projekt": {"repos": ["me/secret"]}})["custom_tasks"][0])
 
+    def test_a_private_repo_can_be_planned_for_a_day(self):
+        self.config["custom_tasks"][0]["day_repos"] = {"fr": "me/open"}
+        config = self.added({"projekt": {"repos": ["me/secret"], "day_repos": {"sa": "me/secret"}}})
+        self.assertEqual(build_tasks(config)[-2]["day_repos"], {4: "me/open", 5: "me/secret"})
+
     def test_mistakes_fail_at_start(self):
         for private in ("kaputt", [], {"projket": {"repos": []}}, {"paper": {"repos": []}}, {"projekt": {"repo": []}},
-                        {"projekt": {"repos": "me/secret"}}, {"projekt": []}):
+                        {"projekt": {"repos": "me/secret"}}, {"projekt": []}, {"projekt": {"day_repos": ["sa"]}}):
             with self.assertRaisesRegex(ValueError, "privat.json", msg=str(private)):
                 self.added(private)
 

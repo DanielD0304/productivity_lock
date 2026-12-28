@@ -379,6 +379,45 @@ class TodoTest(unittest.TestCase):
         self.assertEqual(list(history.patterns({"2026-12-26": entry}, self.SINCE, 1)["tasks"]), ["anki"])
 
 
+class DayRepoTest(unittest.TestCase):
+    """The repository planned for a day is shown; which repositories count stays the same."""
+    PROJECT = {"id": "projekt", "title": "Projekt", "type": "github", "username": "me", "per_week": 2, "weekdays": ["fr", "sa"],
+               "repos": ["me/open", "me/thesis"], "suggestions": ["open: a", "thesis: b", "open: c"], "day_repos": {"sa": "me/thesis"}}
+    FRIDAY = MONDAY + dt.timedelta(days=4)
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+
+    def status(self, day, **changes):
+        now = dt.datetime.combine(day, dt.time(12)).timestamp()
+        service = LockService({**CONFIG, "custom_tasks": [{**self.PROJECT, **changes}]}, self.dir, clock=lambda: now,
+                              anki_check=lambda now, task: OPEN, leetcode_check=lambda user, start: OPEN)
+        service._run_remote = lambda task, today: OPEN
+        items = service.status()["checks"]
+        return items["projekt"], service.weeks(items)
+
+    def test_the_week_plan_names_it_on_its_day(self):
+        _, weeks = self.status(self.FRIDAY)
+        titles = [[item["title"] for item in day["items"] if item["id"] == "projekt"] for day in weeks[0]["days"]]
+        self.assertEqual(titles[4:6], [["Projekt"], ["Projekt: thesis"]])
+
+    def test_the_task_names_it_with_an_idea_from_it(self):
+        saturday, weeks = self.status(self.FRIDAY + dt.timedelta(days=1))
+        self.assertEqual((saturday["title"], saturday["hint"]), ("Projekt", "Heute geplant: thesis. Idee: b"))
+        self.assertIn("Projekt: thesis", [item["title"] for item in weeks[0]["days"][5]["items"]])
+
+    def test_without_an_idea_or_on_another_day(self):
+        saturday, _ = self.status(self.FRIDAY + dt.timedelta(days=1), suggestions=["open: a"])
+        self.assertEqual(saturday["hint"], "Heute geplant: thesis")
+        self.assertTrue(self.status(self.FRIDAY)[0]["hint"].startswith("Idee für heute: "))
+
+    def test_mistakes_fail_at_start(self):
+        for planned in ({"samstag": "me/thesis"}, {"sa": "me/typo"}, {"sa": 1}, ["sa"]):
+            with self.assertRaisesRegex(ValueError, "day_repos", msg=str(planned)):
+                self.status(self.FRIDAY, day_repos=planned)
+
+
 class ChosenReposTest(unittest.TestCase):
     def test_only_the_chosen_repos_count(self):
         event = {"type": "PushEvent", "repo": {"name": "me/lock"}, "created_at": "2027-01-18T12:00:00Z"}

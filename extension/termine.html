@@ -72,6 +72,11 @@
         <p id="empty" class="muted" hidden></p>
         <ul class="events" id="upcoming"></ul>
         <button type="button" id="add-day" class="secondary" hidden>Termin für diesen Tag</button>
+        <section id="weekly-box" hidden>
+          <h3 class="weekly-title">Jede Woche</h3>
+          <p class="note">Sie stehen im Tagesplan. An Feiertagen fallen sie aus.</p>
+          <ul class="events" id="weekly"></ul>
+        </section>
         <details id="past-box" hidden>
           <summary id="past-summary"></summary>
           <ul class="events" id="past"></ul>
@@ -90,16 +95,23 @@
             <input id="t-date" type="date" required>
           </div>
           <div>
-            <label for="t-time">Uhrzeit (optional)</label>
+            <label for="t-kind">Art</label>
+            <select id="t-kind"></select>
+          </div>
+          <div>
+            <label for="t-time">Von (optional)</label>
             <input id="t-time" type="time">
           </div>
           <div>
-            <label for="t-end">Enddatum (optional)</label>
-            <input id="t-end" type="date">
+            <label for="t-until">Bis (optional)</label>
+            <input id="t-until" type="time">
           </div>
-          <div>
-            <label for="t-kind">Art</label>
-            <select id="t-kind"></select>
+          <div class="wide">
+            <label class="check-line"><input id="t-weekly" type="checkbox">Jede Woche an diesem Wochentag</label>
+          </div>
+          <div class="wide">
+            <label for="t-end" id="t-end-label">Letzter Tag (optional)</label>
+            <input id="t-end" type="date">
           </div>
           <div class="wide">
             <label for="t-note">Notiz (optional)</label>

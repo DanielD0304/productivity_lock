@@ -9,7 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import checks, history, rules, todos, weekplan
+from . import checks, dayplan, history, rules, todos, weekplan
 from .chats import CHATS, read_sessions, status as chat_status
 from .note_check import NoteChecker
 
@@ -173,7 +173,20 @@ def _schedule(definition, task):
         task["skip_holidays"] = True
     if definition.get("suggestions"):
         task["suggestions"] = list(definition["suggestions"])
+    if definition.get("day_repos"):
+        task["day_repos"] = _day_repos(definition)
     return task
+
+
+def _day_repos(definition):
+    """The repository planned for a weekday. Only a plan: a push to any other repository of the task still counts."""
+    planned, repos = definition["day_repos"], definition.get("repos")
+    if definition["type"] != "github" or not isinstance(planned, dict) or not set(planned) <= set(WEEKDAY_NAMES):
+        raise ValueError(f"day_repos von {definition['id']} nennt je Tag aus {', '.join(WEEKDAY_NAMES)} ein Repo und gilt nur bei github")
+    unknown = [str(repo) for repo in planned.values() if not isinstance(repo, str) or repos and repo not in repos]
+    if unknown:
+        raise ValueError(f"day_repos von {definition['id']}: {', '.join(unknown)} steht nicht in repos")
+    return {WEEKDAY_NAMES.index(name): repo for name, repo in planned.items()}
 
 
 def _builtin_task(definition, config):
@@ -319,6 +332,7 @@ def validate_config(config):
     rules.check_stages(config, _known_ids(config))
     rules.night_settings(config)
     rules.away_settings(config)
+    dayplan.settings(config, _known_ids(config))
     build_tasks(config)
     for phase in config.get("phases", []):
         try:
@@ -347,6 +361,8 @@ class LockService:
         self.night = rules.night_settings(config)
         self.away_limits = rules.away_settings(config)
         self.stages = config.get("stages", [])
+        self.day_settings = dayplan.settings(config)
+        self._day_plan_error = None
         self.tasks_day = checks.logical_date(self._now(), config["day_rollover_hour"]).isoformat()
         self.tasks = self._tasks_of(self.tasks_day)
         self.lock = threading.RLock()
@@ -734,11 +750,15 @@ class LockService:
 
     def _hint(self, task, today):
         """A task with suggestions shows one a day, in turn, so there is always an idea to start from."""
-        suggestions = task.get("suggestions")
-        if not suggestions:
-            return task.get("hint")
-        pick = suggestions[dt.date.fromisoformat(today["day"]).toordinal() % len(suggestions)]
-        return f"Idee für heute: {pick}"
+        day = dt.date.fromisoformat(today["day"])
+        suggestions = task.get("suggestions") or []
+        repo = weekplan.planned_repo(task, day)
+        if repo:
+            suggestions = [text[len(repo) + 1:].strip() for text in suggestions if text.startswith(f"{repo}:")]
+        pick = suggestions[day.toordinal() % len(suggestions)] if suggestions else None
+        if repo:
+            return f"Heute geplant: {repo}" + (f". Idee: {pick}" if pick else "")
+        return f"Idee für heute: {pick}" if pick else task.get("hint")
 
     def _weekly_status(self, task, today, result):
         """Like the chats: optional on the early days of the week, required once the days left just reach the goal."""
@@ -833,6 +853,62 @@ class LockService:
             plan = weekplan.read(self.plan_path)
             return weekplan.WeekView(self.config, plan, today, self._todos(), lambda day: build_tasks(self.config, day, plan),
                                      lambda task: self._made(task, today), items).weeks()
+
+    def day_plan(self, items, weeks, events):
+        """Today and tomorrow as a timeline, None without day_plan. `items` and `weeks` are those of the same status,
+        `events` the Termine. It only advises: whatever goes wrong here must not keep the checklist from answering."""
+        if not self.day_settings:
+            return None
+        try:
+            with self.lock:
+                plans = self._plan_today(items, events), self._plan_tomorrow(weeks, events)
+            self._day_plan_error = None
+            return dict(zip(("today", "tomorrow"), plans))
+        except (KeyError, TypeError, ValueError, StopIteration) as error:
+            if repr(error) != self._day_plan_error:
+                logging.exception("Tagesplan nicht berechnet")
+            self._day_plan_error = repr(error)
+            return None
+
+    def _plan_day(self, entries, events, day, now=None):
+        settings, rollover = self.day_settings, self.config["day_rollover_hour"]
+        found = dayplan.appointments(events, day, rollover, settings, self.config.get("holidays", []))
+        return {"day": day.isoformat(), **dayplan.plan_day(entries, found, day.weekday(), settings, rollover, now)}
+
+    def _plan_today(self, items, events):
+        day = dt.date.fromisoformat(self._today()["day"])
+        tasks = {task["id"]: task for task in self.tasks}
+        dues = {todo["id"]: todo["due"] for todo in self._todos()}
+        entries = []
+        # A plan for today comes before one left over: an appointment about it belongs to the first.
+        for item_id, item in sorted(items.items(), key=lambda pair: dues.get(pair[0]) not in (None, day)):
+            if item.get("optional"):
+                continue
+            task = tasks.get(item_id)
+            at = dayplan.time_in(item["title"]) if task is None and dues.get(item_id) == day else None
+            entries.append(dayplan.entry(item_id, weekplan.title_on(task, day) if task else item["title"], item["kind"],
+                                         self.day_settings, self._usual_minutes(task), item, at))
+        now = self._now() - dt.datetime.combine(day, dt.time())
+        return self._plan_day(entries, events, day, int(now.total_seconds() // 60))
+
+    def _plan_tomorrow(self, weeks, events):
+        """As if everything of today gets done: the daily tasks, and what the week plan has for tomorrow."""
+        day = dt.date.fromisoformat(self._today()["day"]) + ONE_DAY
+        planned = next(entry for week in weeks for entry in week["days"] if entry["day"] == day.isoformat())
+        titles = {item["id"]: item["title"] for item in planned["items"]}
+        entries = []
+        for task in self._tasks_of(day.isoformat()):
+            daily = weekplan.is_daily(task) and not task.get("holiday_free") and planned["free"] not in ("krank", "reise")
+            if daily or task["id"] in titles:
+                titles.pop(task["id"], None)
+                entries.append(dayplan.entry(task["id"], weekplan.title_on(task, day), task["kind"], self.day_settings,
+                                             self._usual_minutes(task)))
+        entries += [dayplan.entry(item_id, title, "todo", self.day_settings, at=dayplan.time_in(title)) for item_id, title in titles.items()]
+        return self._plan_day(entries, events, day)
+
+    @staticmethod
+    def _usual_minutes(task):
+        return (task or {}).get("minutes") or (task or {}).get("settings", {}).get("minutes")
 
     def _week_goal(self, per_week, today):
         """The weekly goal and the days left for it, without the days lost to being away.

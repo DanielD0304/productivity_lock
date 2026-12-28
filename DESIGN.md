@@ -209,6 +209,9 @@ site links and the theme switch. Circles for checks and calendar days.
   exponential ease-out over 1.1s; empty segments fade out so no cap dots remain.
 - **Task row:** icon chip, title and detail, optional timer, check circle. Expanded content (hints, link, actions, joker
   and note forms) aligns with the title on wide screens and spans the row on phones.
+- **Day plan:** the list of today is in the order of the day. Each row carries its time as a small quiet line above the title;
+  only the current one is bold ("Jetzt, bis 9:15"). Appointments and breaks are slim rows between the tasks with a dot in the
+  colour of their kind and no ring, because there is nothing to tick. Missed is "Nachholen", never red.
 - **Free today:** weekly tasks that are not due sit in a second list under a small heading ("Heute frei"), so the first list
   is exactly what the day asks for.
 - **Week plan:** first panel of the side column, one hairline row a day with date and items as plain text. Today is set off
