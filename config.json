@@ -199,6 +199,13 @@
     "2027-12-24", "2027-12-25", "2027-12-26", "2027-12-31"
   ],
   "holiday_tasks": ["anki", "anki_no", "pimsleur"],
+  "day_plan": {
+    "start": "09:00", "start_on": { "sa": "10:00", "so": "10:00" }, "evening": "20:00", "pause_minutes": 10,
+    "order": ["anki", "anki_no", "selbststudium", "projekt", "leetcode", "paper", "sprachchat", "lernchat", "pimsleur",
+              "vorhaben", "reading", "wochenreview"],
+    "minutes": { "leetcode": 45, "projekt": 60, "sprachchat": 20, "lernchat": 20, "wochenreview": 30, "vorhaben": 60 },
+    "breaks": [{ "title": "Mittag", "from": "12:30", "until": "13:15" }]
+  },
   "reminders": ["19:00", "21:30"],
   "blocked_processes": [
     "LeagueClient.exe",

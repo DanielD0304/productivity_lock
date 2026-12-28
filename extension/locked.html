@@ -60,7 +60,11 @@
           <h2 class="section-title">Heute</h2>
           <span class="date" id="date"></span>
         </div>
+        <p class="now-line" id="now-line" hidden></p>
         <ul class="tasks" id="tasks"></ul>
+
+        <p class="error" id="slot-error" role="alert" hidden></p>
+        <button class="btn btn-quiet today-add" id="today-add" type="button" hidden>+ Termin für heute</button>
 
         <h2 class="free-title" id="free-title" hidden>Heute frei</h2>
         <ul class="tasks" id="tasks-free" aria-labelledby="free-title" hidden></ul>
@@ -89,11 +93,23 @@
           </form>
         </section>
 
+        <template id="slot-template">
+          <li class="slot">
+            <span class="slot-dot" aria-hidden="true"></span>
+            <div class="text">
+              <p class="slot-time"></p>
+              <h3 class="slot-title"></h3>
+            </div>
+            <button class="btn btn-quiet slot-skip" type="button" hidden>Fällt aus</button>
+          </li>
+        </template>
+
         <template id="task-template">
           <li class="task">
             <div class="row">
               <span class="icon" aria-hidden="true"></span>
               <div class="text">
+                <p class="slot-time" hidden></p>
                 <h3 class="task-title"></h3>
                 <p class="detail"></p>
                 <p class="error check-error" hidden></p>
@@ -159,6 +175,15 @@
 
       <aside class="side">
         <div class="side-panels" id="side-panels" hidden>
+          <section class="panel" id="tomorrow" aria-labelledby="tomorrow-title" hidden>
+            <div class="panel-head">
+              <h2 class="section-title" id="tomorrow-title">Morgen</h2>
+              <span class="panel-note" id="tomorrow-date"></span>
+            </div>
+            <ol class="day-list" id="tomorrow-list"></ol>
+            <p class="footnote" id="tomorrow-note" hidden></p>
+          </section>
+
           <section class="panel" id="week-plan" aria-labelledby="week-plan-title" hidden>
             <div class="panel-head">
               <h2 class="section-title" id="week-plan-title">Wochenplan</h2>
@@ -183,14 +208,19 @@
             <form class="add-form" id="termin-form" hidden>
               <label class="field-label" for="termin-title">Was steht an?</label>
               <input class="field" id="termin-title" maxlength="120" autocomplete="off" placeholder="z. B. Abgabe CS4120" required>
-              <div class="add-row">
-                <input class="field" id="termin-date" type="date" aria-label="Datum" required>
-                <input class="field" id="termin-time" type="time" aria-label="Uhrzeit (optional)">
+              <input class="field" id="termin-date" type="date" aria-label="Datum" required>
+              <div class="add-times">
+                <label><span class="field-label">Von (optional)</span><input class="field" id="termin-time" type="time"></label>
+                <label><span class="field-label">Bis</span><input class="field" id="termin-until" type="time"></label>
               </div>
+              <label class="add-weekly"><input type="checkbox" id="termin-weekly">Jede Woche</label>
               <select class="field" id="termin-kind" aria-label="Art">
                 <option value="frist">Frist</option>
                 <option value="pruefung">Prüfung</option>
                 <option value="treffen">Treffen</option>
+                <option value="vorlesung">Vorlesung</option>
+                <option value="sport">Sport</option>
+                <option value="arbeit">Arbeit</option>
                 <option value="reise">Reise</option>
                 <option value="geburtstag">Geburtstag</option>
                 <option value="meilenstein">Meilenstein</option>

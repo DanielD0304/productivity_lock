@@ -9,11 +9,11 @@ import os
 import re
 import threading
 
-from . import checks, todos
+from . import checks, dayplan, todos
 
 REVIEW_RATINGS = ("sitzt", "teilweise", "vergessen")
-TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "reise": "Reise",
-                "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
+TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "vorlesung": "Vorlesung", "sport": "Sport",
+                "arbeit": "Arbeit", "reise": "Reise", "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
 NEWS_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 NEWS_MAX_BYTES = 200_000
 TODO_MIN_CHARS = 3
@@ -59,6 +59,7 @@ class Pages:
         self.termine_path = os.path.join(data_dir, "termine.json")
         self.news_read_path = os.path.join(data_dir, "news_read.json")
         self.todo_path = os.path.join(data_dir, "wochenreview.jsonl")
+        self.holidays = list(config.get("holidays", []))
         self.sync = None  # TerminSync, set by main.py when the Termine are synced with calendars and mail
 
     def _day(self):
@@ -213,9 +214,21 @@ class Pages:
         with self.lock:
             today = self.now().date()
             events = sorted(self._load_termine(), key=lambda event: (event["date"], event.get("time", ""), event.get("end", "")))
+            weekly = [event for event in events if event.get("weekly") and event.get("end", today.isoformat()) >= today.isoformat()]
+            weekly.sort(key=lambda event: (dt.date.fromisoformat(event["date"]).weekday(), event["time"]))
             return {"today": today.isoformat(), "kinds": TERMIN_KINDS,
-                    "events": [self._with_countdown(event, today) for event in events],
+                    "events": [self._with_countdown(event, today) for event in events if not event.get("weekly")],
+                    # Lectures, training, work: they fill the day, but nobody counts down to them.
+                    "weekly": weekly, "holidays": self.holidays,
                     "sync": self.sync.status() if self.sync else None}
+
+    def all_termine(self):
+        """Every entry as it is stored, for the plan of the day; none if the file is broken."""
+        try:
+            with self.lock:
+                return self._load_termine()
+        except ValueError:
+            return []
 
     def upcoming_termine(self, limit=SIDE_TERMINE):
         return [event for event in self.termine()["events"] if event["state"] != "past"][:limit]
@@ -223,7 +236,8 @@ class Pages:
     def add_termin(self, body):
         body = body or {}
         title, note = _clean(body.get("title")), _clean(body.get("note"))
-        time = _clean(body.get("time"))
+        time, until = _clean(body.get("time")), _clean(body.get("until"))
+        weekly = bool(body.get("weekly"))
         kind = body.get("kind") or "frist"
         try:
             start = dt.date.fromisoformat(str(body.get("date")))
@@ -236,12 +250,23 @@ class Pages:
             raise ValueError("Der Titel braucht 3 bis 120 Zeichen")
         if kind not in TERMIN_KINDS:
             raise ValueError("Unbekannte Art")
-        if time and not re.fullmatch(r"\d{1,2}:\d{2}", time):
-            raise ValueError("Uhrzeit bitte als 14:30")
+        try:
+            begin, finish = (dayplan.minutes_of(clock) if clock else None for clock in (time, until))
+        except ValueError:
+            raise ValueError("Uhrzeit bitte als 14:30") from None
+        if begin is None and (until or weekly):
+            raise ValueError("Ab wann? Dazu fehlt die Uhrzeit")
+        # Only an evening may end after midnight, within the same learning day.
+        if finish is not None and finish <= begin and finish > self.rollover * 60:
+            raise ValueError("Das Ende liegt vor dem Anfang")
         event = {"id": os.urandom(4).hex(), "date": start.isoformat(), "title": title, "kind": kind}
         if time:
             event["time"] = time.zfill(5)
-        if end and end != start:
+        if until:
+            event["until"] = until.zfill(5)
+        if weekly:
+            event["weekly"] = True
+        if end and (weekly or end != start):
             event["end"] = end.isoformat()
         if note:
             event["note"] = note[:300]
@@ -261,6 +286,23 @@ class Pages:
             if removed.get("uid") and self.sync:
                 self.sync.hide(removed["uid"])
             self._save_termine(kept)
+        return self.termine()
+
+    def skip_termin(self, termin_id, day):
+        """A weekly entry falls out on one day; asked again, it takes place after all."""
+        try:
+            day = dt.date.fromisoformat(str(day))
+        except ValueError:
+            raise ValueError("Ungültiges Datum") from None
+        with self.lock:
+            events = self._load_termine()
+            event = next((event for event in events if event.get("id") == termin_id and event.get("weekly")), None)
+            if event is None or not dayplan.takes_place({**event, "skip": []}, day):
+                raise ValueError("An diesem Tag ist der Termin nicht")
+            skipped = set(event.get("skip", [])) ^ {day.isoformat()}
+            recent = (self.now().date() - dt.timedelta(days=30)).isoformat()
+            event["skip"] = sorted(iso for iso in skipped if iso >= recent)
+            self._save_termine(events)
         return self.termine()
 
     # --- The week's plans -----------------------------------------------------------------------

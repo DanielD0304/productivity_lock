@@ -16,8 +16,84 @@ function germanDate(iso) {
 }
 
 function rangeText(event) {
-  const start = germanDate(event.date) + (event.time ? `, ${event.time} Uhr` : "");
+  const start = germanDate(event.date) + (event.time ? `, ${timeText(event)}` : "");
   return event.end ? `${start} – ${germanDate(event.end)}` : start;
+}
+
+function timeText(event) {
+  return `${event.time}${event.until ? `–${event.until}` : ""} Uhr`;
+}
+
+// The same rule as dayplan.takes_place, for the day chosen in the calendar.
+function weeklyOn(iso) {
+  return data.weekly.filter((event) => event.date <= iso && (!event.end || iso <= event.end) && parse(event.date).getDay() === parse(iso).getDay()
+    && !(event.skip || []).includes(iso) && !data.holidays.includes(iso));
+}
+
+function weeklyItem(event) {
+  const item = document.createElement("li");
+  item.className = "event";
+  const when = document.createElement("span");
+  when.className = "when";
+  const weekday = document.createElement("strong");
+  weekday.textContent = WEEKDAYS[parse(event.date).getDay()];
+  when.append(weekday);
+  const body = document.createElement("div");
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.style.setProperty("--kind", kindColor(event.kind));
+  chip.textContent = data.kinds[event.kind] || event.kind;
+  const title = document.createElement("h3");
+  title.textContent = event.title;
+  const text = document.createElement("p");
+  text.className = "note";
+  text.textContent = [timeText(event), event.date > data.today && `ab ${germanDate(event.date)}`, event.end && `bis ${germanDate(event.end)}`,
+    event.note].filter(Boolean).join(" · ");
+  body.append(chip, title, text);
+  for (const day of (event.skip || []).filter((iso) => iso >= data.today)) {
+    const line = document.createElement("p");
+    line.className = "note";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "quiet";
+    back.textContent = "Findet doch statt";
+    back.addEventListener("click", () => skipWeekly(event, day));
+    line.append(`Fällt am ${germanDate(day)} aus `, back);
+    body.append(line);
+  }
+  if (selectedDay) {
+    const skip = document.createElement("button");
+    skip.type = "button";
+    skip.className = "quiet";
+    skip.textContent = "Fällt an diesem Tag aus";
+    skip.addEventListener("click", () => skipWeekly(event, selectedDay));
+    body.append(skip);
+  }
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  actions.append(removeButton(event));
+  item.append(when, body, actions);
+  return item;
+}
+
+async function skipWeekly(event, day) {
+  try {
+    data = await call(`/termine/${event.id}/skip`, { day });
+    render();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+function removeButton(event) {
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "quiet danger";
+  remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3.5h6V6M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>';
+  remove.title = "Termin löschen";
+  remove.setAttribute("aria-label", event.title + " löschen");
+  remove.addEventListener("click", () => removeEvent(event));
+  return remove;
 }
 
 function countdown(event) {
@@ -84,16 +160,7 @@ function eventItem(event) {
 
   const actions = document.createElement("div");
   actions.className = "actions";
-  if (event.id) {
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "quiet danger";
-    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3.5h6V6M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>';
-    remove.title = "Termin löschen";
-    remove.setAttribute("aria-label", event.title + " löschen");
-    remove.addEventListener("click", () => removeEvent(event));
-    actions.append(remove);
-  }
+  if (event.id) actions.append(removeButton(event));
   item.append(when, body, actions);
   return item;
 }
@@ -302,7 +369,14 @@ $("reset-day").addEventListener("click", () => chooseDay(null));
 $("add").addEventListener("click", () => openEditor(selectedDay || data.today));
 $("add-day").addEventListener("click", () => openEditor(selectedDay));
 $("cancel").addEventListener("click", () => $("editor").close());
-$("editor").addEventListener("close", () => $("form").reset());
+$("editor").addEventListener("close", () => {
+  $("form").reset();
+  labelEnd();
+});
+function labelEnd() {
+  $("t-end-label").textContent = $("t-weekly").checked ? "Zum letzten Mal am (optional)" : "Letzter Tag (optional)";
+}
+$("t-weekly").addEventListener("change", labelEnd);
 
 // Tapping a dot names the event below the strip (hover titles don't exist on touch).
 function showStripCaption(dot, events) {
@@ -398,7 +472,10 @@ function renderAgenda() {
     : "Anstehend";
   $("reset-day").hidden = !selectedDay;
   $("add-day").hidden = !selectedDay;
-  $("empty").hidden = visible.length > 0;
+  const weekly = selectedDay ? weeklyOn(selectedDay) : data.weekly;
+  $("weekly-box").hidden = weekly.length === 0;
+  $("weekly").replaceChildren(...weekly.map(weeklyItem));
+  $("empty").hidden = visible.length > 0 || Boolean(selectedDay && weekly.length);
   $("empty").textContent = selectedDay ? "Keine Termine an diesem Tag." : "Keine anstehenden Termine.";
   $("upcoming").replaceChildren(...visible.map(eventItem));
   if (data.sync?.configured) $("proposals").hidden = Boolean(selectedDay) || data.sync.proposals.length === 0;
@@ -463,6 +540,8 @@ $("form").addEventListener("submit", async (event) => {
       date: $("t-date").value,
       end: $("t-end").value || null,
       time: $("t-time").value,
+      until: $("t-until").value,
+      weekly: $("t-weekly").checked,
       kind: $("t-kind").value,
       note: $("t-note").value,
     });

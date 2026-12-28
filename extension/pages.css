@@ -136,6 +136,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 0 14px; }
 .form-grid .wide { grid-column: 1 / -1; }
 .form-grid > div { min-width: 0; }
+.check-line { display: flex; align-items: center; gap: 9px; min-height: 40px; cursor: pointer; }
+.check-line input { width: 18px; min-height: 0; height: 18px; margin: 0; accent-color: var(--ink); }
+.weekly-title { margin: 22px 0 0; font-size: 17px; }
 .form-actions { display: flex; justify-content: end; gap: 12px; margin-top: 12px; }
 
 @media (max-width: 899px) {

@@ -669,11 +669,108 @@ function renderLinks(open, status) {
 }
 
 // Moves only the rows that are not in their place yet: moving one takes the focus from what is typed in it.
-function placeRows(list, ids) {
-  ids.forEach((id, index) => {
-    const row = $(`task-${id}`);
+function placeRows(list, rows) {
+  rows.forEach((row, index) => {
     if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
   });
+}
+
+const rowsOf = (ids) => ids.map((id) => $(`task-${id}`));
+const span = (block) => (block.end ? `${block.start}–${block.end}` : block.start);
+
+// "Jetzt, bis 9:15". The times are advice, so a missed one says where it went instead of scolding.
+function slotText(block, now) {
+  if (["done", "joker", "past"].includes(block.state)) return block.kind === "task" ? "" : span(block);
+  if (now) return block.end ? `Jetzt, bis ${block.end}` : "Jetzt";
+  return block.state === "late" ? `Nachholen, ${span(block)}` : span(block);
+}
+
+function setSlotTime(row, text, now) {
+  const time = row.querySelector(".slot-time");
+  time.textContent = text;
+  time.hidden = !text;
+  row.classList.toggle("now", now);
+}
+
+// An appointment or a break between the tasks. Rows are kept, so a focused button survives the next poll.
+function slotRow(block, plan, now) {
+  const key = `slot-${block.kind}-${block.id || block.title}`;
+  let row = $(key);
+  if (!row) {
+    row = $("slot-template").content.firstElementChild.cloneNode(true);
+    row.id = key;
+    row.querySelector(".slot-skip").addEventListener("click", async () => {
+      $("slot-error").hidden = true;
+      try {
+        await post(`/termine/${block.id}/skip`, { day: plan.day });
+        await refresh();
+      } catch (failure) {
+        $("slot-error").textContent = failure.message;
+        $("slot-error").hidden = false;
+      }
+    });
+  }
+  row.classList.toggle("pause", block.kind === "pause");
+  row.classList.toggle("past", block.state === "past");
+  row.style.setProperty("--kind", `var(--kind-${block.termin_kind}, var(--ink-3))`);
+  row.querySelector(".slot-title").textContent = block.title;
+  const skip = row.querySelector(".slot-skip");
+  skip.hidden = !block.weekly || block.state === "past" || now;
+  skip.setAttribute("aria-label", `${block.title} fällt heute aus`);
+  setSlotTime(row, slotText(block, now), now);
+  return row;
+}
+
+// Today in the order of the day plan, appointments in between. Without a plan (older service) the tasks stay as they come.
+function planRows(plan, counted) {
+  const rows = [];
+  const open = new Set(counted);
+  for (const id of counted) setSlotTime($(`task-${id}`), "", false);
+  (plan?.blocks || []).forEach((block, index) => {
+    const now = index === plan.now;
+    if (block.kind !== "task") rows.push(slotRow(block, plan, now));
+    for (const id of block.ids || []) {
+      if (!open.delete(id)) continue;
+      setSlotTime($(`task-${id}`), slotText(block, now), now);
+      rows.push($(`task-${id}`));
+    }
+  });
+  for (const id of (plan?.too_late || []).flatMap((block) => block.ids)) {
+    if (open.has(id)) setSlotTime($(`task-${id}`), `Reicht bis ${plan.ends} Uhr nicht mehr`, false);
+  }
+  return [...rows, ...rowsOf([...open])];
+}
+
+// One line that answers "what now?": the current block, the next one, and until when the day is planned.
+function nowText(plan) {
+  if (!plan) return "";
+  const now = plan.blocks[plan.now];
+  const next = plan.blocks[plan.next];
+  const late = plan.blocks.filter((block) => block.state === "late" && block !== now).map((block) => block.title);
+  const parts = [];
+  if (now) parts.push(`Jetzt ${now.title}${now.end ? ` bis ${now.end}` : ""}.`);
+  if (next && next.state !== "late") parts.push(`${now ? "Danach" : "Als Nächstes"} um ${next.start}: ${next.title}.`);
+  if (late.length) parts.push(now?.state === "late" ? `Danach noch ${joinNames(late)}.` : `Abends nachholen: ${joinNames(late)}.`);
+  else if (plan.done_by && plan.blocks.filter((block) => ["planned", "late"].includes(block.state) && block.kind === "task").length > 1) {
+    parts.push(`Fertig gegen ${plan.done_by}.`);
+  }
+  if (plan.too_late.length) parts.push(`Bis ${plan.ends} Uhr reicht es nicht mehr für ${joinNames(plan.too_late.map((block) => block.title))}.`);
+  return parts.join(" ");
+}
+
+function renderToday(plan, counted) {
+  const list = $("tasks");
+  const line = nowText(plan);
+  if ($("now-line").textContent !== line) $("now-line").textContent = line;
+  $("now-line").hidden = !line;
+  $("today-add").hidden = !plan;
+  const rows = planRows(plan, counted);
+  for (const row of list.querySelectorAll(".slot")) {
+    if (!rows.includes(row)) row.remove();
+  }
+  // Someone is writing a note: the order can wait until they are done.
+  const typing = document.activeElement?.closest?.("#tasks") && document.activeElement.matches("input, textarea");
+  if (!typing || rows.some((row) => row.parentElement !== list)) placeRows(list, rows);
 }
 
 async function render(status) {
@@ -697,13 +794,14 @@ async function render(status) {
   ids.forEach((id, index) => renderTask(id, status.checks[id], index));
   // What is free today moves below, so the first list is exactly what the day asks for.
   const free = ids.filter((id) => !counted.includes(id));
-  placeRows($("tasks"), counted);
-  placeRows($("tasks-free"), free);
+  for (const id of free) setSlotTime($(`task-${id}`), "", false);
+  renderToday(status.plan?.today, counted);
+  placeRows($("tasks-free"), rowsOf(free));
   $("free-title").hidden = $("tasks-free").hidden = free.length === 0;
   renderRing(counted, status.checks);
   renderHistory(status.history, status.day, status.joker);
   renderAway(status.away, status.day);
-  PLOCK_SIDE.render(status.side, status.weeks, status.day);
+  PLOCK_SIDE.render(status.side, status.weeks, status.day, status.plan?.tomorrow);
   renderDate();
   tickTimers();
   const open = await openNow(status);
@@ -751,6 +849,7 @@ $("refresh").addEventListener("click", async () => {
 });
 $("month-prev").addEventListener("click", () => moveMonth(-1));
 PLOCK_SIDE.wire(post, refresh);
+$("today-add").addEventListener("click", () => PLOCK_SIDE.addTermin());
 
 $("month-next").addEventListener("click", () => moveMonth(1));
 $("away-open").addEventListener("click", () => openAwayForm("new"));

@@ -47,8 +47,10 @@ raus, Neues kommt dazu. Sag dem Nutzer, was du dort geändert hast.
 ## 3. Nächste Woche (5–10 Minuten)
 
 1. Frag nach den festen Terminen der nächsten Wochen, sofern sie nicht unter Termine stehen. Neue trägst du ein mit
-   `python scripts/termin.py add --date JJJJ-MM-TT --title "…" --kind frist|pruefung|treffen|reise|geburtstag|meilenstein`
-   (optional `--time 14:00`, `--end JJJJ-MM-TT`, `--note "…"`). Termine gehören nicht in `data/kontext.md`.
+   `python scripts/termin.py add --date JJJJ-MM-TT --title "…" --kind frist|pruefung|treffen|vorlesung|sport|arbeit|reise|geburtstag|meilenstein`
+   (optional `--time 14:00 --until 16:00`, `--end JJJJ-MM-TT`, `--note "…"`). Vorlesungen, Training und anderes, das jede Woche
+   ist, bekommen `--weekly` (`--end` ist dann das letzte Mal); fällt eins aus, `termin.py skip <id> --day JJJJ-MM-TT`. Mit Uhrzeit
+   stehen sie im Tagesplan, und die Aufgaben rücken darum herum. Termine gehören nicht in `data/kontext.md`.
 2. Zeig den **Wochenplan** der nächsten Woche in wenigen Zeilen. Die Wochenaufgaben haben **feste Tage**, die immer gleich
    bleiben. Frag nicht, ob sie passen, und schlag keine anderen vor. Nur wenn der Nutzer von sich aus etwas umbauen will
    („Montag wird schwer“), verschiebst du es für diese eine Woche und zeigst ihm den neuen Stand:
