@@ -2,14 +2,14 @@
   "day_rollover_hour": 1,
   "anki": {
     "profile": "User 1",
-    "decks": ["Sprachen", "Essential Spanish Vocabulary Top 5000"],
-    "cards": 120,
-    "minutes": 20,
+    "decks": ["Sprachen::HSK Chinesisch (Stufe 1+2)"],
+    "minutes": 15,
     "min_answer_ms": 1000
   },
   "leetcode": {
     "username": "DarkCreeper03",
-    "per_week": 2
+    "per_week": 2,
+    "weekdays": ["fr", "so"]
   },
   "reading": {
     "minutes": 20,
@@ -60,7 +60,8 @@
   },
   "custom_tasks": [
     {
-      "id": "projekt", "title": "Projekt", "type": "github", "username": "DanielD0304", "per_week": 3,
+      "id": "projekt", "title": "Projekt", "type": "github", "username": "DanielD0304", "per_week": 2, "weekdays": ["fr", "sa"],
+      "repos": ["DanielD0304/tennis-market-efficiency", "DanielD0304/pokerschule"],
       "link": "https://github.com/DanielD0304?tab=repositories", "link_text": "Repos öffnen",
       "suggestions": [
         "tennis-market-efficiency: ein Issue aus M1 Datenintegrität (#67) abschließen",
@@ -73,7 +74,7 @@
       ]
     },
     {
-      "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 3,
+      "id": "paper", "title": "Paper", "type": "timer", "minutes": 30, "per_week": 2, "weekdays": ["di", "sa"],
       "min_note_chars": 20, "check_note": true, "prompt": "Welches Paper, und was nimmst du mit?",
       "link": "/papers", "link_text": "Lesepfad öffnen"
     },
@@ -120,14 +121,48 @@
       ]
     },
     {
-      "from": "2027-01-05",
-      "name": "Ankommen",
-      "disable": ["lernchat", "selbststudium", "leetcode", "projekt", "paper"],
+      "from": "2026-12-29",
+      "name": "Packen",
+      "disable": ["sprachchat", "lernchat", "selbststudium"],
       "override": {
-        "sprachchat": { "per_week": 2, "languages": { "no": "Norwegisch" } }
+        "anki": { "title": "Anki Chinesisch" }
       },
       "tasks": [
-        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 }
+        {
+          "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 30,
+          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+        },
+        {
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
+          "prompt": "Welche Lektion?",
+          "progress": {
+            "label": "Lektion", "rule": "not_below", "max_step": 3,
+            "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
+          }
+        }
+      ]
+    },
+    {
+      "from": "2027-01-05",
+      "name": "Ankommen",
+      "disable": ["lernchat", "selbststudium"],
+      "override": {
+        "anki": { "title": "Anki Chinesisch" },
+        "sprachchat": { "per_week": 2, "weekdays": ["fr", "so"], "languages": { "no": "Norwegisch" } }
+      },
+      "tasks": [
+        {
+          "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 20,
+          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+        },
+        {
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
+          "prompt": "Welche Lektion?",
+          "progress": {
+            "label": "Lektion", "rule": "not_below", "max_step": 3,
+            "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
+          }
+        }
       ]
     },
     {
@@ -135,32 +170,25 @@
       "name": "Semester",
       "disable": ["lernchat"],
       "override": {
-        "sprachchat": { "per_week": 3, "languages": { "no": "Norwegisch" } },
+        "anki": { "title": "Anki Chinesisch" },
+        "sprachchat": { "per_week": 2, "weekdays": ["fr", "so"], "languages": { "no": "Norwegisch" } },
         "selbststudium": {
-          "minutes": 60, "weekdays": ["mo", "di", "mi", "do"],
+          "minutes": 120, "weekdays": ["mo", "di"],
           "prompt": "Welcher Kurs, und was sitzt jetzt?", "note_pattern": null
-        },
-        "projekt": { "per_week": 2 },
-        "paper": { "per_week": 2 }
+        }
       },
       "tasks": [
-        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "minutes": 15 },
         {
-          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
+          "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 20,
+          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+        },
+        {
+          "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
           "prompt": "Welche Lektion?",
           "progress": {
             "label": "Lektion", "rule": "not_below", "max_step": 3,
             "hint": "Neues Level? Zähl weiter: Level 2, Lektion 1 ist 31."
           }
-        },
-        {
-          "id": "anki_zh", "title": "Anki Chinesisch", "type": "anki",
-          "decks": ["Sprachen::HSK Chinesisch (Stufe 1+2)"], "minutes": 10
-        },
-        {
-          "id": "hellochinese", "title": "HelloChinese", "type": "timer", "minutes": 15, "per_week": 3,
-          "min_note_chars": 1, "prompt": "Welche Lektion?", "note_pattern": "\\d+",
-          "note_pattern_error": "Schreib bitte die Nummer der Lektion dazu, etwa: Lektion 12."
         }
       ]
     }
@@ -170,7 +198,7 @@
     "2027-03-25", "2027-03-26", "2027-03-29", "2027-05-01", "2027-05-06", "2027-05-17",
     "2027-12-24", "2027-12-25", "2027-12-26", "2027-12-31"
   ],
-  "holiday_tasks": ["anki", "anki_no", "anki_zh", "pimsleur"],
+  "holiday_tasks": ["anki", "anki_no", "pimsleur"],
   "reminders": ["19:00", "21:30"],
   "blocked_processes": [
     "LeagueClient.exe",

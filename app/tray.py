@@ -1,6 +1,7 @@
 """Tray icon with today's progress, plus reminders while something is still open."""
 import datetime as dt
 import logging
+import textwrap
 import threading
 import webbrowser
 
@@ -9,6 +10,9 @@ from .rules import night_active
 LOOP_SECONDS = 5
 NIGHT_WARNING = dt.timedelta(minutes=10)
 ICON_SIZE = 64
+# Windows takes 256 characters in a notification; a plan from the Wochenreview alone may have 200.
+MAX_TITLE_CHARS = 60
+MAX_NOTICE_CHARS = 250
 UNLOCKED_COLOR = "#1f6f54"
 LOCKED_COLOR = "#a8321f"
 
@@ -19,7 +23,7 @@ def counted(status):
 
 
 def open_tasks(status):
-    return [check["title"] for check in counted(status) if not check["done"]]
+    return [textwrap.shorten(check["title"], MAX_TITLE_CHARS, placeholder=" …") for check in counted(status) if not check["done"]]
 
 
 def progress_text(status):
@@ -68,7 +72,7 @@ def _menu_items(pystray, service, url):
     ]
     for check in status["checks"].values():
         mark = "✓" if check["done"] else "–" if check.get("optional") else "○"
-        items.append(pystray.MenuItem(f"{mark} {check['title']}", None, enabled=False))
+        items.append(pystray.MenuItem(f"{mark} {textwrap.shorten(check['title'], MAX_TITLE_CHARS, placeholder=' …')}", None, enabled=False))
     return items
 
 
@@ -76,7 +80,8 @@ def _remind_if_due(icon, status, times, sent_by_day):
     sent = sent_by_day.setdefault(status["day"], set())
     # Nothing may be open although the lock holds: on a day away, or in the night.
     if reminder_due(dt.datetime.now(), times, sent) and open_tasks(status):
-        icon.notify("Noch offen: " + ", ".join(open_tasks(status)), "Productivity Lock")
+        text = "Noch offen: " + ", ".join(open_tasks(status))
+        icon.notify(textwrap.shorten(text, MAX_NOTICE_CHARS, placeholder=" …"), "Productivity Lock")
 
 
 def night_warning_due(now, status, warned):

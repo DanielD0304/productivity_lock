@@ -121,6 +121,38 @@ def week_goal(per_week, lost, today):
     return int(per_week * len(here) / 7 + 0.5), len([day for day in here if day >= today])
 
 
+# Weekly tasks with fixed days
+
+def fixed_day_state(days, lost, made, today):
+    """Where a weekly task with fixed days stands today: {"state", "count", "goal"}.
+
+    `days` are its weekdays (0 is Monday), `lost` the dates that do not count, `made` the dates it was done on. The state is
+    "done" today, "reached" for this week, "due", "late" or "free". A task done ahead frees its next fixed day. A missed day
+    is made up for once the days left only just suffice, so at the end of the week and not right on the next day."""
+    monday = today - dt.timedelta(days=today.weekday())
+    fixed = [day for day in (monday + dt.timedelta(days=n) for n in sorted(days)) if day not in lost]
+    left = [day for day in (today + dt.timedelta(days=n) for n in range(7 - today.weekday())) if day not in lost]
+    count = len({day for day in made if monday <= day <= today})
+    needed = len(fixed) - count
+    if today in made:
+        state = "done"
+    elif needed <= 0:
+        state = "reached"
+    elif today in fixed and count < len([day for day in fixed if day <= today]):
+        state = "due"
+    elif today in left and count < len([day for day in fixed if day < today]) and needed >= len(left):
+        state = "late"
+    else:
+        state = "free"
+    return {"state": state, "count": count, "goal": len(fixed)}
+
+
+def next_fixed_day(days, lost, made, today):
+    """The next day of this week the task is due on if nothing is done until then, or None."""
+    coming = (today + dt.timedelta(days=n) for n in range(1, 7 - today.weekday()))
+    return next((day for day in coming if fixed_day_state(days, lost, made, day)["state"] in ("due", "late")), None)
+
+
 # Numbers that have to grow (page, lesson)
 
 class ConfirmNeeded(ValueError):

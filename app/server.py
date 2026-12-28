@@ -17,7 +17,7 @@ EXTENSION_ORIGIN = "chrome-extension://iffidaehabffcfgopiclobadkcmlkeml"
 MAX_BODY_BYTES = 10_000
 PHONE_PORT = 47616
 TOKEN_COOKIE = "plock_token"
-TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker|joker-cancel)$")
+TASK_ROUTE = re.compile(r"^/tasks/([a-z0-9_-]+)/(start|pause|resume|finish|joker|joker-cancel|done)$")
 CHAT_ROUTE = re.compile(r"^/chats/([a-z0-9_-]+)/(start|stop)$")
 PAPER_ROUTE = re.compile(r"^/papers/([a-z0-9_-]+)/(read|unread|review)$")
 TERMIN_DELETE_ROUTE = re.compile(r"^/termine/([a-f0-9]{8})/delete$")
@@ -120,6 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                 check = status["checks"].get(chat_id)
                 if check and launcher.running():
                     check.update(action_path=f"/chats/{chat_id}/stop", action_text=f"{check['title']} beenden")
+            status["weeks"] = self.server.service.weeks(status["checks"])
             if self.server.pages:
                 status["side"] = self.server.pages.side()
             if self.server.token:
@@ -284,6 +285,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Diese Aufgabe zählt nur am PC")
             elif task_route and task_route[2] == "joker":
                 self._send_json(200, service.use_joker(task_route[1], body.get("reason")))
+            elif task_route and task_route[2] == "done":
+                self._send_json(200, service.finish_todo(task_route[1]))
             elif task_route and task_route[2] == "joker-cancel":
                 self._send_json(200, service.cancel_joker(task_route[1]))
             elif task_route:

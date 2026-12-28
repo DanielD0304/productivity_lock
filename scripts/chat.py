@@ -2,6 +2,8 @@
 
     python scripts/chat.py lernchat status
     python scripts/chat.py wochenreview status
+    python scripts/chat.py wochenreview plan --task selbststudium --days di,fr
+    python scripts/chat.py wochenreview plan --todo "Keller aufräumen am Sa 9.1." --to 2027-01-10
     python scripts/chat.py sprachchat log --subject es --mode lernen --topic "Perfekt" --score 0.8 --level A2
 """
 import argparse
@@ -14,7 +16,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from app import checks, chats, history  # noqa: E402
+from app import checks, chats, history, todos, weekplan  # noqa: E402
 from app.pages import Pages  # noqa: E402
 from app.service import build_tasks, chat_settings  # noqa: E402
 from scripts.termin import print_upcoming  # noqa: E402
@@ -24,12 +26,12 @@ def split(text):
     return [part.strip() for part in text.split(";") if part.strip()]
 
 
-def print_weak_points(entries, now, subject=None, label="", title="Offene Schwächen"):
+def print_weak_points(entries, now, subject=None, label=""):
     points = chats.open_weak_points(entries, subject)
     if not points:
-        print(f"{title}{label}: keine")
+        print(f"Offene Schwächen{label}: keine")
         return
-    print(f"{title}{label} (älteste zuerst):")
+    print(f"Offene Schwächen{label} (älteste zuerst):")
     for point in points[:10]:
         age = (now - point["at"]).days
         print(f"- {point['point']} ({point['topic']}, vor {age} Tagen)")
@@ -215,6 +217,90 @@ def review_start(reviews, today, weekday):
     return day - dt.timedelta(days=day.weekday())
 
 
+def week_view(config, data_dir, today):
+    """This and the next week, day by day, from the same rules as the checklist (see weekplan.WeekView)."""
+    try:
+        with open(os.path.join(data_dir, "state.json"), encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {}
+    rollover = config["day_rollover_hour"]
+    state = {**state, "day": today.isoformat()}
+    plan = weekplan.read(os.path.join(data_dir, "wochenplan.json"))
+
+    def made(task):
+        if task["kind"] == "chat":
+            sessions = chats.read_sessions(os.path.join(data_dir, f"{task['id']}.jsonl"), rollover)
+            return {session["day"] for session in sessions if session["score"] >= task["settings"]["min_score"]}
+        return {dt.date.fromisoformat(day) for day in state.get("completed", {}).get(task["id"], [])}
+
+    plans = todos.read(os.path.join(data_dir, "wochenreview.jsonl"), rollover)
+    return weekplan.WeekView(config, plan, state, plans, lambda day: build_tasks(config, day, plan), made).weeks()
+
+
+ITEM_STATE = {"done": " (erledigt)", "joker": " (Joker)", "open": " (offen geblieben)"}
+
+
+def print_plan(config, data_dir, today):
+    for label, week in zip(("diese Woche", "nächste Woche"), week_view(config, data_dir, today)):
+        print(f"== Wochenplan, {label}")
+        for day in week["days"]:
+            date = dt.date.fromisoformat(day["day"])
+            items = [item["title"] + ITEM_STATE.get(item["state"], "") for item in day["items"]]
+            parts = ([day["free"].capitalize()] if day["free"] else []) + (["; ".join(items)] if items else [])
+            print(f"- {history.WEEKDAYS[date.weekday()]} {day['day']}: {', '.join(parts) or ('nur Tägliches' if day['known'] else 'keine Aufzeichnung')}")
+        print(f"- jeden Tag: {', '.join(week['daily'])}")
+    ids = {task["id"]: task["title"] for n in range(14)
+           for task in build_tasks(config, weekplan.monday_of(today) + dt.timedelta(days=n))
+           if "weekdays" in task or "fixed_days" in task}
+    print("Umplanen (nur auf Wunsch): wochenreview plan --task <ID> --days di,fr. IDs: "
+          + ", ".join(f"{task_id} ({title})" for task_id, title in ids.items()))
+
+
+def print_todos(plans):
+    open_plans = todos.open_ones(plans)
+    if not open_plans:
+        print("Offene Vorhaben aus früheren Reviews: keine")
+        return
+    print("Offene Vorhaben aus früheren Reviews (älteste zuerst, Text in Anführungszeichen):")
+    for todo in open_plans:
+        due = f"Pflicht am {history.WEEKDAYS[todo['due'].weekday()]} {todo['due'].isoformat()}" if todo["due"] else "ohne Tag, nur Erinnerung"
+        print(f"- „{todo['text']}“ ({due}, eingetragen am {todo['since'].isoformat()})")
+
+
+def plan_week(config, path, task_id, names, week, today):
+    """Plans the days of one week for a task with fixed days: next week on a Sunday, else this one, or the week given."""
+    if week is None:
+        week = today + dt.timedelta(days=1) if today.weekday() == 6 else today
+    task = next((task for n in range(7) for task in build_tasks(config, weekplan.monday_of(week) + dt.timedelta(days=n))
+                 if task["id"] == task_id and ("weekdays" in task or "fixed_days" in task)), None)
+    if not task:
+        raise ValueError(f"{task_id} hat in der Woche ab {weekplan.monday_of(week).isoformat()} keine festen Tage")
+    usual = task.get("fixed_days", task.get("weekdays"))
+    holidays = weekplan.lost_days(config, task, {"day": today.isoformat()})
+    for n, name in enumerate(chats.WEEKDAY_NAMES):
+        if name in names and n not in usual and weekplan.monday_of(week) + dt.timedelta(days=n) in holidays:
+            raise ValueError(f"{history.WEEKDAYS[n]} ist ein Feiertag, dort ist {task['title']} frei. Nimm einen anderen Tag")
+    return weekplan.write(path, task_id, usual, week, names, today)
+
+
+def change_plan(config, data_dir, args, now):
+    """The command plan: a task on other days for one week, or one plan from the Wochenreview on another day."""
+    today = checks.logical_date(now, config["day_rollover_hour"])
+    if args.todo:
+        if not args.to:
+            raise ValueError("Auf welchen Tag? --to JJJJ-MM-TT")
+        text = todos.move(os.path.join(data_dir, "wochenreview.jsonl"), now, config["day_rollover_hour"], args.todo, args.to)
+        print(f"Verschoben: {text}")
+    elif args.task and args.days is not None:
+        names = [name.strip().lower() for name in args.days.split(",") if name.strip()]
+        days = plan_week(config, os.path.join(data_dir, "wochenplan.json"), args.task, names, args.week, today)
+        print(f"Eingetragen: {args.task} an {', '.join(history.WEEKDAYS[n] for n in days) or 'keinem Tag'}. "
+              "Heute und vergangene Tage bleiben, wie sie waren.")
+    else:
+        raise ValueError("Gib --task und --days an, oder --todo und --to")
+
+
 def print_week(config, today, monday):
     """What the week held: the checklist per day, the notes, the chats, and the context file."""
     data = os.path.join(ROOT, "data")
@@ -246,6 +332,8 @@ def print_week(config, today, monday):
     titles = {}
     for back in range(history.PATTERN_DAYS, -1, -1):  # A task may belong to an earlier phase only.
         titles.update({task["id"]: task["title"] for task in build_tasks(config, today - dt.timedelta(days=back))})
+    titles.update({todo["id"]: f"Vorhaben „{todo['text']}“"
+                   for todo in todos.read(os.path.join(data, "wochenreview.jsonl"), config["day_rollover_hour"])})
     for day, entry in sorted(days.items()):
         if in_week(day):
             print(day_line(day, entry, titles, reasons))
@@ -287,6 +375,13 @@ def main():
     log.add_argument("--level", default="", help="Sprachniveau, nur sprachchat (z. B. B1 oder HSK3)")
     log.add_argument("--concepts", default="",
                      help="nur lernchat: Score je getestetem Konzept, etwa \"K07 Box-Muller=1;K08 CVT=0.5\"")
+    plan = commands.add_parser("plan", help="nur wochenreview: eine Aufgabe für eine Woche auf andere Tage legen")
+    plan.add_argument("--task", help="ID der Aufgabe, etwa paper")
+    plan.add_argument("--days", help="etwa di,fr; leer (\"\") für keinen Tag")
+    plan.add_argument("--week", type=dt.date.fromisoformat,
+                      help="ein Tag der Woche, etwa 2027-01-25; sonntags sonst die nächste, sonst die laufende")
+    plan.add_argument("--todo", help="statt --task: ein offenes Vorhaben, wortgleich wie in status")
+    plan.add_argument("--to", type=dt.date.fromisoformat, help="der neue Tag des Vorhabens, etwa 2027-01-10")
     args = parser.parse_args()
 
     with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as file:
@@ -299,6 +394,14 @@ def main():
         sys.exit(f"Der {spec['title']} ist gerade pausiert oder in dieser Phase abgeschaltet.")
     path = os.path.join(ROOT, "data", f"{args.chat}.jsonl")
     languages = settings.get("languages", {})
+
+    data = os.path.join(ROOT, "data")
+    if args.command == "plan":
+        if args.chat != "wochenreview":
+            sys.exit("Den Wochenplan änderst du im Wochenreview: wochenreview plan")
+        change_plan(config, data, args, dt.datetime.now())
+        print_plan(config, data, checks.logical_date(dt.datetime.now(), rollover))
+        return
 
     if args.command == "log":
         if languages and args.subject not in languages:
@@ -332,7 +435,9 @@ def main():
         reviews = [entry for entry in entries if entry["mode"] == "review"]
         if reviews:
             print(f"Letztes Review: {reviews[-1]['at'].date().isoformat()}, {reviews[-1]['topic']}")
-        print_weak_points(entries, now, title="Offene Vorhaben aus früheren Reviews")
+        print_todos(todos.read(path, rollover))
+        print()
+        print_plan(config, data, today)
         print()
         print_week(config, today, review_start(reviews, today, settings.get("weekday")))
     elif languages:

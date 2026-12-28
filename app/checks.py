@@ -124,15 +124,14 @@ def parse_leetcode(payload, start, per_week=None, days_left=None):
     if submissions is None:
         raise ValueError("LeetCode kennt diesen Benutzernamen nicht")
     today = [s["title"] for s in submissions if int(s["timestamp"]) >= start.timestamp()]
-    if per_week is None:
-        if today:
-            return {"done": True, "detail": f"Gelöst: {today[0]}", "error": None}
-        return {"done": False, "detail": "Heute noch keine akzeptierte Lösung", "error": None}
     # The week starts on Monday at the rollover hour, like the joker week.
     day = start.date()
     monday = start - dt.timedelta(days=day.weekday())
     days = {logical_date(dt.datetime.fromtimestamp(int(s["timestamp"])), start.hour)
             for s in submissions if int(s["timestamp"]) >= monday.timestamp()}
+    if per_week is None:
+        detail = f"Gelöst: {today[0]}" if today else "Heute noch keine akzeptierte Lösung"
+        return {"done": bool(today), "detail": detail, "error": None, "made": sorted(day.isoformat() for day in days)}
     count = f"{len(days)}/{per_week} diese Woche"
     if today:
         return {"done": True, "detail": f"Gelöst: {today[0]} ({count})", "error": None}
@@ -144,13 +143,14 @@ def parse_leetcode(payload, start, per_week=None, days_left=None):
     return {"done": False, "detail": f"{count}: heute ist eine Aufgabe dran", "error": None}
 
 
-def parse_github(events, start, ignore=()):
+def parse_github(events, start, ignore=(), only=()):
     """A push, or a pull request opened or merged, since the day start; repos in `ignore` (owner/name) do not count.
+    With `only`, no other repo does.
 
     Branches pushed by an app (a Claude cloud session) and merges on github.com leave no PushEvent of the user,
     so their pull requests count as well."""
     for event in events:
-        if event["repo"]["name"] in ignore:
+        if event["repo"]["name"] in ignore or (only and event["repo"]["name"] not in only):
             continue
         created = dt.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00"))
         if created.timestamp() < start.timestamp():
@@ -188,7 +188,7 @@ def github_token(refresh=False):
     return _github_token["value"]
 
 
-def check_github(username, start, ignore=(), token_source=github_token):
+def check_github(username, start, ignore=(), only=(), token_source=github_token):
     """With a login of this user GitHub also lists pushes to private repositories, otherwise only public ones."""
     token = token_source()
     for attempt in range(2):
@@ -200,7 +200,7 @@ def check_github(username, start, ignore=(), token_source=github_token):
                                          headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
-                return parse_github(json.load(response), start, ignore)
+                return parse_github(json.load(response), start, ignore, only)
         except urllib.error.HTTPError as error:
             # A login that expired or was revoked: read it once more, then fall back to public pushes.
             if error.code != 401 or attempt:

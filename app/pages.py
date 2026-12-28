@@ -1,6 +1,6 @@
 """The pages beside the checklist: reading path, deadlines, the week's plans and AI news.
 
-None of it locks anything. The checklist shows the next deadlines, the open plans and the news headlines in its
+None of it locks anything, except a plan on its day: the service puts it on the checklist (see todos). The checklist shows the next deadlines, the open plans and the news headlines in its
 side column; each page lives in extension/ and talks to the routes in server.py.
 """
 import datetime as dt
@@ -9,15 +9,13 @@ import os
 import re
 import threading
 
-from . import checks
-from .chats import NOT_A_SESSION, log_entry, open_weak_points, read_entries
+from . import checks, todos
 
 REVIEW_RATINGS = ("sitzt", "teilweise", "vergessen")
 TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "reise": "Reise",
                 "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
 NEWS_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 NEWS_MAX_BYTES = 200_000
-TODO_SUBJECT = "woche"
 TODO_MIN_CHARS = 3
 TODO_MAX_CHARS = 200
 SIDE_TERMINE = 4
@@ -70,7 +68,7 @@ class Pages:
     def side(self):
         """What the checklist shows beside the tasks. A broken file empties its panel instead of the checklist."""
         result = {}
-        for key, load in (("termine", self.upcoming_termine), ("todos", self.todos), ("news", self.news_teaser),
+        for key, load in (("termine", self.upcoming_termine), ("todos", self.later_todos), ("news", self.news_teaser),
                           ("papers_due", self.papers_due),
                           ("termine_sync", lambda: self.sync.side() if self.sync else None)):
             try:
@@ -269,15 +267,16 @@ class Pages:
 
     def todos(self):
         """Plans from the Wochenreview that no later entry marked as done, oldest first."""
-        points = open_weak_points(read_entries(self.todo_path), TODO_SUBJECT)
-        return [{"text": point["point"], "since": point["at"].date().isoformat()} for point in points]
+        return [{"text": todo["text"], "since": todo["since"].isoformat(), "due": todo["due"].isoformat() if todo["due"] else None}
+                for todo in todos.open_ones(todos.read(self.todo_path, self.rollover))]
 
-    def _log_todo(self, weak=(), fixed=()):
-        entry = log_entry(self.now(), TODO_SUBJECT, NOT_A_SESSION, "Checkliste", 1, weak, fixed)
-        with self.lock:
-            os.makedirs(os.path.dirname(self.todo_path), exist_ok=True)
-            with open(self.todo_path, "a", encoding="utf-8") as file:
-                file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    def later_todos(self):
+        """The plans beside the checklist: those due by today are on it."""
+        today = self._day()
+        return [todo for todo in self.todos() if not todo["due"] or todo["due"] > today]
+
+    def _log_todo(self, **plans):
+        todos.log(self.todo_path, self.now(), **plans)
         return {"todos": self.todos()}
 
     def add_todo(self, text):
@@ -287,13 +286,13 @@ class Pages:
             raise ValueError(f"Ein Vorhaben braucht {TODO_MIN_CHARS} bis {TODO_MAX_CHARS} Zeichen")
         if any(todo["text"].lower() == text.lower() for todo in self.todos()):
             raise ValueError("Das steht schon auf der Liste")
-        return self._log_todo(weak=[text])
+        return self._log_todo(new=[text])
 
     def finish_todo(self, text):
         text = _clean(text)
         if not any(todo["text"].lower() == text.lower() for todo in self.todos()):
             raise ValueError("Dieses Vorhaben ist nicht mehr offen")
-        return self._log_todo(fixed=[text])
+        return self._log_todo(done=[text])
 
     # --- AI news --------------------------------------------------------------------------------
 

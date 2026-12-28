@@ -209,6 +209,10 @@ site links and the theme switch. Circles for checks and calendar days.
   exponential ease-out over 1.1s; empty segments fade out so no cap dots remain.
 - **Task row:** icon chip, title and detail, optional timer, check circle. Expanded content (hints, link, actions, joker
   and note forms) aligns with the title on wide screens and spans the row on phones.
+- **Free today:** weekly tasks that are not due sit in a second list under a small heading ("Heute frei"), so the first list
+  is exactly what the day asks for.
+- **Week plan:** first panel of the side column, one hairline row a day with date and items as plain text. Today is set off
+  by weight only; past items carry a short word (erledigt, Joker, offen geblieben). A text button switches to next week.
 - **Check:** 26px circle with a 1.75px inset ring; done fills with the tint and pops once; excused (joker) fills with
   35% tint.
 - **History panel:** three stats (Serie, Rekord, Woche), a week footnote, then the month calendar with completion as

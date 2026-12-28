@@ -39,16 +39,16 @@ Abschalten: `powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1`
 
 | Aufgabe | Bedingung |
 | --- | --- |
-| Anki | 120 beantwortete Karten oder 20 Minuten Lernzeit, was zuerst erreicht ist |
-| LeetCode | An 2 Tagen pro Woche eine akzeptierte Lösung (`leetcode.per_week`); Pflicht erst, wenn die übrigen Tage gerade noch reichen. Ohne `per_week` jeden Tag |
+| Anki | 15 Minuten Lernzeit im HSK-Deck (Chinesisch) |
+| LeetCode | Freitags und sonntags eine akzeptierte Lösung (`leetcode.weekdays`). Ohne `per_week` jeden Tag |
 | Lesen | 20-Minuten-Timer, dann Buch, Seite und ein Satz dazu (mindestens 20 Zeichen). Die Seite muss höher sein als beim letzten Mal in diesem Buch, und Claude prüft die Notiz (siehe „Nachweise“) |
-| Projekt | An 3 Tagen pro Woche ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, auch in private Repos und in `productivity_lock`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
-| Paper | An 3 Tagen pro Woche 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Claude prüft die Notiz. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
-| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind, mit ihrer Nummer (`K07`) oder der Vorlesung (`VL04`). Danach fragt der Lernchat, und Claude prüft die Notiz. Vom 5. bis 17. 1. 2027 nicht, ab 18. 1. montags bis donnerstags 1 Stunde (siehe „Phasen“) |
+| Projekt | Freitags und samstags ein Push oder ein geöffneter bzw. gemergter Pull Request auf GitHub, nur in den Repos unter `repos`, etwa `pokerschule`. Zeigt jeden Tag eine Idee, woran du arbeiten könntest |
+| Paper | Dienstags und samstags 30-Minuten-Timer und danach, welches Paper und was du mitnimmst. Claude prüft die Notiz. Der Link führt zur [Paper-Roadmap](https://claude.ai/artifact/E7zDBsCMaS1izV2aNCLcsV) |
+| Selbststudium | Ab 14. 12. montags bis freitags (nicht an Feiertagen) 2-Stunden-Timer und danach, welche Konzepte sitzen und welche offen sind, mit ihrer Nummer (`K07`) oder der Vorlesung (`VL04`). Danach fragt der Lernchat, und Claude prüft die Notiz. Vom 29. 12. bis 17. 1. 2027 nicht, ab 18. 1. montags und dienstags (siehe „Phasen“ und „Wochenplan“) |
 | Wochenreview | `/wochenreview` am Sonntag (`wochenreview.weekday`). Verpasst, bleibt es Pflicht, bis du es nachholst. Sonst steht es nicht auf der Liste |
 
-**Wochenaufgaben** sind an den frühen Tagen der Woche „Heute frei“ und werden erst Pflicht, wenn die übrigen Tage bis
-Sonntag gerade noch für das Wochenziel reichen. Bei 2 pro Woche und noch nichts erledigt also ab Samstag. Eine freie
+**Wochenaufgaben** sind an ihren festen Tagen Pflicht und sonst „Heute frei“, siehe „Wochenplan“. Eine Wochenaufgabe ohne
+feste Tage wird erst Pflicht, wenn die übrigen Tage bis Sonntag gerade noch für das Wochenziel reichen. Eine freie
 Aufgabe bekommt keinen Haken (der Kreis ist gestrichelt), sperrt aber auch nicht und zählt nicht in „x von n“ mit. Du
 kannst sie trotzdem jederzeit machen, auch öfter als das Wochenziel: Timer, Idee und Link bleiben sichtbar, und jeder
 Tag zählt mit, etwa 4/3. Erst dann ist sie für heute abgehakt. Ist das Ziel erreicht, steht sie bis Montag 1 Uhr auf
@@ -57,8 +57,9 @@ Tag zählt mit, etwa 4/3. Erst dann ist sie für heute abgehakt. Ist das Ziel er
 Es müssen alle Aufgaben erledigt sein, damit alles frei ist. YouTube geht schon früher auf, siehe „Stufen“. Für schlechte
 Tage gibt es Joker, für echte Ausnahmen „Krank oder auf Reise“.
 
-Bei Anki zählen nur die Decks unter `Sprachen` und `Essential Spanish Vocabulary Top 5000`. `Sampling Methods for ML`
-zählt bis nach dem Erasmus-Semester nicht mit, die Prüfung ist verschoben. `Archiv`, `Master` und `Poker` zählen nicht und blockieren auch nicht. Jede Antwort zählt, auch bei derselben Karte; Antworten unter einer Sekunde zählen nicht als Karte.
+Bei Anki zählt nur das HSK-Deck, bei Anki Norwegisch die norwegischen Decks. Alle anderen Decks zählen nicht und blockieren
+auch nicht. Gezählt wird die Lernzeit in Anki. Hat ein Ziel Karten (`cards`), zählt jede Antwort, auch bei derselben Karte;
+Antworten unter einer Sekunde zählen nicht als Karte.
 Alle Werte stehen in `config.json`. Nach einer Änderung muss der Dienst neu starten. Welche Aufgaben an einem Tag gelten,
 kann sich nach Datum ändern, siehe „Phasen“.
 
@@ -161,19 +162,25 @@ Weitere Pflichtaufgaben trägst du in `config.json` unter `custom_tasks` ein:
 
 Jede eigene Aufgabe kann außerdem haben:
 
-- `per_week`: Wochenziel statt täglich (1 bis 7), wie oben bei den Wochenaufgaben beschrieben. Gemerkt werden die Tage
+- `per_week`: Wochenziel statt täglich (1 bis 7), wie oben bei den Wochenaufgaben beschrieben. Mit `weekdays` dazu sind es
+  feste Tage, etwa `"per_week": 2, "weekdays": ["di", "sa"]`; beide Zahlen müssen passen. Das geht auch bei `leetcode` und
+  den Chats. Gemerkt werden die Tage
   in `data/state.json` unter `completed`.
-- `weekdays`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`).
+- `weekdays` ohne `per_week`: nur an diesen Tagen auf der Liste, etwa `["sa", "so"]` (`mo`, `di`, `mi`, `do`, `fr`, `sa`, `so`). Für eine
+  einzelne Woche lassen sich andere Tage festlegen, siehe „Wochenplan“.
 - `skip_holidays`: `true` nimmt die Aufgabe an den Tagen unter `holidays` von der Liste. `holidays` steht oben in
   `config.json` als Liste von Daten wie `"2026-12-25"`. Eingetragen sind die bundesweiten Feiertage in Deutschland bis
   Neujahr, danach die norwegischen, weil das Semester in Kongsberg ist.
   Dazu kommen Heiligabend und Silvester.
 - `holiday_tasks` steht ebenfalls oben in `config.json` und nennt die IDs der Aufgaben, die an `holidays` sperren, hier
-  `anki`, `anki_no`, `anki_zh` und `pimsleur`. Alle anderen sind dann „Heute frei“: Du kannst sie machen, und sie zählen
+  `anki`, `anki_no` und `pimsleur`. Alle anderen sind dann „Heute frei“: Du kannst sie machen, und sie zählen
   fürs Wochenziel, aber sie sperren nicht. Ohne `holiday_tasks` sperren an Feiertagen alle Aufgaben ohne `skip_holidays`.
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
-- nur `github`: `ignore_repos`, Repositories wie `"DanielD0304/productivity_lock"`, deren Pushes nicht zählen.
+- nur `github`: `repos`, die einzigen Repositories, die zählen, etwa `["DanielD0304/pokerschule"]`. Oder umgekehrt
+  `ignore_repos`: Repositories, deren Pushes nicht zählen.
+- nur `timer`: `"skip_timer": true` zeigt neben dem Timer den Knopf „Erledigt“, der gleich zur Notiz führt. So lässt
+  sich Pimsleur eintragen, wenn du die Lektion unterwegs in der App gehört hast. Es zählt dann allein die Lektionsnummer.
 
 Bei `check`, `timer` und `browser_time` gelten für die Notiz `prompt` (die Frage), `min_note_chars` und optional
 `note_pattern`: ein regulärer Ausdruck, den die Notiz enthalten muss, etwa `"\\d+"` für eine Lektionsnummer. Passt sie
@@ -209,18 +216,54 @@ Jede Phase steht für sich und baut auf den Aufgaben ohne Phase auf, nicht auf d
 - `override`: Werte einzelner Aufgaben ändern, etwa `{"reading": {"minutes": 30}}` oder `{"anki": {"cards": 100}}`.
   `id` und `type` lassen sich nicht ändern.
 
-Eingetragen sind vier Phasen:
+Eingetragen sind fünf Phasen:
 
 | Ab | Phase | Zusätzlich oder geändert | Weg |
 | --- | --- | --- | --- |
 | 7. 12. 2026 | Intensiv | Anki Norwegisch (30 Karten oder 25 Min), Pimsleur (30-Min-Timer, dann Lektionsnummer) | Sprachchat, Lernchat, Selbststudium |
 | 14. 12. 2026 | Intensiv mit Lernchat | wie Intensiv, dazu wieder Lernchat und Selbststudium | Sprachchat |
-| 5. 1. 2027 | Ankommen (Umzug und erste Intensivwoche) | Anki Norwegisch (15 Min). Sprachchat nur noch Norwegisch, 2 pro Woche | Lernchat, Selbststudium, LeetCode, Projekt, Paper |
-| 18. 1. 2027 | Semester | Anki Norwegisch (15 Min), Pimsleur, Anki Chinesisch (HSK-Deck, 10 Min), HelloChinese (15-Min-Timer, dann Lektionsnummer, 3 pro Woche). Selbststudium 1 Stunde, montags bis donnerstags, für die Kurse in Kongsberg. Sprachchat Norwegisch 3, Projekt 2, Paper 2 pro Woche | Lernchat |
+| 29. 12. 2026 | Packen | Anki Norwegisch (30 Min), Pimsleur mit dem Knopf „Erledigt“ | Sprachchat, Lernchat, Selbststudium |
+| 5. 1. 2027 | Ankommen (Umzug und erste Intensivwoche) | Anki Norwegisch (20 Min), Pimsleur. Sprachchat nur noch Norwegisch, 2 pro Woche | Lernchat, Selbststudium |
+| 18. 1. 2027 | Semester | Anki Norwegisch (20 Min), Pimsleur. Sprachchat Norwegisch 2 pro Woche. Selbststudium 2 Stunden für die Kurse in Kongsberg, montags und dienstags | Lernchat |
 
-Anki und Lesen laufen in allen Phasen unverändert weiter. Ab 18. 1. zählt das HSK-Deck für Anki Chinesisch und nicht mehr für Anki. Der Verlauf speichert pro Tag, wie viele
+Anki (ab 29. 12. „Anki Chinesisch“), Lesen, LeetCode, Projekt und Paper laufen in allen Phasen weiter. Anki Norwegisch zählt ab
+29. 12. auch die norwegischen Decks unter `Sprachen`. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Die Joker der Woche gelten über
 einen Phasenwechsel hinweg, und die letzte Lektion bleibt gemerkt, solange die Aufgabe ihre ID behält. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
+
+## Wochenplan
+
+Jede Wochenaufgabe hat feste Tage, die in jeder Phase gleich bleiben. Mittwoch und Donnerstag bleiben frei:
+
+| Tag | Neben den täglichen Aufgaben |
+|---|---|
+| Montag | Selbststudium (ab 18. 1.) |
+| Dienstag | Selbststudium (ab 18. 1.), Paper |
+| Mittwoch, Donnerstag | nichts |
+| Freitag | LeetCode, Projekt, Sprachchat (ab 5. 1.) |
+| Samstag | Projekt, Paper |
+| Sonntag | LeetCode, Sprachchat (ab 5. 1.), Wochenreview |
+
+An ihrem Tag ist die Aufgabe Pflicht. An den anderen Tagen steht sie unter „Heute frei“ und lässt sich vorarbeiten, dann
+entfällt der nächste feste Tag. Ein verpasster Tag kommt am Ende der Woche zurück, sobald die übrigen Tage gerade noch
+reichen, also nie gleich am Tag danach. Fällt ein fester Tag auf einen Feiertag oder in eine Reise, entfällt er. Selbststudium
+wird nicht nachgeholt. Die Checkliste zeigt den Plan für diese und die nächste Woche.
+
+**Vorhaben mit Datum** stehen an ihrem Tag als Pflicht auf der Checkliste und bleiben dort, bis du sie abhakst, etwa „Umzug:
+Rest packen bis So 3.1.“ Der Tag steht im Text, nach „am“, „bis“, „zum“ oder einem Wochentag oder ganz am Anfang. Ein Vorhaben
+ohne Datum erinnert nur. Es gilt auch an Feiertagen, denn den Tag hast du selbst gewählt.
+
+Umbauen geht im Wochenreview, wenn du es ansprichst. Claude trägt es für diese eine Woche ein:
+
+```
+python scripts/chat.py wochenreview plan --task paper --days mo,sa
+python scripts/chat.py wochenreview plan --todo "Umzug: Rest packen bis So 3.1." --to 2027-01-04
+```
+
+`--days` nennt alle Tage der Aufgabe in der Woche. Sonntags gilt das für die nächste Woche, sonst für die laufende, oder für
+die Woche eines Tages in `--week 2027-01-25`. Heute und vergangene Tage ändern sich nie, dafür ist der Joker da. Die
+Änderungen stehen in `data/wochenplan.json`, danach gelten wieder die festen Tage. Ein Neustart ist nicht nötig. Für immer
+änderst du einen Tag unter `weekdays` in `config.json`.
 
 ## Lernzeit im Browser
 
@@ -284,12 +327,11 @@ Einstellungen in `config.json` unter `lernchat`, `sprachchat` und `wochenreview`
 
 Pausieren: `"paused": true` beim Chat eintragen und den Dienst neu starten.
 
-Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat": {"per_week": 3, "languages": {"no":
-"Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat Norwegisch für den Alltag, erst zweimal,
-ab 18. 1. dreimal pro Woche. Englisch, Spanisch und Chinesisch laufen dann über Anki weiter (Chinesisch ab 18. 1.
-auch über HelloChinese). `scripts/chat.py` liest dieselbe Phase wie die Checkliste.
+Eine Phase kann Wochenziel und Sprachen ändern, etwa `"override": {"sprachchat": {"per_week": 2, "languages": {"no":
+"Norwegisch"}}}`. So läuft es ab 5. 1. 2027: In Norwegen übt der Sprachchat Norwegisch für den Alltag, zweimal
+pro Woche. Chinesisch läuft dann über Anki weiter. `scripts/chat.py` liest dieselbe Phase wie die Checkliste.
 
-- **Wochenreview** (`/wochenreview`): Rückblick auf die Woche und 3 bis 5 Vorhaben für die nächste. Claude liest dazu
+- **Wochenreview** (`/wochenreview`): Rückblick auf die Woche und 3 bis 5 Vorhaben für die nächste, jedes mit einem Tag. Claude liest dazu
   die Checkliste der Woche mit Uhrzeiten, offenen Aufgaben und Joker-Begründungen, die Muster der letzten 4 Wochen (wann
   du was meist machst und was an welchem Wochentag liegen bleibt), deine Notizen, die Chats und `data/kontext.md`. In diese Datei schreibst du, was gerade
   ansteht (Uni, Projekte, Termine, Ziele). Claude legt sie beim ersten Review an und hält sie mit dir aktuell. Die
@@ -357,7 +399,8 @@ gelöscht. Fällt eine Quelle aus, bleiben ihre Termine stehen. Die Termine-Seit
 erfolgreichen Abgleich, die Checkliste einen Hinweis. Stand und Vorschläge liegen in `data/termine_sync.json`, Fehler
 auch in `data/lock.log`, ohne Adressen oder Passwörter.
 
-Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenreview. Abhaken und Ergänzen schreibt in
+Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenreview. An ihrem Tag stehen sie in der
+Aufgabenliste, siehe „Wochenplan“. Abhaken und Ergänzen schreibt in
 `data/wochenreview.jsonl` (Modus `todo`); das zählt nicht als Review, und `/wochenreview` sieht die Änderungen.
 
 ## Verlauf und Tray-Symbol
@@ -446,8 +489,8 @@ Die Sperre ist eine Hürde, keine Festung. Sie lässt sich umgehen, indem du die
 Browser oder das Handy nutzt oder `data/state.json` bearbeitest. Die LeetCode-Prüfung nutzt eine inoffizielle
 öffentliche Schnittstelle. Fällt sie aus, bleibt die Sperre aktiv.
 
-- **Pimsleur, HelloChinese und Lesen bleiben Selbstnachweise.** Der Dienst sieht, dass der Timer abgelaufen ist und die
-  Zahl nicht zurückgeht, nicht ob du zugehört oder gelesen hast. Claude erkennt eine Notiz ohne Inhalt, aber keine
+- **Pimsleur und Lesen bleiben Selbstnachweise.** Der Dienst sieht, dass der Timer abgelaufen ist (bei Pimsleur nur, wenn du
+  ihn nutzt) und die Zahl nicht zurückgeht, nicht ob du zugehört oder gelesen hast. Claude erkennt eine Notiz ohne Inhalt, aber keine
   erfundene. Beim Selbststudium fällt es im Lernchat auf.
 - **Krank und Reise beruhen auf deinem Wort.** Die Wartezeit und die Grenzen verhindern nur, dass es zur Gewohnheit wird.
 - **Die Zeitzone zählt.** Nachtruhe und Tageswechsel gehen am PC und am Handy nach der eigenen Uhr des Geräts.
