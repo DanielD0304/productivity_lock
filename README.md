@@ -178,7 +178,9 @@ Jede eigene Aufgabe kann außerdem haben:
 - `suggestions`: Liste von Ideen. Jeden Tag steht eine andere als „Idee für heute“ an der Aufgabe.
 - `link` und `link_text`: ein Link an der Aufgabe, auch bei `github`.
 - nur `github`: `repos`, die einzigen Repositories, die zählen, etwa `["DanielD0304/pokerschule"]`. Oder umgekehrt
-  `ignore_repos`: Repositories, deren Pushes nicht zählen.
+  `ignore_repos`: Repositories, deren Pushes nicht zählen. Private Repositories stehen nicht in `config.json`, sondern in
+  `data/privat.json`, das nicht in git liegt. Ihre `repos` und `suggestions` kommen beim Start zu denen der Aufgabe dazu:
+  `{"projekt": {"repos": ["DanielD0304/geheim"], "suggestions": ["geheim: den nächsten Schritt angehen"]}}`
 - nur `timer`: `"skip_timer": true` zeigt neben dem Timer den Knopf „Erledigt“, der gleich zur Notiz führt. So lässt
   sich Pimsleur eintragen, wenn du die Lektion unterwegs in der App gehört hast. Es zählt dann allein die Lektionsnummer.
 

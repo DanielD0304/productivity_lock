@@ -12,6 +12,7 @@ from app.enforcer import Enforcer, run_loop
 from app.chats import CHATS, DesktopLauncher, Launcher
 from app.pages import Pages
 from app.phone import serve_phone
+from app.private import add_private
 from app.server import BASE_URL, LockServer
 from app.termin_sync import TerminSync
 from app.service import LockService
@@ -39,7 +40,7 @@ def main():
     faulthandler.enable(open(os.path.join(args.data_dir, "crash.log"), "a", encoding="utf-8"))
     atexit.register(logging.info, "Beendet")
     with open(args.config, encoding="utf-8") as file:
-        config = json.load(file)
+        config = add_private(json.load(file), args.data_dir)
 
     service = LockService(config, args.data_dir)
     pages = Pages(config, ROOT, args.data_dir)
