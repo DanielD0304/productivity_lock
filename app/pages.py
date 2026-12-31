@@ -5,13 +5,15 @@ side column; each page lives in extension/ and talks to the routes in server.py.
 """
 import datetime as dt
 import json
+import logging
 import os
 import re
 import threading
 
 from . import checks, dayplan, todos
+from .note_check import REVIEW_RATINGS, PaperChecker
+from .rules import ConfirmNeeded
 
-REVIEW_RATINGS = ("sitzt", "teilweise", "vergessen")
 TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "vorlesung": "Vorlesung", "sport": "Sport",
                 "arbeit": "Arbeit", "reise": "Reise", "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
 NEWS_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
@@ -19,6 +21,8 @@ NEWS_MAX_BYTES = 200_000
 TODO_MIN_CHARS = 3
 TODO_MAX_CHARS = 200
 SIDE_TERMINE = 4
+# After this many different refused core statements of a paper the user may insist, in case Claude is wrong.
+REFUSALS_BEFORE_DISPUTE = 2
 
 
 def _load_json(path, default):
@@ -43,7 +47,7 @@ def _clean(text):
 
 
 class Pages:
-    def __init__(self, config, root, data_dir, now=dt.datetime.now):
+    def __init__(self, config, root, data_dir, now=dt.datetime.now, paper_check=None):
         settings = config.get("pages", {})
         resolve = lambda path: path if os.path.isabs(path) else os.path.join(root, path)  # noqa: E731
         self.rollover = config["day_rollover_hour"]
@@ -54,6 +58,10 @@ class Pages:
         self.min_summary_chars = settings.get("min_summary_chars", 60)
         self.min_takeaway_chars = settings.get("min_takeaway_chars", 0)
         self.min_recall_chars = settings.get("min_recall_chars", 60)
+        if paper_check is None and settings.get("paper_check"):
+            paper_check = PaperChecker(settings["paper_check"], config.get("claude_path"))
+        self.paper_check = paper_check
+        self.refused_summaries = {}  # Paper id -> {summary: reason}, so the same text is not asked twice.
         self.news_dir = resolve(settings.get("news_dir", os.path.join(data_dir, "news")))
         self.progress_path = os.path.join(data_dir, "papers_progress.json")
         self.termine_path = os.path.join(data_dir, "termine.json")
@@ -99,9 +107,12 @@ class Pages:
             default = paths[0]["id"]
         return {"paths": paths, "default": default}
 
-    @staticmethod
-    def _known(plan):
-        return {paper["id"] for path in plan["paths"] for paper in path["papers"]}
+    def _paper(self, paper_id):
+        for path in self._plan()["paths"]:
+            for paper in path["papers"]:
+                if paper["id"] == paper_id:
+                    return paper
+        raise ValueError("Unbekanntes Paper")
 
     def _next_review(self, entry):
         """Day the paper is due again, or None once every interval is passed.
@@ -133,6 +144,7 @@ class Pages:
                 "today": today,
                 "min_summary_chars": self.min_summary_chars,
                 "min_takeaway_chars": self.min_takeaway_chars,
+                "checks_summary": bool(self.paper_check),
                 "review": {"due": due, "next": schedule, "min_recall_chars": self.min_recall_chars,
                            "ratings": list(REVIEW_RATINGS)} if self.review_days else None,
             }
@@ -145,19 +157,52 @@ class Pages:
         today = self._day()
         return sum(1 for entry in progress.values() if (self._next_review(entry) or "9999") <= today)
 
-    def read_paper(self, paper_id, summary, takeaway):
-        """Marks a paper as read with notes in one's own words; later calls only edit the notes."""
+    def _check_summary(self, paper, summary, confirmed):
+        """Marks for the entry when Claude accepts the core statement; a ValueError with the reason when not.
+
+        Runs outside the lock, because an answer takes a few seconds. Nothing is locked behind the reading path, so
+        without Claude the paper is saved at once and marked as unchecked."""
+        refused = self.refused_summaries.setdefault(paper["id"], {})
+        reason = refused.get(summary.casefold())
+        if reason is None:
+            try:
+                accepted, reason = self.paper_check(paper, summary)
+            except Exception as error:
+                logging.warning("Kernaussage nicht geprüft (%s): %s", paper["id"], error)
+                return {"unchecked": True}
+            if accepted:
+                return {}
+            reason = refused[summary.casefold()] = reason or "Das trifft die Kernaussage noch nicht."
+        if len(refused) < REFUSALS_BEFORE_DISPUTE:
+            raise ValueError(reason)
+        if "dispute" in confirmed:
+            return {"disputed": reason}
+        raise ConfirmNeeded(reason, "dispute")
+
+    def read_paper(self, paper_id, summary, takeaway, confirmed=()):
+        """Marks a paper as read with notes in one's own words; later calls only edit the notes.
+
+        `confirmed` with "dispute" keeps a core statement Claude refused (see _check_summary)."""
         summary, takeaway = _clean(summary), _clean(takeaway)
-        if paper_id not in self._known(self._plan()):
-            raise ValueError("Unbekanntes Paper")
+        paper = self._paper(paper_id)
         if len(summary) < self.min_summary_chars:
             raise ValueError(f"Die Kernaussage braucht mindestens {self.min_summary_chars} Zeichen")
         if len(takeaway) < self.min_takeaway_chars:
             raise ValueError(f"Was du mitnimmst, braucht mindestens {self.min_takeaway_chars} Zeichen")
         with self.lock:
+            old = _load_json(self.progress_path, {}).get(paper_id, {})
+        # Editing only the takeaway asks nothing, unless the core statement is still unchecked.
+        ask = self.paper_check and (summary != old.get("summary") or old.get("unchecked"))
+        marks = self._check_summary(paper, summary, confirmed) if ask else None
+        with self.lock:
             progress = _load_json(self.progress_path, {})
             entry = progress.setdefault(paper_id, {"read_on": self._day()})
             entry.update({"summary": summary, "takeaway": takeaway})
+            if marks is not None:
+                entry.pop("unchecked", None)
+                entry.pop("disputed", None)
+                entry.update(marks)
+                self.refused_summaries.pop(paper_id, None)
             _save_json(self.progress_path, progress)
         return self.papers()
 
@@ -170,24 +215,41 @@ class Pages:
             _save_json(self.progress_path, progress)
         return self.papers()
 
-    def review_paper(self, paper_id, recall, rating):
-        """Records a recall from memory and how well it matched the old notes."""
+    def _due_entry(self, progress, paper_id):
+        entry = progress.get(paper_id)
+        if not entry:
+            raise ValueError("Dieses Paper ist noch nicht gelesen")
+        due = self._next_review(entry)
+        if not due or due > self._day():
+            raise ValueError("Dieses Paper ist heute nicht zum Wiederholen fällig")
+        return entry
+
+    def review_paper(self, paper_id, recall, rating=None):
+        """Records a recall from memory. Claude rates it by the paper itself; only without a check the user does.
+
+        Without an answer nothing is recorded and the paper stays due."""
         if not self.review_days:
             raise ValueError("Wiederholen ist abgeschaltet")
         recall = _clean(recall)
-        if rating not in REVIEW_RATINGS:
+        if not self.paper_check and rating not in REVIEW_RATINGS:
             raise ValueError("Ungültige Bewertung")
         with self.lock:
+            self._due_entry(_load_json(self.progress_path, {}), paper_id)
+        if len(recall) < self.min_recall_chars:
+            raise ValueError(f"Schreib mindestens {self.min_recall_chars} Zeichen aus dem Kopf")
+        review = {"on": self._day(), "recall": recall, "rating": rating}
+        if self.paper_check:
+            # Outside the lock, because an answer takes a few seconds.
+            paper = self._paper(paper_id)
+            try:
+                review["rating"], review["feedback"] = self.paper_check.review(paper, recall)
+            except Exception as error:
+                logging.warning("Wiederholung nicht bewertet (%s): %s", paper_id, error)
+                raise ValueError("Claude ist gerade nicht erreichbar. Das Paper bleibt fällig, versuch es später noch "
+                                 "einmal") from error
+        with self.lock:
             progress = _load_json(self.progress_path, {})
-            entry = progress.get(paper_id)
-            if not entry:
-                raise ValueError("Dieses Paper ist noch nicht gelesen")
-            due = self._next_review(entry)
-            if not due or due > self._day():
-                raise ValueError("Dieses Paper ist heute nicht zum Wiederholen fällig")
-            if len(recall) < self.min_recall_chars:
-                raise ValueError(f"Schreib mindestens {self.min_recall_chars} Zeichen aus dem Kopf")
-            entry.setdefault("reviews", []).append({"on": self._day(), "recall": recall, "rating": rating})
+            self._due_entry(progress, paper_id).setdefault("reviews", []).append(review)
             _save_json(self.progress_path, progress)
         return self.papers()
 

@@ -96,9 +96,14 @@
         </div>
 
         <div class="notes" id="p-notes" hidden>
+          <div id="p-feedback-box" role="status" hidden>
+            <h3 id="p-feedback-head"></h3>
+            <p id="p-feedback"></p>
+          </div>
           <h3 id="p-read-on"></h3>
           <h4>Kernaussage</h4>
           <p id="p-summary"></p>
+          <p class="meta" id="p-check" hidden></p>
           <h4 id="p-takeaway-head">Mitgenommen</h4>
           <p id="p-takeaway"></p>
           <p class="meta reviews" id="p-reviews" hidden></p>
@@ -142,8 +147,9 @@
             <p class="count" id="p-takeaway-count"></p>
           </div>
           <textarea id="p-takeaway-input" placeholder="Ein Gedanke für die Uni, ein Projekt oder dich …" aria-describedby="p-takeaway-count" rows="3" maxlength="3000"></textarea>
-          <p class="error" id="p-error" hidden></p>
+          <p class="error" id="p-error" role="alert" hidden></p>
           <button id="p-submit" type="submit">Als gelesen abhaken</button>
+          <button class="quiet" id="p-dispute" type="button" hidden>Trotzdem eintragen</button>
           <button class="quiet" id="p-cancel" type="button" hidden>Abbrechen</button>
         </form>
       </aside>

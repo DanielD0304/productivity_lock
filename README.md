@@ -391,6 +391,15 @@ Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und dre
 - **Lesepfad** (<http://127.0.0.1:47615/papers>): die Paper aus `papers.json`, ein Pfad pro Themengebiet, mit ←/→ oder
   Wischen zu wechseln. Ein Paper hakt man mit der Kernaussage in eigenen Worten ab. Nach 7, 30 und 90 Tagen
   (`pages.paper_review_days`) ist es zum Wiederholen aus dem Kopf fällig; die Checkliste zeigt das unter „Vorhaben“.
+  Beim Abhaken prüft Claude, ob die Kernaussage zum Paper passt, und sagt sonst, was fehlt, ohne die Lösung zu verraten.
+  Lehnt es auch eine zweite, geänderte Fassung ab, kannst du sie trotzdem eintragen. Ist Claude nicht erreichbar, wird sie
+  ungeprüft gespeichert und so markiert. An Claude gehen dabei Titel und Quelle des Papers und deine Kernaussage. Claude
+  liest das Paper nicht nach, sondern urteilt aus seinem Wissen; unbekannte Paper prüft es nur grob. Modell und Wartezeit
+  stehen unter `pages.paper_check`, ohne den Eintrag prüft niemand.
+  Beim Wiederholen bewertet Claude, ob du den Inhalt noch kannst (sitzt, teilweise, vergessen), und sagt, was fehlte. Es
+  vergleicht mit dem Paper, nicht mit deiner alten Notiz. Die Bewertung bestimmt den nächsten Termin: „sitzt“ rückt zum
+  nächsten Abstand vor, „teilweise“ wiederholt ihn, „vergessen“ fängt von vorn an. Ist Claude nicht erreichbar, bleibt das
+  Paper fällig. Ohne `pages.paper_check` vergleichst du selbst mit deiner Notiz.
   Die Datei wird bei jedem Aufruf neu gelesen. Der Lesestand liegt in `data/papers_progress.json`.
 - **Termine** (<http://127.0.0.1:47615/termine>): Fristen, Prüfungen, Treffen, Reisen, Geburtstage mit Countdown und
   Zeitstrahl über zwölf Wochen, dazu Vorlesungen, Sport und anderes, das jede Woche ist (siehe „Tagesplan“). Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer

@@ -35,6 +35,7 @@
   "pages": {
     "papers_file": "papers.json",
     "paper_review_days": [7, 30, 90],
+    "paper_check": { "model": "sonnet", "timeout_seconds": 60 },
     "min_summary_chars": 60,
     "news_dir": "data/news"
   },

@@ -177,7 +177,10 @@ class Handler(BaseHTTPRequestHandler):
         skip_route = TERMIN_SKIP_ROUTE.match(self.path)
         proposal_route = PROPOSAL_ROUTE.match(self.path)
         if paper_route and paper_route[2] == "read":
-            result = pages.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"))
+            confirmed = body.get("confirmed") or []
+            if not isinstance(confirmed, list):
+                raise ValueError("Ungültige Anfrage")
+            result = pages.read_paper(paper_route[1], body.get("summary"), body.get("takeaway"), confirmed)
         elif paper_route and paper_route[2] == "unread":
             result = pages.unread_paper(paper_route[1])
         elif paper_route:
