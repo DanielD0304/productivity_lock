@@ -200,15 +200,15 @@ Bei `timer` und `browser_time` (und bei `reading`) geht außerdem:
   ohne Rückfrage, `hint` ein Hinweis bei einer zu kleinen Zahl. Mit `"min_note_chars": 0` reicht die Zahl allein.
 
 ```json
-{ "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+{ "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Sprachen::Norwegisch"], "cards": 30, "minutes": 25 },
 { "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0, "prompt": "Welche Lektion?",
   "progress": { "label": "Lektion", "rule": "not_below", "max_step": 3 } }
 ```
 
 Mehrere Anki-Aufgaben lesen dieselbe Kopie der Sammlung, kopiert wird pro Prüfung nur einmal. Eine Karte zählt nur für
 eine Aufgabe: Liegt ein Deck einer Aufgabe unter dem Deck einer anderen (etwa `Sprachen::Norwegisch` unter `Sprachen`),
-nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Dein Deck `Norwegisch` muss
-in Anki ganz oben liegen, nicht unter `Sprachen`. Verschiebe die Norwegisch-Decks dorthin.
+nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Der Name in
+`decks` ist der volle Pfad in Anki. Verschiebst du ein Deck, passe ihn hier an, sonst zählen seine Karten nicht mehr.
 
 ## Phasen
 
@@ -231,8 +231,8 @@ Eingetragen sind fünf Phasen:
 | 5. 1. 2027 | Ankommen (Umzug und erste Intensivwoche) | Anki Norwegisch (20 Min), Pimsleur. Sprachchat nur noch Norwegisch, 2 pro Woche | Lernchat, Selbststudium |
 | 18. 1. 2027 | Semester | Anki Norwegisch (20 Min), Pimsleur. Sprachchat Norwegisch 2 pro Woche. Selbststudium 2 Stunden für die Kurse in Kongsberg, montags und dienstags | Lernchat |
 
-Anki (ab 29. 12. „Anki Chinesisch“), Lesen, LeetCode, Projekt und Paper laufen in allen Phasen weiter. Anki Norwegisch zählt ab
-29. 12. auch die norwegischen Decks unter `Sprachen`. Der Verlauf speichert pro Tag, wie viele
+Anki (ab 29. 12. „Anki Chinesisch“), Lesen, LeetCode, Projekt und Paper laufen in allen Phasen weiter. Anki Norwegisch zählt
+alle Decks unter `Sprachen::Norwegisch`. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Die Joker der Woche gelten über
 einen Phasenwechsel hinweg, und die letzte Lektion bleibt gemerkt, solange die Aufgabe ihre ID behält. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
 
