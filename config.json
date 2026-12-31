@@ -94,7 +94,7 @@
       "name": "Intensiv",
       "disable": ["sprachchat", "lernchat", "selbststudium"],
       "tasks": [
-        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Sprachen::Norwegisch"], "cards": 30, "minutes": 25 },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
           "prompt": "Welche Lektion?",
@@ -110,7 +110,7 @@
       "name": "Intensiv mit Lernchat",
       "disable": ["sprachchat"],
       "tasks": [
-        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+        { "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Sprachen::Norwegisch"], "cards": 30, "minutes": 25 },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0,
           "prompt": "Welche Lektion?",
@@ -131,7 +131,7 @@
       "tasks": [
         {
           "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 30,
-          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+          "decks": ["Sprachen::Norwegisch"]
         },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
@@ -154,7 +154,7 @@
       "tasks": [
         {
           "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 20,
-          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+          "decks": ["Sprachen::Norwegisch"]
         },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
@@ -181,7 +181,7 @@
       "tasks": [
         {
           "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "minutes": 20,
-          "decks": ["Norwegisch", "Sprachen::6000 Most Frequent Norwegian Words [Part 1]", "Sprachen::Mikael's Norwegian Lessons"]
+          "decks": ["Sprachen::Norwegisch"]
         },
         {
           "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "skip_timer": true, "min_note_chars": 0,
