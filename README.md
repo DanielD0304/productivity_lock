@@ -435,6 +435,13 @@ gelöscht. Fällt eine Quelle aus, bleiben ihre Termine stehen. Die Termine-Seit
 erfolgreichen Abgleich, die Checkliste einen Hinweis. Stand und Vorschläge liegen in `data/termine_sync.json`, Fehler
 auch in `data/lock.log`, ohne Adressen oder Passwörter.
 
+### Täglicher Mail-Check
+
+Der Abgleich oben liest nur Betreff und Kalenderanhang. Die geplante Claude-Aufgabe „mail-check“ liest jeden Morgen auch den
+Text der neuen Gmail-Mails und trägt Termine und Vorhaben ein, über `scripts/mail_check.py`. Ein Vorhaben mit Datum ist an
+seinem Tag Pflicht. Was es schon gibt, was du gelöscht oder abgehakt hast, kommt nicht noch einmal. `data/mail_check.json`
+merkt sich die IDs der gelesenen Mails und die Einträge, nie den Mailtext. Höchstens 5 Termine und 5 Vorhaben pro Lauf.
+
 Die **Vorhaben** auf der Checkliste sind die offenen Vorhaben aus dem Wochenreview. An ihrem Tag stehen sie in der
 Aufgabenliste, siehe „Wochenplan“. Abhaken und Ergänzen schreibt in
 `data/wochenreview.jsonl` (Modus `todo`); das zählt nicht als Review, und `/wochenreview` sieht die Änderungen.
