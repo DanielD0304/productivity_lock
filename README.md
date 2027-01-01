@@ -490,13 +490,33 @@ Die App sperrt YouTube, Instagram, Netflix, LinkedIn, Reddit und Wild Rift auf d
 Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
 Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
-Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
-1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet. Stufen, Nachtruhe und freie Tage kennt die App seit Version 1.9.
+Das Handy fragt den PC über [Tailscale](https://tailscale.com/), also aus jedem Netz und ohne einen Server im Internet.
+Ist der PC aus, geht die App trotzdem, siehe „Ohne PC“. Für die Sperre gilt dann der letzte bekannte Stand, und ab 1 Uhr ist
+wieder gesperrt, bis der PC etwas anderes meldet. Stufen, Nachtruhe und freie Tage kennt die App seit Version 1.9.
 Die Nachtruhe und eine eingetragene Reise rechnet das Handy selbst aus, auch ohne PC.
 
-Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App oben rechts unter **Einstellungen** auf
-**Synchronisieren** tippst oder eine gesperrte App oder Seite öffnest. Ist sie dann frei, geht die App gleich wieder auf. Hat
+Das Handy fragt nicht ständig nach, das schont den Akku. Es gleicht sich etwa einmal pro Stunde ab, auch bei
+geschlossener App, und sonst nur, solange die App offen ist, wenn du oben rechts unter **Einstellungen** auf **Synchronisieren** tippst und wenn du eine gesperrte App oder Seite öffnest. Ist sie dann frei, geht die App gleich wieder auf. Hat
 nur ein Krank- oder Reisetag etwas geöffnet, fragt es beim Benutzen alle paar Minuten nach, damit „Wieder da“ ankommt.
+
+### Ohne PC
+
+Seit Version 2.0 braucht die App den PC nur noch zum Abgleichen. Sie hat eine Kopie der Seiten, den letzten Stand und die
+Checklisten der nächsten 14 Tage auf dem Handy. Ein Hinweis oben zeigt, von wann der Stand ist und wie viel noch wartet.
+
+- **Geht ohne PC:** Timer starten, pausieren und mit Notiz abschließen, Vorhaben, Termine, Paper abhaken und wiederholen, das
+  neueste Briefing lesen.
+- **Braucht den PC:** Joker, Krank und Reise, der Termin-Abgleich und die Chats. Anki, LeetCode und GitHub prüft auch nur er.
+
+Was du einträgst, bleibt auf dem Handy, bis der PC es übernommen hat. Er trägt es mit der Uhrzeit ein, zu der du es gemacht
+hast, auch für vergangene Tage: Verlauf, Serie und Wochenziel zählen dann nachträglich. Jeder Eintrag zählt nur einmal, und
+nach 14 Tagen gar nicht mehr. **Die Sperre öffnet sich erst, wenn der PC die Einträge bestätigt hat**, denn er prüft die Notizen. Lehnt er einen ab, steht er
+mit dem Grund oben auf der Checkliste. Dort änderst du ihn, schickst ihn noch einmal oder verwirfst ihn.
+
+Alles liegt nur im privaten Speicher der App und auf deinem PC. Koppelst du einen anderen PC, löscht die App die Kopie; wartende Einträge
+gehen an den neuen. Deinstallierst du die App vorher, sind sie weg.
+
+### Einrichten
 
 Updates holt sich die App selbst: Nach `android\gradlew.bat -p android assembleRelease` am PC tippst du in der App auf
 **Einstellungen → Nach Update suchen**. Sie lädt die neue Version vom PC, Android fragt vor der Installation nach. Beim ersten Mal musst du

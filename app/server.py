@@ -1,4 +1,6 @@
 """Local HTTP API for the browser extension, plus the lock page itself."""
+import datetime as dt
+import hashlib
 import hmac
 import json
 import os
@@ -6,6 +8,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .replay import OP_ID, finish_args, replay
 from .rules import ConfirmNeeded
 
 PORT = 47615
@@ -28,7 +31,7 @@ HTML, SCRIPT, STYLE = "text/html; charset=utf-8", "text/javascript; charset=utf-
 STATIC_FILES = {
     "/": ("locked.html", HTML),
     **{f"/{page}": (f"{page}.html", HTML) for page in ("papers", "termine", "news")},
-    **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("locked", "theme", "shell", "side", "papers", "termine", "news")},
+    **{f"/{name}.js": (f"{name}.js", SCRIPT) for name in ("locked", "theme", "shell", "offline", "side", "papers", "termine", "news")},
     **{f"/{name}.css": (f"{name}.css", STYLE)
        for name in ("locked", "tokens", "theme", "shell", "side", "pages", "papers", "news")},
     "/fonts/host-grotesk-latin.woff2": ("fonts/host-grotesk-latin.woff2", "font/woff2"),
@@ -90,7 +93,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
+    op_id = None
+
     def _send_json(self, code, payload):
+        if code == 200 and self.op_id and OP_ID.match(self.op_id):
+            self.server.service.remember_synced(self.op_id)
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -131,12 +138,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, status)
         elif url.path in ("/papers/data", "/termine/data", "/news/data") and self.server.pages:
             self._pages_get(url)
+        elif url.path == "/offline/files" and self.server.token:
+            self._send_json(200, {"files": self._file_hashes()})
+        elif url.path == "/offline/days" and self.server.token:
+            self._send_json(200, {"days": self._coming_days()})
         elif url.path in ("/app/version", "/app/latest.apk") and self.server.apk_dir:
             self._send_app(url.path)
         elif url.path in STATIC_FILES:
-            name, content_type = STATIC_FILES[url.path]
-            with open(os.path.join(self.server.static_dir, name), "rb") as file:
-                body = file.read()
+            content_type = STATIC_FILES[url.path][1]
+            body = self._static(url.path)
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -145,6 +155,25 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         else:
             self._send_json(404, {"error": "Nicht gefunden"})
+
+    def _static(self, path):
+        with open(os.path.join(self.server.static_dir, STATIC_FILES[path][0]), "rb") as file:
+            return file.read()
+
+    def _file_hashes(self):
+        """What the phone keeps to open the pages without the PC; the hash says which of it has changed."""
+        return {path: {"hash": hashlib.sha256(self._static(path)).hexdigest(), "type": content_type}
+                for path, (_, content_type) in STATIC_FILES.items()}
+
+    def _coming_days(self):
+        service, pages = self.server.service, self.server.pages
+        days = service.forecast(pages.all_termine() if pages else [])
+        for day, status in days.items():
+            if pages:
+                with pages.at(dt.datetime.combine(dt.date.fromisoformat(day), dt.time(12)).timestamp()):
+                    status["side"] = pages.side()
+            self._phone_status(status)
+        return days
 
     def _pages_get(self, url):
         pages = self.server.pages
@@ -161,11 +190,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": str(error)})
 
     def _finish(self, task_id, body):
-        note, number, subject, confirmed = (body.get(key) for key in ("note", "number", "subject", "confirmed"))
-        if (not isinstance(note, (str, type(None))) or not isinstance(subject, (str, type(None)))
-                or not isinstance(number, (int, str, type(None))) or not isinstance(confirmed or [], list)):
-            raise ValueError("Ungültige Anfrage")
-        return self.server.service.finish_task(task_id, note, number, subject, confirmed or [])
+        return self.server.service.finish_task(task_id, *finish_args(body))
 
     def _pages_post(self, body):
         """Answers the pages' routes; False for every other path."""
@@ -277,13 +302,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(413, {"error": "Zu lang"})
             return
         service = self.server.service
+        # The phone names its requests: one whose answer got lost comes again with /sync and must not count twice.
+        self.op_id = self.headers.get("X-Plock-Op") if self.server.token else None
         task_route = TASK_ROUTE.match(self.path)
         chat_route = CHAT_ROUTE.match(self.path)
         try:
             body = json.loads(raw or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("Ungültige Anfrage")
-            if task_route and task_route[2] == "start":
+            if self.path == "/sync" and self.server.token:
+                self._send_json(200, replay(service, self.server.pages, body))
+            elif task_route and task_route[2] == "start":
                 self._send_json(200, service.start_task(task_route[1]))
             elif task_route and task_route[2] == "pause":
                 self._send_json(200, service.pause_task(task_route[1]))

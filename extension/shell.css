@@ -203,3 +203,21 @@
   .android-lock .arrow { width: 44px; height: 44px; min-height: 44px; }
   .android-lock .switch-title select { width: 100%; min-height: 44px; }
 }
+
+/* The phone without the PC (offline.js): what the page shows is a copy, and what the PC did not take over. */
+.sync-note, .sync-problems { max-width: calc(var(--frame) - 2 * var(--gutter)); margin: 14px auto 0; width: calc(100% - 2 * var(--gutter)); }
+.sync-note { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink-2); font-size: 14px; }
+.sync-note[hidden], .sync-problems[hidden] { display: none; }
+.sync-problems { display: grid; gap: 12px; }
+.sync-problem {
+  display: grid; gap: 10px; padding: 16px; border-radius: var(--radius-sm); color: var(--ink);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+.sync-problem h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.sync-problem p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.sync-problem textarea, .sync-problem input {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: var(--fill); color: inherit; font: inherit;
+}
+.sync-problem textarea { min-height: 96px; }
+.sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sync-actions .btn { min-height: 44px; }

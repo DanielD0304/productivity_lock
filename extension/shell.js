@@ -5,7 +5,7 @@ const PLOCK = (() => {
   const served = location.protocol.startsWith("http");
   const api = served ? location.origin : PC;
   const onPhone = served && !["127.0.0.1", "localhost"].includes(location.hostname);
-  const android = served && navigator.userAgent.includes("ProductivityLock/2");
+  const android = served && /ProductivityLock\/\d/.test(navigator.userAgent);
   const PAGES = [
     { path: "/", label: "Heute", icon: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 5-5.4"/>' },
     { path: "/papers", label: "Lesepfad", icon: '<circle cx="7" cy="5.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18.5" r="2"/><path d="M8.8 6.6l5.4 4M14.3 13.1l-4.6 4.2"/>' },

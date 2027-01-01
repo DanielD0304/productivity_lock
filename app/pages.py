@@ -3,6 +3,7 @@
 None of it locks anything, except a plan on its day: the service puts it on the checklist (see todos). The checklist shows the next deadlines, the open plans and the news headlines in its
 side column; each page lives in extension/ and talks to the routes in server.py.
 """
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -13,10 +14,12 @@ import threading
 from . import checks, dayplan, todos
 from .note_check import REVIEW_RATINGS, PaperChecker
 from .rules import ConfirmNeeded
+from .service import RetryLater
 
 TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "vorlesung": "Vorlesung", "sport": "Sport",
                 "arbeit": "Arbeit", "reise": "Reise", "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
 NEWS_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
+TERMIN_ID = re.compile(r"^[a-f0-9]{8}$")
 NEWS_MAX_BYTES = 200_000
 TODO_MIN_CHARS = 3
 TODO_MAX_CHARS = 200
@@ -51,7 +54,8 @@ class Pages:
         settings = config.get("pages", {})
         resolve = lambda path: path if os.path.isabs(path) else os.path.join(root, path)  # noqa: E731
         self.rollover = config["day_rollover_hour"]
-        self.now = now
+        self._moment = threading.local()
+        self.now = lambda: getattr(self._moment, "value", None) or now()
         self.lock = threading.RLock()
         self.papers_file = resolve(settings.get("papers_file", "papers.json"))
         self.review_days = list(settings.get("paper_review_days", [7, 30, 90]))
@@ -69,6 +73,15 @@ class Pages:
         self.todo_path = os.path.join(data_dir, "wochenreview.jsonl")
         self.holidays = list(config.get("holidays", []))
         self.sync = None  # TerminSync, set by main.py when the Termine are synced with calendars and mail
+
+    @contextlib.contextmanager
+    def at(self, moment):
+        """Within it, this thread enters things as of `moment` (seconds): what the phone did while the PC was off."""
+        self._moment.value = dt.datetime.fromtimestamp(moment)
+        try:
+            yield
+        finally:
+            self._moment.value = None
 
     def _day(self):
         """The lock day (after the rollover hour), for what counts as read or reviewed today."""
@@ -245,7 +258,7 @@ class Pages:
                 review["rating"], review["feedback"] = self.paper_check.review(paper, recall)
             except Exception as error:
                 logging.warning("Wiederholung nicht bewertet (%s): %s", paper_id, error)
-                raise ValueError("Claude ist gerade nicht erreichbar. Das Paper bleibt fällig, versuch es später noch "
+                raise RetryLater("Claude ist gerade nicht erreichbar. Das Paper bleibt fällig, versuch es später noch "
                                  "einmal") from error
         with self.lock:
             progress = _load_json(self.progress_path, {})
@@ -321,7 +334,9 @@ class Pages:
         # Only an evening may end after midnight, within the same learning day.
         if finish is not None and finish <= begin and finish > self.rollover * 60:
             raise ValueError("Das Ende liegt vor dem Anfang")
-        event = {"id": os.urandom(4).hex(), "date": start.isoformat(), "title": title, "kind": kind}
+        # An entry made on the phone without the PC brings its ID, so it can be changed there before the PC knows it.
+        own_id = body.get("id") if TERMIN_ID.match(str(body.get("id"))) else None
+        event = {"id": own_id or os.urandom(4).hex(), "date": start.isoformat(), "title": title, "kind": kind}
         if time:
             event["time"] = time.zfill(5)
         if until:
@@ -334,6 +349,8 @@ class Pages:
             event["note"] = note[:300]
         with self.lock:
             events = self._load_termine()
+            if own_id and any(other.get("id") == own_id for other in events):
+                raise ValueError("Diesen Termin gibt es schon")
             events.append(event)
             self._save_termine(events)
         return self.termine()

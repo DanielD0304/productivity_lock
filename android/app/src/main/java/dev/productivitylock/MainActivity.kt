@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -34,13 +35,14 @@ import android.widget.Toast
 import java.time.LocalDateTime
 import kotlin.concurrent.thread
 
-/** Shows the checklist from the PC; without a connection it asks for address and token first. */
+/** Shows the checklist, from the PC or from the copy on the phone (see Gateway); before that it asks for address and token. */
 class MainActivity : Activity() {
     private var webView: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyTheme(systemNight)
+        SyncJob.ensure(this)
         val draft = savedInstanceState?.getStringArray(SETUP_DRAFT)
         if (draft == null) handle(intent) else showSetup(draft[0], draft[1])
     }
@@ -259,7 +261,7 @@ class MainActivity : Activity() {
         } ?: "Noch kein Stand vom PC"
         val title = if (denied) "Verbindung prüfen" else "PC nicht erreichbar"
         val explanation = if (denied) "Der PC hat den Zugriff abgelehnt. Prüfe die Adresse und den Token." else
-            "Prüfe, ob dein PC eingeschaltet ist und Tailscale auf beiden Geräten läuft."
+            "Die App braucht den PC einmal, danach geht sie auch ohne ihn. Prüfe, ob er eingeschaltet ist und Tailscale auf beiden Geräten läuft."
         showPage(title, explanation) {
             addView(text("$state\n$since", 16f).apply {
                 background = shape(surface, 16)
@@ -299,7 +301,8 @@ class MainActivity : Activity() {
             setBackgroundColor(groundColor)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.userAgentString += " ProductivityLock/2"
+            settings.userAgentString += " ProductivityLock/3"
+            webChromeClient = WebChromeClient() // Without it confirm() and alert() of the pages do nothing.
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // Accept only user taps from our own page. No JavaScript bridge is exposed.
@@ -322,6 +325,9 @@ class MainActivity : Activity() {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                     return true
                 }
+
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    Gateway.intercept(applicationContext, request) { connectionError(view, true) }
 
                 override fun onPageFinished(view: WebView, url: String) {
                     if (StatusStore.sameServer(Uri.parse(url), address)) readTheme(view)
@@ -397,14 +403,19 @@ class MainActivity : Activity() {
         }
     }
 
-    /** The only way the lock learns about finished tasks, besides opening a blocked app. */
+    /** Both ways at once, without waiting for the next hour or the next blocked app. */
     private fun sync() {
         Toast.makeText(this, "Synchronisiere …", Toast.LENGTH_SHORT).show()
         thread {
-            val status = StatusStore.fetch(this)
+            val reached = Gateway.sync(applicationContext, force = true)
+            val waiting = Gateway.outbox(applicationContext).all().size
             runOnUiThread {
                 val summary = StatusStore.rules(this).summary(LocalDateTime.now())
-                val message = if (status == null) "PC nicht erreichbar. Letzter Stand: $summary." else "$summary."
+                val message = when {
+                    !reached && waiting > 0 -> "PC nicht erreichbar. Deine Einträge bleiben auf dem Handy, bis er wieder an ist."
+                    !reached -> "PC nicht erreichbar. Letzter Stand: $summary."
+                    else -> "$summary."
+                }
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 // Keep drafts in the paper editor when syncing from a secondary tab.
                 webView?.let { if (Uri.parse(it.url.orEmpty()).path == "/") it.reload() }

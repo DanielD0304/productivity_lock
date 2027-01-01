@@ -1,4 +1,5 @@
 """Daily state: combines the tasks, runs the timers, remembers what is done."""
+import copy
 import datetime as dt
 import json
 import logging
@@ -48,6 +49,15 @@ WEEKDAY_NAMES = rules.WEEKDAY_NAMES
 WEEKDAYS_LONG = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 # Days a task with per_week remembers; more than a week is never needed.
 COMPLETED_KEEP_DAYS = 14
+# How long the phone may keep what was done without the PC, and how many of its entries are remembered as taken over.
+LATE_KEEP_DAYS = 14
+SYNCED_KEPT = 500
+# How many coming days the phone gets in advance, for the days on which the PC stays off.
+FORECAST_DAYS = 14
+
+
+class RetryLater(ValueError):
+    """Nothing is wrong with the request, only the moment: the phone keeps it and asks again."""
 
 
 def _custom_task(custom):
@@ -408,6 +418,8 @@ class LockService:
                 "progress": self.state.get("progress", {}),
                 "completed": self.state.get("completed", {}),
                 "history": self.state.get("history", {}),
+                "late": self._late_timers(self.state, day),
+                "synced": self.state.get("synced", []),
             }
             self.anki_cache = {}
             self.remote_cache = {}
@@ -420,6 +432,95 @@ class LockService:
             self.tasks = self._tasks_of(day)
             self.tasks_day = day
         return self.state
+
+    @staticmethod
+    def _late_timers(state, new_day):
+        """The timers of the last days: the phone may still hand in what was done then while the PC was off."""
+        oldest = (dt.date.fromisoformat(new_day) - dt.timedelta(days=LATE_KEEP_DAYS)).isoformat()
+        late = {**state.get("late", {}), **({state["day"]: state.get("timers", {})} if "day" in state else {})}
+        return {day: timers for day, timers in late.items() if oldest <= day < new_day and timers}
+
+    def _record_at(self, at):
+        """The record and the tasks of the learning day a moment belongs to; None is now."""
+        today = self._today()
+        day = self._day_of(at) if at is not None else today["day"]
+        if day >= today["day"]:
+            return today, self.tasks
+        timers = today.setdefault("late", {}).setdefault(day, {})
+        return {"day": day, "timers": timers, "progress": today.setdefault("progress", {})}, self._tasks_of(day)
+
+    def _day_of(self, at):
+        return checks.logical_date(dt.datetime.fromtimestamp(at), self.config["day_rollover_hour"]).isoformat()
+
+    def _credit(self, day, item_id, at, task=None):
+        """Something done on a day that is over reaches the PC only now: the history and the weekly goal still count it."""
+        state = self.state
+        if task and (task.get("per_week") or "fixed_days" in task):
+            days = state.setdefault("completed", {}).setdefault(task["id"], [])
+            if day not in days:
+                days[:] = sorted([*days, day])
+        entry = state.setdefault("history", {}).get(day)
+        if entry is None or "times" not in entry:
+            due = [other["id"] for other in self._tasks_of(day) if self._was_due(other, day)]
+            entry = {"result": "open", "done": 0, "total": len(due), "jokers": [], "joker_ids": [], "times": {}, "open": due,
+                     **({key: entry[key] for key in ("result", "away") if key in entry} if entry else {})}
+            state["history"][day] = entry
+        if item_id in entry["times"]:
+            return
+        if item_id in entry.get("open", []):
+            entry["open"] = [other for other in entry["open"] if other != item_id]
+            entry["done"] += 1
+        elif item_id not in entry.get("joker_ids", []):  # Free on that day and done all the same.
+            entry["done"] += 1
+            entry["total"] += 1
+        entry["times"][item_id] = dt.datetime.fromtimestamp(at).strftime("%H:%M")
+        if entry["result"] != "away":
+            entry["result"] = self._day_result(entry["done"], entry["total"], len(entry["jokers"]))
+
+    def _was_due(self, task, day):
+        if task.get("holiday_free"):
+            return False
+        if "fixed_days" in task:
+            date = dt.date.fromisoformat(day)
+            return date.weekday() in weekplan.due_days(weekplan.read(self.plan_path), task["id"], task["fixed_days"], date)
+        return "weekdays" in task or weekplan.is_daily(task)
+
+    # What the phone did without the PC
+
+    def was_synced(self, op_id):
+        with self.lock:
+            return op_id in self._today().get("synced", [])
+
+    def remember_synced(self, op_id):
+        with self.lock:
+            today = self._today()
+            today["synced"] = [*today.get("synced", []), op_id][-SYNCED_KEPT:]
+            self._save_state()
+
+    def forecast(self, events=(), days=FORECAST_DAYS):
+        """The checklist of each coming day as it will start, so the phone has one while the PC stays off.
+
+        A copy of this service lives through these days; it saves nothing and asks neither Anki nor the network."""
+        with self.lock:
+            ahead = copy.copy(self)
+            ahead.state = copy.deepcopy(self._today())
+            first = dt.date.fromisoformat(ahead.state["day"])
+        ahead.lock = threading.RLock()
+        ahead._save_state = lambda: None
+        unknown = {"done": False, "detail": "Prüft der PC, sobald er wieder an ist", "error": None}
+        ahead.anki_check = lambda now, task: dict(unknown)
+        found = {}
+        for n in range(1, days + 1):
+            day = first + dt.timedelta(days=n)
+            start = dt.datetime.combine(day, dt.time(self.config["day_rollover_hour"])).timestamp() + 60
+            ahead.clock = lambda start=start: start
+            ahead._today()
+            ahead.remote_cache = {task["id"]: dict(unknown) for task in ahead.tasks}
+            status = ahead.status(network=False)
+            status["weeks"] = ahead.weeks(status["checks"])
+            status["plan"] = ahead.day_plan(status["checks"], status["weeks"], events)
+            found[day.isoformat()] = status
+        return found
 
     def _remember_completed(self, state):
         """A weekly task done on the day now ending counts, even if no status was asked after it."""
@@ -603,7 +704,7 @@ class LockService:
             return {"done": True, "detail": today["done"][task["id"]], "error": None}
         return self.remote_cache.get(task["id"]) or {"done": False, "detail": "Wird geprüft …", "error": None}
 
-    def _timer_status(self, task, today):
+    def _timer_status(self, task, today, at=None):
         minutes = task["minutes"]
         timer = today.setdefault("timers", {}).get(task["id"], {})
         base = {"error": None, "minutes": minutes, **self._note_form(task, today)}
@@ -618,7 +719,7 @@ class LockService:
         # A pause pushes the end back by its length; while paused, time stands still at paused_at.
         remaining = 0
         if minutes:
-            now = timer.get("paused_at", self.clock())
+            now = timer.get("paused_at", self.clock() if at is None else at)
             remaining = max(0, round(started + minutes * 60 + timer.get("paused_seconds", 0) - now))
         if remaining and "paused_at" in timer:
             return {**base, "done": False, "remaining_seconds": remaining, "state": "paused",
@@ -630,10 +731,11 @@ class LockService:
     def _note_form(self, task, today):
         """What the page needs to ask for the note: the question, and the number with where it stood last."""
         form = {"prompt": task["prompt"], "note_required": task["min_note_chars"] > 0 or not task["progress"],
-                "checks_note": bool(task["check_note"] and self.note_check)}
+                "min_note_chars": task["min_note_chars"], "checks_note": bool(task["check_note"] and self.note_check)}
         if task["progress"]:
             records = sorted(self._progress_records(task, today).values(), key=lambda record: record["day"], reverse=True)
             form["progress"] = {"label": task["progress"]["label"], "per": task["progress"].get("per"),
+                                "rule": task["progress"]["rule"], "max_step": task["progress"].get("max_step"),
                                 "last": [{"name": record["name"], "number": record["number"]}
                                          for record in records[:SUBJECTS_SHOWN]]}
         return form
@@ -836,14 +938,19 @@ class LockService:
             task.update(action_path=f"/tasks/{todo['id']}/done", action_text="Erledigt")
         return self._with_joker(task, today, {"done": bool(todo["done"]), "detail": detail, "error": None})
 
-    def finish_todo(self, task_id):
+    def finish_todo(self, task_id, at=None):
         with self.lock:
-            day = dt.date.fromisoformat(self._today()["day"])
+            today = self._today()
+            day = dt.date.fromisoformat(self._record_at(at)[0]["day"])
             todo = next((todo for todo in todos.for_day(self._todos(), day) if todo["id"] == task_id), None)
             if not todo:
                 raise ValueError("Dieses Vorhaben ist nicht mehr offen")
             if not todo["done"]:
-                todos.log(self.chat_paths["wochenreview"], self._now(), done=[todo["text"]])
+                moment = self._now() if at is None else dt.datetime.fromtimestamp(at)
+                todos.log(self.chat_paths["wochenreview"], moment, done=[todo["text"]])
+                if day.isoformat() < today["day"]:
+                    self._credit(day.isoformat(), task_id, at)
+                    self._save_state()
             return {"done": True}
 
     def weeks(self, items):
@@ -1209,8 +1316,10 @@ class LockService:
             self._give_back_pending_joker(task_id, today)
             return self._joker_status(task_id, today)
 
-    def _timer_task(self, task_id, kinds=("timer",)):
-        for task in self._current_tasks():
+    def _timer_task(self, task_id, kinds=("timer",), at=None):
+        with self.lock:
+            tasks = list(self._record_at(at)[1])
+        for task in tasks:
             if task["id"] == task_id and task["kind"] in kinds:
                 return task
         raise ValueError("Unbekannte Aufgabe")
@@ -1218,39 +1327,45 @@ class LockService:
     def task_kind(self, task_id):
         return next((task["kind"] for task in self._current_tasks() if task["id"] == task_id), None)
 
-    def _note_status(self, task, today):
+    def _note_status(self, task, today, at=None):
         if task["kind"] == "browser_time":
             return self._browser_status(task, today)
-        return self._timer_status(task, today)
+        return self._timer_status(task, today, at)
 
-    def start_task(self, task_id):
-        task = self._timer_task(task_id)
+    # `at` is the moment something happened on the phone while the PC was off; without it, it happens now.
+
+    def start_task(self, task_id, at=None):
+        task = self._timer_task(task_id, at=at)
         with self.lock:
-            today = self._today()
-            today.setdefault("timers", {}).setdefault(task_id, {}).setdefault("started_at", self.clock())
+            today = self._record_at(at)[0]
+            timer = today.setdefault("timers", {}).setdefault(task_id, {})
+            if at is not None and at < timer.get("started_at", at) and not timer.get("note"):
+                timer.clear()  # The phone began earlier than the PC; its timer is the one that goes on.
+            timer.setdefault("started_at", self.clock() if at is None else at)
             self._save_state()
-            return self._timer_status(task, today)
+            return self._timer_status(task, today, at)
 
-    def pause_task(self, task_id):
-        task = self._timer_task(task_id)
+    def pause_task(self, task_id, at=None):
+        task = self._timer_task(task_id, at=at)
         with self.lock:
-            today = self._today()
-            if self._timer_status(task, today)["state"] != "running":
+            today = self._record_at(at)[0]
+            if self._timer_status(task, today, at)["state"] != "running":
                 raise ValueError("Der Timer läuft gerade nicht")
-            today["timers"][task_id]["paused_at"] = self.clock()
+            today["timers"][task_id]["paused_at"] = self.clock() if at is None else at
             self._save_state()
-            return self._timer_status(task, today)
+            return self._timer_status(task, today, at)
 
-    def resume_task(self, task_id):
-        task = self._timer_task(task_id)
+    def resume_task(self, task_id, at=None):
+        task = self._timer_task(task_id, at=at)
         with self.lock:
-            today = self._today()
-            if self._timer_status(task, today)["state"] != "paused":
+            today = self._record_at(at)[0]
+            if self._timer_status(task, today, at)["state"] != "paused":
                 raise ValueError("Der Timer ist nicht pausiert")
             timer = today["timers"][task_id]
-            timer["paused_seconds"] = timer.get("paused_seconds", 0) + self.clock() - timer.pop("paused_at")
+            now = self.clock() if at is None else at
+            timer["paused_seconds"] = timer.get("paused_seconds", 0) + max(0, now - timer.pop("paused_at"))
             self._save_state()
-            return self._timer_status(task, today)
+            return self._timer_status(task, today, at)
 
     def _checked_note(self, task, today, note, number, subject, confirmed):
         """The note with what the task demands of it, or a ValueError with what is missing."""
@@ -1261,7 +1376,9 @@ class LockService:
             if progress.get("per") and not subject:
                 raise ValueError(f"Schreib bitte das {progress['per']} dazu")
             subject = subject if progress.get("per") else None
-            records = self._progress_records(task, today)
+            # A note from a day that is over goes by what was known then.
+            records = {key: known for key, known in self._progress_records(task, today).items()
+                       if known["day"] <= today["day"]}
             record = rules.next_record(progress, records, number, subject, confirmed)
         required = task["min_note_chars"]
         if len(note) < required:
@@ -1288,7 +1405,7 @@ class LockService:
             raise ValueError(f"Welche {progress['label']}? Schreib bitte die Zahl dazu")
         return int(found[1])
 
-    def _ask_claude(self, task, day, note, confirmed):
+    def _ask_claude(self, task, day, note, confirmed, at=None):
         """Marks for the log line when Claude accepts the note; a ValueError with the reason when not.
 
         Runs outside the state lock: an answer takes a few seconds, and the enforcer must not wait for it."""
@@ -1297,7 +1414,7 @@ class LockService:
         reason = refused.get(note.casefold())
         if reason is None:
             timeout = self.config.get("note_check", {}).get("timeout_seconds", 30)
-            if self._day_end(day) - self.clock() < timeout + 5:
+            if at is None and self._day_end(day) - self.clock() < timeout + 5:
                 return {"unchecked": True}  # The day would be over before the answer.
             try:
                 accepted, reason = self.note_check(task["title"], task["prompt"], note)
@@ -1320,34 +1437,49 @@ class LockService:
         if self.clock() - since >= NOTE_CHECK_GRACE_SECONDS:
             return {"unchecked": True}
         at = dt.datetime.fromtimestamp(since + NOTE_CHECK_GRACE_SECONDS).strftime("%H:%M")
-        raise ValueError(f"Claude ist gerade nicht erreichbar. Versuch es gleich noch einmal; ab {at} zählt die Notiz "
+        raise RetryLater(f"Claude ist gerade nicht erreichbar. Versuch es gleich noch einmal; ab {at} zählt die Notiz "
                          "auch ungeprüft")
 
-    def finish_task(self, task_id, note, number=None, subject=None, confirmed=()):
+    def finish_task(self, task_id, note, number=None, subject=None, confirmed=(), at=None):
         """Ends a task with its note. `confirmed` names the doubts the user has already answered (see ConfirmNeeded)."""
-        task = self._timer_task(task_id, kinds=("timer", "browser_time"))
+        task = self._timer_task(task_id, kinds=("timer",) if at is not None else ("timer", "browser_time"), at=at)
         with self.lock:
-            today = self._today()
-            state = self._note_status(task, today)["state"]
-            if state == "done":
-                return self._note_status(task, today)
-            if state == "counting":
+            today = self._record_at(at)[0]
+            status = self._note_status(task, today, at)
+            if status["state"] == "done":
+                if at is not None:
+                    self._keep_second_note(task, today, note, status["detail"])
+                return status
+            if status["state"] == "counting":
                 raise ValueError(f"Die {task['minutes']} Minuten sind noch nicht erreicht")
-            if state != "note" and not task.get("skip_timer"):
+            if status["state"] != "note" and not task.get("skip_timer"):
                 raise ValueError("Der Timer ist noch nicht abgelaufen")
             entry, record = self._checked_note(task, today, note, number, subject, confirmed)
         if task["check_note"] and self.note_check:
-            entry.update(self._ask_claude(task, entry["day"], entry["note"], confirmed))
+            entry.update(self._ask_claude(task, entry["day"], entry["note"], confirmed, at))
         with self.lock:
-            today = self._today()
+            today = self._record_at(at)[0]
             if today["day"] != entry["day"]:
                 raise ValueError("Der Tag ist gerade zu Ende gegangen")
-            if self._note_status(task, today)["state"] == "done":
-                return self._note_status(task, today)
+            if self._note_status(task, today, at)["state"] == "done":
+                return self._note_status(task, today, at)
             today.setdefault("timers", {}).setdefault(task_id, {})["note"] = entry["note"]
             if record:
-                self._progress_records(task, today)[rules.subject_key(record["name"])] = {**record, "day": today["day"]}
+                records, key = self._progress_records(task, today), rules.subject_key(record["name"])
+                if key not in records or records[key]["day"] <= today["day"]:
+                    records[key] = {**record, "day": today["day"]}
+            if today["day"] < self.state["day"]:
+                self._credit(today["day"], task_id, at, task)
             self._save_state()
-            with open(self.log_path, "a", encoding="utf-8") as file:
-                file.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            return self._note_status(task, today)
+            self._log_note(entry)
+            return self._note_status(task, today, at)
+
+    def _log_note(self, entry):
+        with open(self.log_path, "a", encoding="utf-8") as file:
+            file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    def _keep_second_note(self, task, today, note, kept):
+        """Done on the PC and on the phone: the first note counts, the other one is not lost."""
+        note = " ".join((note or "").split())
+        if note and note not in kept:
+            self._log_note({"day": today["day"], "task": task["id"], "note": note, "extra": True})

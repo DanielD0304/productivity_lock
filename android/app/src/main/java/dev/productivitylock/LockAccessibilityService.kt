@@ -15,9 +15,14 @@ class LockAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var foreground: String? = null
 
-    // No polling: the phone asks the PC only when a blocked app or site was closed, when "Synchronisieren" is tapped,
+    // No polling here (SyncJob asks once an hour): the phone asks the PC when a blocked app or site was closed, when "Synchronisieren" is tapped,
     // and now and then while a day away keeps something open. What was earned stops counting at the rollover by
     // itself, because it belongs to the previous learning day, and the night lock goes by the phone's own clock.
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        SyncJob.ensure(this)
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)

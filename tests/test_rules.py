@@ -444,7 +444,7 @@ class ProgressTest(RulesBase):
         self.at(2, 12)
         self.assertEqual(self.lesson(9)["detail"], "Lektion 9")
         self.at(3, 12)
-        self.assertEqual(self.check("pimsleur")["progress"], {"label": "Lektion", "per": None,
+        self.assertEqual(self.check("pimsleur")["progress"], {"label": "Lektion", "per": None, "rule": "not_below", "max_step": 3,
                                                               "last": [{"name": None, "number": 9}]})
         self.lesson("9")
         self.at(4, 12)
