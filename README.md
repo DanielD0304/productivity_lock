@@ -200,15 +200,15 @@ Bei `timer` und `browser_time` (und bei `reading`) geht außerdem:
   ohne Rückfrage, `hint` ein Hinweis bei einer zu kleinen Zahl. Mit `"min_note_chars": 0` reicht die Zahl allein.
 
 ```json
-{ "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Norwegisch"], "cards": 30, "minutes": 25 },
+{ "id": "anki_no", "title": "Anki Norwegisch", "type": "anki", "decks": ["Sprachen::Norwegisch"], "cards": 30, "minutes": 25 },
 { "id": "pimsleur", "title": "Pimsleur", "type": "timer", "minutes": 30, "min_note_chars": 0, "prompt": "Welche Lektion?",
   "progress": { "label": "Lektion", "rule": "not_below", "max_step": 3 } }
 ```
 
 Mehrere Anki-Aufgaben lesen dieselbe Kopie der Sammlung, kopiert wird pro Prüfung nur einmal. Eine Karte zählt nur für
 eine Aufgabe: Liegt ein Deck einer Aufgabe unter dem Deck einer anderen (etwa `Sprachen::Norwegisch` unter `Sprachen`),
-nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Dein Deck `Norwegisch` muss
-in Anki ganz oben liegen, nicht unter `Sprachen`. Verschiebe die Norwegisch-Decks dorthin.
+nimmt die andere es heraus. Steht dasselbe Deck in zwei Aufgaben, startet der Dienst nicht. Der Name in
+`decks` ist der volle Pfad in Anki. Verschiebst du ein Deck, passe ihn hier an, sonst zählen seine Karten nicht mehr.
 
 ## Phasen
 
@@ -231,8 +231,8 @@ Eingetragen sind fünf Phasen:
 | 5. 1. 2027 | Ankommen (Umzug und erste Intensivwoche) | Anki Norwegisch (20 Min), Pimsleur. Sprachchat nur noch Norwegisch, 2 pro Woche | Lernchat, Selbststudium |
 | 18. 1. 2027 | Semester | Anki Norwegisch (20 Min), Pimsleur. Sprachchat Norwegisch 2 pro Woche. Selbststudium 2 Stunden für die Kurse in Kongsberg, montags und dienstags | Lernchat |
 
-Anki (ab 29. 12. „Anki Chinesisch“), Lesen, LeetCode, Projekt und Paper laufen in allen Phasen weiter. Anki Norwegisch zählt ab
-29. 12. auch die norwegischen Decks unter `Sprachen`. Der Verlauf speichert pro Tag, wie viele
+Anki (ab 29. 12. „Anki Chinesisch“), Lesen, LeetCode, Projekt und Paper laufen in allen Phasen weiter. Anki Norwegisch zählt
+alle Decks unter `Sprachen::Norwegisch`. Der Verlauf speichert pro Tag, wie viele
 Aufgaben es gab. Alte Tage bleiben, wie sie waren, auch wenn eine Phase die Zahl ändert. Die Joker der Woche gelten über
 einen Phasenwechsel hinweg, und die letzte Lektion bleibt gemerkt, solange die Aufgabe ihre ID behält. Ein Fehler in einer Phase (unbekannte ID, kaputtes Datum) fällt schon beim Start auf.
 
@@ -391,6 +391,15 @@ Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und dre
 - **Lesepfad** (<http://127.0.0.1:47615/papers>): die Paper aus `papers.json`, ein Pfad pro Themengebiet, mit ←/→ oder
   Wischen zu wechseln. Ein Paper hakt man mit der Kernaussage in eigenen Worten ab. Nach 7, 30 und 90 Tagen
   (`pages.paper_review_days`) ist es zum Wiederholen aus dem Kopf fällig; die Checkliste zeigt das unter „Vorhaben“.
+  Beim Abhaken prüft Claude, ob die Kernaussage zum Paper passt, und sagt sonst, was fehlt, ohne die Lösung zu verraten.
+  Lehnt es auch eine zweite, geänderte Fassung ab, kannst du sie trotzdem eintragen. Ist Claude nicht erreichbar, wird sie
+  ungeprüft gespeichert und so markiert. An Claude gehen dabei Titel und Quelle des Papers und deine Kernaussage. Claude
+  liest das Paper nicht nach, sondern urteilt aus seinem Wissen; unbekannte Paper prüft es nur grob. Modell und Wartezeit
+  stehen unter `pages.paper_check`, ohne den Eintrag prüft niemand.
+  Beim Wiederholen bewertet Claude, ob du den Inhalt noch kannst (sitzt, teilweise, vergessen), und sagt, was fehlte. Es
+  vergleicht mit dem Paper, nicht mit deiner alten Notiz. Die Bewertung bestimmt den nächsten Termin: „sitzt“ rückt zum
+  nächsten Abstand vor, „teilweise“ wiederholt ihn, „vergessen“ fängt von vorn an. Ist Claude nicht erreichbar, bleibt das
+  Paper fällig. Ohne `pages.paper_check` vergleichst du selbst mit deiner Notiz.
   Die Datei wird bei jedem Aufruf neu gelesen. Der Lesestand liegt in `data/papers_progress.json`.
 - **Termine** (<http://127.0.0.1:47615/termine>): Fristen, Prüfungen, Treffen, Reisen, Geburtstage mit Countdown und
   Zeitstrahl über zwölf Wochen, dazu Vorlesungen, Sport und anderes, das jede Woche ist (siehe „Tagesplan“). Die nächsten vier stehen auf der Checkliste, dort lässt sich auch direkt einer
@@ -481,13 +490,33 @@ Die App sperrt YouTube, Instagram, Netflix, LinkedIn, Reddit und Wild Rift auf d
 Browser, bis die Aufgaben des Tages erledigt sind, und
 zeigt dieselbe Checkliste wie am PC. Lese-Timer, Notizen und Joker gehen auch am Handy. Chats startest du weiter am PC.
 Lernzeit im Browser (NRK) zählt nur am PC. Am Handy siehst du den Stand, den Satz danach schreibst du am PC.
-Das Handy fragt den PC über [Tailscale](https://tailscale.com/). Ist der PC aus, gilt der letzte bekannte Stand, und ab
-1 Uhr ist wieder gesperrt, bis der PC etwas anderes meldet. Stufen, Nachtruhe und freie Tage kennt die App seit Version 1.9.
+Das Handy fragt den PC über [Tailscale](https://tailscale.com/), also aus jedem Netz und ohne einen Server im Internet.
+Ist der PC aus, geht die App trotzdem, siehe „Ohne PC“. Für die Sperre gilt dann der letzte bekannte Stand, und ab 1 Uhr ist
+wieder gesperrt, bis der PC etwas anderes meldet. Stufen, Nachtruhe und freie Tage kennt die App seit Version 1.9.
 Die Nachtruhe und eine eingetragene Reise rechnet das Handy selbst aus, auch ohne PC.
 
-Das Handy fragt nicht ständig nach, das schont den Akku. Es holt den Stand nur, wenn du in der App oben rechts unter **Einstellungen** auf
-**Synchronisieren** tippst oder eine gesperrte App oder Seite öffnest. Ist sie dann frei, geht die App gleich wieder auf. Hat
+Das Handy fragt nicht ständig nach, das schont den Akku. Es gleicht sich etwa einmal pro Stunde ab, auch bei
+geschlossener App, und sonst nur, solange die App offen ist, wenn du oben rechts unter **Einstellungen** auf **Synchronisieren** tippst und wenn du eine gesperrte App oder Seite öffnest. Ist sie dann frei, geht die App gleich wieder auf. Hat
 nur ein Krank- oder Reisetag etwas geöffnet, fragt es beim Benutzen alle paar Minuten nach, damit „Wieder da“ ankommt.
+
+### Ohne PC
+
+Seit Version 2.0 braucht die App den PC nur noch zum Abgleichen. Sie hat eine Kopie der Seiten, den letzten Stand und die
+Checklisten der nächsten 14 Tage auf dem Handy. Ein Hinweis oben zeigt, von wann der Stand ist und wie viel noch wartet.
+
+- **Geht ohne PC:** Timer starten, pausieren und mit Notiz abschließen, Vorhaben, Termine, Paper abhaken und wiederholen, das
+  neueste Briefing lesen.
+- **Braucht den PC:** Joker, Krank und Reise, der Termin-Abgleich und die Chats. Anki, LeetCode und GitHub prüft auch nur er.
+
+Was du einträgst, bleibt auf dem Handy, bis der PC es übernommen hat. Er trägt es mit der Uhrzeit ein, zu der du es gemacht
+hast, auch für vergangene Tage: Verlauf, Serie und Wochenziel zählen dann nachträglich. Jeder Eintrag zählt nur einmal, und
+nach 14 Tagen gar nicht mehr. **Die Sperre öffnet sich erst, wenn der PC die Einträge bestätigt hat**, denn er prüft die Notizen. Lehnt er einen ab, steht er
+mit dem Grund oben auf der Checkliste. Dort änderst du ihn, schickst ihn noch einmal oder verwirfst ihn.
+
+Alles liegt nur im privaten Speicher der App und auf deinem PC. Koppelst du einen anderen PC, löscht die App die Kopie; wartende Einträge
+gehen an den neuen. Deinstallierst du die App vorher, sind sie weg.
+
+### Einrichten
 
 Updates holt sich die App selbst: Nach `android\gradlew.bat -p android assembleRelease` am PC tippst du in der App auf
 **Einstellungen → Nach Update suchen**. Sie lädt die neue Version vom PC, Android fragt vor der Installation nach. Beim ersten Mal musst du

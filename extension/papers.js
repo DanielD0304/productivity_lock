@@ -430,10 +430,17 @@ function renderPanel() {
   if (read) {
     $("p-read-on").textContent = `Gelesen am ${germanDate(read.read_on)}`;
     $("p-summary").textContent = read.summary;
+    $("p-check").textContent = read.disputed ? `Trotz Einwand eingetragen: ${read.disputed}`
+      : "Noch nicht geprüft, Claude war nicht erreichbar. Zum Nachholen Notizen bearbeiten und speichern.";
+    $("p-check").hidden = !read.disputed && !read.unchecked;
     $("p-takeaway").textContent = read.takeaway;
     $("p-takeaway-head").hidden = !read.takeaway;
     $("p-takeaway").hidden = !read.takeaway;
     const reviews = (read.reviews || []).map((review) => `${germanDate(review.on)}: ${review.rating}`);
+    const last = (read.reviews || []).at(-1);
+    $("p-feedback-box").hidden = !last?.feedback;
+    $("p-feedback-head").textContent = last ? `Wiederholung: ${last.rating}` : "";
+    $("p-feedback").textContent = last?.feedback || "";
     const next = data.review && data.review.next[paper.id];
     const parts = [];
     if (reviews.length) parts.push(`Wiederholt: ${reviews.join(" · ")}`);
@@ -444,7 +451,6 @@ function renderPanel() {
   $("r-form").hidden = !due;
   $("r-result").hidden = !comparing;
   $("r-compare").hidden = comparing;
-  $("r-recall").readOnly = comparing;
   if (due && comparing) {
     $("r-old-summary").textContent = read.summary;
     $("r-old-takeaway").textContent = read.takeaway ? `Mitgenommen: ${read.takeaway}` : "";
@@ -454,8 +460,23 @@ function renderPanel() {
   $("write-mode").hidden = $("p-form").hidden && ($("r-form").hidden || comparing);
   if ($("write-mode").hidden && $("panel").classList.contains("writing")) setWriting(false);
   $("p-cancel").hidden = !read;
-  $("p-submit").textContent = read ? "Notizen speichern" : "Als gelesen abhaken";
   $("p-error").hidden = true;
+  $("p-dispute").hidden = true;
+  renderSaving();
+}
+
+// Claude reads the core statement for a few seconds. Only the paper being saved is held; others stay editable.
+let saving = null;
+function renderSaving() {
+  const busy = saving !== null && saving === selected;
+  const label = data.progress[selected] ? "Notizen speichern" : "Als gelesen abhaken";
+  $("p-submit").textContent = busy ? (data.checks_summary ? "Claude prüft …" : "Speichert …") : label;
+  $("p-submit").disabled = saving !== null;
+  $("p-dispute").disabled = $("p-cancel").disabled = busy;
+  $("p-summary-input").readOnly = $("p-takeaway-input").readOnly = busy;
+  $("r-compare").textContent = !data.checks_summary ? "Mit meiner Notiz vergleichen" : busy ? "Claude prüft …" : "Von Claude prüfen lassen";
+  $("r-compare").disabled = saving !== null;
+  $("r-recall").readOnly = comparing || busy;
 }
 
 // Keep the unsaved text for each paper until the tab is reloaded.
@@ -911,7 +932,10 @@ window.addEventListener("resize", () => {
   }, 120);
 });
 
-$("p-summary-input").addEventListener("input", (event) => updateCount(event.target, "p-summary-count", data.min_summary_chars));
+$("p-summary-input").addEventListener("input", (event) => {
+  updateCount(event.target, "p-summary-count", data.min_summary_chars);
+  $("p-dispute").hidden = true; // Insisting holds only for the text Claude refused.
+});
 $("p-takeaway-input").addEventListener("input", (event) => updateCount(event.target, "p-takeaway-count", data.min_takeaway_chars));
 $("p-edit").addEventListener("click", () => {
   editing = true;
@@ -946,18 +970,21 @@ $("p-cancel").addEventListener("click", () => {
   updateCount($("p-takeaway-input"), "p-takeaway-count", data.min_takeaway_chars);
   renderPanel();
 });
-$("p-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function saveNotes(confirmed) {
+  if (saving !== null) return;
   $("p-error").hidden = true;
+  $("p-dispute").hidden = true;
   const id = selected;
+  saving = id;
+  renderSaving();
   try {
     const response = await fetch(`${API}/papers/${selected}/read`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ summary: $("p-summary-input").value, takeaway: $("p-takeaway-input").value }),
+      body: JSON.stringify({ summary: $("p-summary-input").value, takeaway: $("p-takeaway-input").value, confirmed }),
     });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error);
+    if (!response.ok) throw Object.assign(new Error(payload.error), { confirm: payload.confirm });
     data = payload;
     drafts.delete(id);
     if (selected === id) editing = false;
@@ -969,8 +996,17 @@ $("p-form").addEventListener("submit", async (event) => {
     if (selected !== id) return;
     $("p-error").textContent = error.message;
     $("p-error").hidden = false;
+    $("p-dispute").hidden = error.confirm !== "dispute";
+  } finally {
+    saving = null;
+    renderSaving();
   }
+}
+$("p-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveNotes([]);
 });
+$("p-dispute").addEventListener("click", () => saveNotes(["dispute"]));
 
 $("r-recall").addEventListener("input", (event) => updateCount(event.target, "r-count", data.review.min_recall_chars));
 $("r-form").addEventListener("submit", (event) => {
@@ -981,36 +1017,49 @@ $("r-form").addEventListener("submit", (event) => {
     $("r-error").hidden = false;
     return;
   }
+  if (data.checks_summary) {
+    saveReview();
+    return;
+  }
   comparing = true;
   renderPanel();
 });
-for (const button of document.querySelectorAll(".ratings button")) {
-  button.addEventListener("click", async () => {
-    const id = selected;
-    try {
-      const response = await fetch(`${API}/papers/${id}/review`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recall: $("r-recall").value, rating: button.dataset.rating }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error);
-      data = payload;
-      drafts.delete(id);
-      if (selected === id) {
-        comparing = false;
-        $("r-recall").value = "";
-      }
-      renderSummary();
-      renderReviewBox();
-      drawAll();
-      renderPanel();
-    } catch (error) {
-      if (selected !== id) return;
-      $("r-error").textContent = error.message;
-      $("r-error").hidden = false;
+// Claude rates the recall; without a check the user compares it with the old notes and sends a rating.
+async function saveReview(rating) {
+  if (saving !== null) return;
+  const id = selected;
+  saving = id;
+  $("r-error").hidden = true;
+  renderSaving();
+  try {
+    const response = await fetch(`${API}/papers/${id}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recall: $("r-recall").value, rating }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error);
+    data = payload;
+    drafts.delete(id);
+    if (selected === id) {
+      comparing = false;
+      $("r-recall").value = "";
     }
-  });
+    renderSummary();
+    renderReviewBox();
+    drawAll();
+    renderPanel();
+  } catch (error) {
+    if (selected !== id) return;
+    $("r-error").textContent = error.message;
+    $("r-error").hidden = false;
+  } finally {
+    saving = null;
+    renderSaving();
+  }
+}
+for (const button of document.querySelectorAll(".ratings button")) {
+  button.addEventListener("click", () => saveReview(button.dataset.rating));
 }
 
 load();

@@ -3,8 +3,6 @@ package dev.productivitylock
 import android.content.Context
 import android.net.Uri
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Connection settings and the last status the PC sent; the phone decides from this when the PC is off. */
 object StatusStore {
@@ -45,6 +43,7 @@ object StatusStore {
     }
 
     fun save(context: Context, address: String, token: String) {
+        if (normalizeAddress(address) != address(context)) Gateway.forget(context)
         prefs(context).edit()
             .putString("address", normalizeAddress(address))
             .putString("token", token.trim())
@@ -75,26 +74,20 @@ object StatusStore {
         return parsedRules
     }
 
+    /** A fresh answer of the PC; from now on the lock goes by it. */
+    @Synchronized
+    fun accept(context: Context, body: String) {
+        if (body == prefs(context).getString("status", null) || runCatching { JSONObject(body) }.isFailure) return
+        prefs(context).edit().putString("status", body).apply()
+    }
+
     /** Asks the PC; on success the answer becomes the new cached status. Blocks, so never call it on the UI thread. */
     fun fetch(context: Context): JSONObject? {
         if (!isConfigured(context)) return null
-        return try {
-            val connection = URL("${address(context)}/status").openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.setRequestProperty("Authorization", "Bearer ${token(context)}")
-            try {
-                if (connection.responseCode != 200) return null
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val status = JSONObject(body)
-                prefs(context).edit().putString("status", body).apply()
-                status
-            } finally {
-                connection.disconnect()
-            }
-        } catch (error: Exception) {
-            null
-        }
+        // What was done on the phone counts first: it may be just what opens the app.
+        if (Gateway.outbox(context).hasDue()) return if (Gateway.sync(context)) cached(context) else null
+        val reply = Gateway.load(context, "/status", readMs = TIMEOUT_MS) ?: return null
+        return if (reply.code == 200) cached(context) else null
     }
 
     /** "earned" is the state before the night lock, which the phone adds itself by its own clock. */

@@ -8,12 +8,15 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from app import chats  # noqa: E402
+from app.note_check import PAPER_PROMPT, NoteCheckError, PaperChecker, parse_review  # noqa: E402
 from app.pages import Pages  # noqa: E402
+from app.rules import ConfirmNeeded  # noqa: E402
 from app.server import LockServer  # noqa: E402
 from app.service import LockService  # noqa: E402
 
@@ -53,6 +56,112 @@ class PagesTest(unittest.TestCase):
             self.pages.read_paper("a", "zu kurz", "")
         result = self.pages.read_paper("a", SUMMARY, "")
         self.assertEqual(result["progress"]["a"]["read_on"], "2026-12-18")
+
+    def checked(self, *verdicts):
+        """Pages whose check gives these verdicts in turn; self.asked keeps what was sent."""
+        self.asked, answers = [], iter(verdicts)
+
+        def ask(paper, summary):
+            self.asked.append((paper["title"], summary))
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        self.pages = Pages(CONFIG, self.dir, self.data, now=self.clock, paper_check=ask)
+
+    def test_accepted_summary_is_saved_and_not_asked_again(self):
+        self.checked((True, ""))
+        self.pages.read_paper("a", SUMMARY, "")
+        entry = self.pages.read_paper("a", SUMMARY, "Neuer Gedanke")["progress"]["a"]
+        self.assertEqual(entry, {"read_on": "2026-12-18", "summary": SUMMARY, "takeaway": "Neuer Gedanke"})
+        self.assertEqual(self.asked, [("Paper A", SUMMARY)])
+
+    def test_refused_summary_leaves_the_paper_unread(self):
+        self.checked((False, "Das ist nur das Thema."))
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "nur das Thema") as refused:
+                self.pages.read_paper("a", SUMMARY, "", ["dispute"])
+            self.assertNotIsInstance(refused.exception, ConfirmNeeded)
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.pages.papers()["progress"], {})
+
+    def test_after_two_refusals_the_user_may_insist(self):
+        self.checked((False, "Falsch."), (False, "Immer noch falsch."), (True, ""))
+        with self.assertRaises(ValueError):
+            self.pages.read_paper("a", SUMMARY, "")
+        with self.assertRaises(ConfirmNeeded):
+            self.pages.read_paper("a", SUMMARY + " Ehrlich.", "")
+        entry = self.pages.read_paper("a", SUMMARY + " Ehrlich.", "", ["dispute"])["progress"]["a"]
+        self.assertEqual(entry["disputed"], "Immer noch falsch.")
+        self.assertNotIn("disputed", self.pages.read_paper("a", SUMMARY + " Besser.", "")["progress"]["a"])
+
+    def test_without_claude_the_summary_is_saved_unchecked_and_asked_later(self):
+        self.checked(NoteCheckError("offline"), (True, ""))
+        self.assertTrue(self.pages.read_paper("a", SUMMARY, "")["progress"]["a"]["unchecked"])
+        self.assertNotIn("unchecked", self.pages.read_paper("a", SUMMARY, "")["progress"]["a"])
+
+    def reviewed(self, answer):
+        """Paper a is due, and the check answers its recall with `answer`."""
+        self.pages.read_paper("a", SUMMARY, "")
+        self.clock.moment += dt.timedelta(days=7)
+        self.asked = []
+
+        class Check:
+            @staticmethod
+            def review(paper, recall):
+                self.asked.append((paper["title"], recall))
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+        self.pages.paper_check = Check()
+
+    def test_claude_rates_the_recall_and_not_the_user(self):
+        self.reviewed(("vergessen", "Das war ein anderes Paper."))
+        result = self.pages.review_paper("a", SUMMARY * 3, "sitzt")
+        review = result["progress"]["a"]["reviews"][0]
+        self.assertEqual((review["rating"], review["feedback"]), ("vergessen", "Das war ein anderes Paper."))
+        self.assertEqual(result["review"]["next"]["a"], "2027-01-01")
+        self.assertEqual(self.asked, [("Paper A", SUMMARY * 3)])
+
+    def test_without_claude_the_paper_stays_due(self):
+        self.reviewed(NoteCheckError("offline"))
+        with self.assertRaisesRegex(ValueError, "nicht erreichbar"):
+            self.pages.review_paper("a", SUMMARY * 3)
+        self.assertEqual(self.pages.papers_due(), 1)
+
+    def test_short_or_early_recalls_are_not_sent(self):
+        self.reviewed(("sitzt", ""))
+        with self.assertRaises(ValueError):
+            self.pages.review_paper("a", "kurz")
+        self.pages.review_paper("a", SUMMARY * 3)
+        with self.assertRaises(ValueError):
+            self.pages.review_paper("a", SUMMARY * 3)
+        self.assertEqual(len(self.asked), 1)
+
+    def test_review_answers(self):
+        def answer(text):
+            return json.dumps({"result": text})
+        self.assertEqual(parse_review(answer('{"bewertung": "teilweise", "rueckmeldung": "Es fehlt X."}')),
+                         ("teilweise", "Es fehlt X."))
+        for text in ('{"bewertung": "super"}', "{}", "ja"):
+            with self.subTest(text=text), self.assertRaises(NoteCheckError):
+                parse_review(answer(text))
+
+    def test_paper_checker_sends_title_and_summary_through_stdin(self):
+        calls = []
+
+        def run(command, **options):
+            calls.append((command, options))
+            return SimpleNamespace(stdout=json.dumps({"result": '{"ok": false, "grund": "Zu allgemein."}'}))
+
+        checker = PaperChecker({}, sys.executable, run)
+        self.assertEqual(checker(PLAN["papers"]["a"], SUMMARY), (False, "Zu allgemein."))
+        command, options = calls[0]
+        self.assertIn(PAPER_PROMPT, command)
+        self.assertIn("Paper A", options["input"])
+        self.assertIn(SUMMARY, options["input"])
 
     def test_unknown_paper_is_refused(self):
         with self.assertRaises(ValueError):
