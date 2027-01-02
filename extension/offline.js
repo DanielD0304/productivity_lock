@@ -171,6 +171,17 @@ const PLOCK_OFFLINE = (() => {
     return data;
   }
 
+  function applyNews(source, ops, now) {
+    const read = source.read || ops.some((op) => op.path === "/news/read" && op.body.day === source.day);
+    return { ...source, read, today: isoDate(new Date(now * 1000)) };
+  }
+
+  // The headlines of a briefing that came from the Pi while the PC was off.
+  function laterNews(side, news) {
+    if (!side || !news?.points || (side.news && side.news.day >= news.day)) return;
+    side.news = { day: news.day, today: news.day === news.today, points: news.points, read: news.read };
+  }
+
   // --- What the PC would refuse, said at once -----------------------------------------------------
 
   const refuse = (error, confirm) => ({ error, confirm });
@@ -217,7 +228,7 @@ const PLOCK_OFFLINE = (() => {
     return null;
   }
 
-  const pure = { dayOf, applyStatus, applyPapers, applyTermine, problem };
+  const pure = { dayOf, applyStatus, applyPapers, applyTermine, applyNews, laterNews, problem };
   if (!active) return pure;
 
   // --- Inside the app -----------------------------------------------------------------------------
@@ -257,12 +268,18 @@ const PLOCK_OFFLINE = (() => {
         const { days } = await real("/offline/days", { cache: "no-store" }).then((stored) => stored.json()).catch(() => ({}));
         if (days?.[today]) payload = days[today];
       }
+      if (offline) {
+        const news = await real("/news/data", { cache: "no-store" }).then((kept) => (kept.ok ? kept.json() : null)).catch(() => null);
+        if (news) laterNews(payload.side, applyNews(news, seen.waiting, seconds()));
+      }
       payload = seen.status = applyStatus(payload, seen.waiting, at, seconds(), offline);
       showProblems(entries.filter((op) => op.error));
     } else if (url.pathname === "/papers/data") {
       payload = seen.papers = applyPapers(payload, seen.waiting, seen.status?.rollover_hour || 0);
     } else if (url.pathname === "/termine/data") {
       payload = applyTermine(payload, seen.waiting, seconds());
+    } else if (url.pathname === "/news/data") {
+      payload = applyNews(payload, seen.waiting, seconds());
     }
     showNote(at);
     return reply(200, payload);

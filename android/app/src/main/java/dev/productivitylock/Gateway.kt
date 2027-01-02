@@ -16,7 +16,8 @@ import kotlin.concurrent.thread
 /**
  * Stands between the pages and the PC. Pages come from the copy on the phone, data from the PC or, without it, from its
  * last answer; what is done meanwhile waits in the [Outbox]. Everything goes to the paired PC only, and the page reaches
- * the phone's side through plain requests to /offline/…, so there is still no JavaScript bridge.
+ * the phone's side through plain requests to /offline/…, so there is still no JavaScript bridge. One thing is also read
+ * elsewhere: without the PC the AI news come from the Pi that writes them, at the address the PC named.
  */
 object Gateway {
     private const val CONNECT_MS = 4_000
@@ -45,6 +46,7 @@ object Gateway {
         copy(context).clear()
         copiedAt = null
         offlineUntil = 0
+        piRestsUntil = 0
     }
 
     // --- The PC ---------------------------------------------------------------------------------
@@ -84,6 +86,45 @@ object Gateway {
             if (key == "/status") StatusStore.accept(context, reply.body.decodeToString())
         }
         return reply
+    }
+
+    // --- The Pi with the AI news ----------------------------------------------------------------
+
+    @Volatile private var piRestsUntil = 0L
+
+    /** Kept apart from the PC's answers, which also know what was read. */
+    private fun piKey(day: String?) = "pi:/news/data" + (day?.let { "?day=$it" } ?: "")
+
+    /** One briefing of the Pi, kept for later. It gets no token: it is not the PC. Blocks. */
+    private fun askPi(context: Context, day: String?): Boolean {
+        val server = News.piAddress(StatusStore.cached(context)) ?: return false
+        return runCatching {
+            val connection = URL("$server/news/data" + (day?.let { "?day=$it" } ?: "")).openConnection() as HttpURLConnection
+            connection.connectTimeout = CONNECT_MS
+            connection.readTimeout = READ_MS
+            connection.instanceFollowRedirects = false
+            try {
+                if (connection.responseCode != 200) return false
+                copy(context).keep(piKey(day), connection.inputStream.use { it.readBytes() })
+                true
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun newsWithoutPc(context: Context, day: String?, refresh: Boolean): PageCopy.Answer? {
+        if (day != null && !LockRules.isDate(day)) return null
+        if (refresh || SystemClock.elapsedRealtime() >= piRestsUntil) {
+            val reached = askPi(context, null)
+            piRestsUntil = SystemClock.elapsedRealtime() + if (reached) COPY_EVERY_MS else OFFLINE_PAUSE_MS
+        }
+        val copy = copy(context)
+        fun kept() = News.pick(
+            day, copy.answer("/news/data"), copy.answer(piKey(null)),
+            day?.let { copy.answer("/news/data?day=$it") }, day?.let { copy.answer(piKey(it)) },
+        )
+        return kept() ?: if (day != null && askPi(context, day)) kept() else null
     }
 
     // --- Keeping both sides alike ---------------------------------------------------------------
@@ -166,7 +207,7 @@ object Gateway {
             if (reply.code == 401 || reply.code == 403) denied() else syncSoon(context)
             return respond(reply.code, JSON, reply.body, mapOf("X-Plock-At" to (System.currentTimeMillis() / 1000).toString()))
         }
-        val kept = copy(context).answer(key)
+        val kept = (if (path == "/news/data") newsWithoutPc(context, day, refresh) else copy(context).answer(key))
             ?: return json(503, """{"error":"Ohne PC noch nicht auf dem Handy"}""", mapOf("X-Plock-Offline" to "1"))
         return respond(200, JSON, kept.body, mapOf("X-Plock-Offline" to "1", "X-Plock-At" to (kept.savedAt / 1000).toString()))
     }

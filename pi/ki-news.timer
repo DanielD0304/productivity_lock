@@ -1,0 +1,14 @@
+[Unit]
+Description=KI-News jeden Morgen, mit späteren Versuchen
+
+[Timer]
+OnCalendar=*-*-* 07:05:00
+OnCalendar=*-*-* 08:05:00
+OnCalendar=*-*-* 09:30:00
+OnCalendar=*-*-* 11:00:00
+OnCalendar=*-*-* 12:30:00
+OnCalendar=*-*-* 15:00:00
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -46,6 +46,8 @@ def main():
     pages = Pages(config, ROOT, args.data_dir)
     pages.sync = TerminSync(config, ROOT, args.data_dir, pages)
     threading.Thread(target=pages.sync.run_daily, daemon=True).start()
+    if pages.news_source:
+        threading.Thread(target=pages.news_source.run, daemon=True).start()
     enforcer = Enforcer(config["blocked_processes"], config["game_process"])
 
     def make_launcher(chat_id, chat):
