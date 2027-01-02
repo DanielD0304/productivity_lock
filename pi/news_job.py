@@ -14,7 +14,7 @@ from app.news import News, headlines
 
 TOOLS = "WebSearch,WebFetch"
 TIMEOUT = 40 * 60
-MIN_CHARS = 1500
+MIN_CHARS = 800  # On a quiet day a briefing may be short.
 EARLIER = 3  # So many briefings go along, so that nothing is told twice.
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
