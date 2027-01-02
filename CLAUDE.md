@@ -41,6 +41,7 @@ android\gradlew.bat -p android testDebugUnitTest
 
 ## Arbeitsweise
 
+- Issues nach `.claude/skills/issue/SKILL.md` abarbeiten (in Claude Code: `/issue 16`). Die Regeln hier haben Vorrang.
 - Ein Issue, ein Branch, ein Pull Request. Nur Issues bearbeiten, die Daniel angelegt oder freigegeben hat. Gemergt wird von ihm.
 - Zu jeder Änderung am Verhalten gehört ein Test. Fertig ist etwas erst, wenn alle Tests bestehen. Was du nicht prüfen
   konntest, steht im Pull Request.
