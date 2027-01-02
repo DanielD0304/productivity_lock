@@ -12,15 +12,14 @@ import re
 import threading
 
 from . import checks, dayplan, todos
+from .news import News, NewsSource
 from .note_check import REVIEW_RATINGS, PaperChecker
 from .rules import ConfirmNeeded
 from .service import RetryLater
 
 TERMIN_KINDS = {"frist": "Frist", "pruefung": "Prüfung", "treffen": "Treffen", "vorlesung": "Vorlesung", "sport": "Sport",
                 "arbeit": "Arbeit", "reise": "Reise", "geburtstag": "Geburtstag", "meilenstein": "Meilenstein"}
-NEWS_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.md$")
 TERMIN_ID = re.compile(r"^[a-f0-9]{8}$")
-NEWS_MAX_BYTES = 200_000
 TODO_MIN_CHARS = 3
 TODO_MAX_CHARS = 200
 SIDE_TERMINE = 4
@@ -66,7 +65,8 @@ class Pages:
             paper_check = PaperChecker(settings["paper_check"], config.get("claude_path"))
         self.paper_check = paper_check
         self.refused_summaries = {}  # Paper id -> {summary: reason}, so the same text is not asked twice.
-        self.news_dir = resolve(settings.get("news_dir", os.path.join(data_dir, "news")))
+        self.briefings = News(resolve(settings.get("news_dir", os.path.join(data_dir, "news"))))
+        self.news_source = NewsSource(settings["news_url"], self.briefings) if settings.get("news_url") else None
         self.progress_path = os.path.join(data_dir, "papers_progress.json")
         self.termine_path = os.path.join(data_dir, "termine.json")
         self.news_read_path = os.path.join(data_dir, "news_read.json")
@@ -417,29 +417,17 @@ class Pages:
 
     # --- AI news --------------------------------------------------------------------------------
 
-    def _news_days(self):
-        if not os.path.isdir(self.news_dir):
-            return []
-        return sorted((match[1] for match in map(NEWS_FILE.match, os.listdir(self.news_dir)) if match), reverse=True)
-
-    def _read_news(self, day):
-        with open(os.path.join(self.news_dir, f"{day}.md"), encoding="utf-8") as file:
-            return file.read(NEWS_MAX_BYTES)
-
     def news(self, day=None):
         """One briefing as Markdown plus the list of all days, newest first."""
-        days = self._news_days()
-        if not days:
-            raise ValueError("Noch kein Briefing vorhanden")
-        day = day or days[0]
-        if day not in days:
-            raise ValueError("Für diesen Tag gibt es kein Briefing")
-        return {"day": day, "today": self.now().date().isoformat(), "days": days,
-                "read": day in _load_json(self.news_read_path, {}), "markdown": self._read_news(day)}
+        briefing = self.briefings.briefing(day)
+        return {**briefing, "today": self.now().date().isoformat(),
+                "read": briefing["day"] in _load_json(self.news_read_path, {})}
 
     def mark_news_read(self, day):
         """Remembers that a briefing was read to the end. Not a task, only a hint on the checklist."""
-        if day not in self._news_days():
+        # The phone may have read one on the Pi that this PC has not fetched yet.
+        ahead = self.news_source and day <= self.now().date().isoformat()
+        if day not in self.briefings.days() and not ahead:
             raise ValueError("Für diesen Tag gibt es kein Briefing")
         with self.lock:
             read = _load_json(self.news_read_path, {})
@@ -448,28 +436,9 @@ class Pages:
                 _save_json(self.news_read_path, read)
         return {"day": day, "read": True}
 
-    @staticmethod
-    def _plain(text):
-        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-        return re.sub(r"[*_`]", "", text).strip()
-
     def news_teaser(self):
-        """The newest briefing's TL;DR points for the checklist: the "- " lines right below "**TL;DR**"."""
-        days = self._news_days()
-        if not days:
+        """The newest briefing's TL;DR points for the checklist."""
+        if not self.briefings.days():
             return None
-        points, inside = [], False
-        for line in self._read_news(days[0]).splitlines():
-            if "TL;DR" in line:
-                inside = True
-                rest = self._plain(line.split("TL;DR", 1)[1].lstrip(":*– -"))
-                if rest:
-                    points.append(rest)
-                continue
-            if inside:
-                if line.lstrip().startswith(("- ", "* ")):
-                    points.append(self._plain(line.lstrip()[2:]))
-                elif line.strip() or points:
-                    break
-        return {"day": days[0], "today": days[0] == self.now().date().isoformat(), "points": points[:3],
-                "read": days[0] in _load_json(self.news_read_path, {})}
+        news = self.news()
+        return {"day": news["day"], "today": news["day"] == news["today"], "points": news["points"], "read": news["read"]}

@@ -37,7 +37,8 @@
     "paper_review_days": [7, 30, 90],
     "paper_check": { "model": "sonnet", "timeout_seconds": 60 },
     "min_summary_chars": 60,
-    "news_dir": "data/news"
+    "news_dir": "data/news",
+    "news_url": "http://pi:47620"
   },
   "chat_app": "desktop",
   "chat_model": "sonnet",

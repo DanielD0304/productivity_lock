@@ -1,0 +1,15 @@
+[Unit]
+Description=KI-News fuer Laptop und Handy bereitstellen
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/ki-news
+ExecStart=/usr/bin/python3 -m pi.news_server /var/lib/ki-news/news
+Restart=on-failure
+RestartSec=10
+MemoryMax=100M
+ProtectHome=yes
+InaccessiblePaths=-/etc/ki-news -/etc/pi-agent -/var/backups -/var/lib/ki-news/home
+
+[Install]
+WantedBy=multi-user.target

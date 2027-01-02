@@ -156,6 +156,22 @@ class OfflinePageTest(unittest.TestCase):
           console.log(JSON.stringify({ right: body.day === day, done: body.checks.reading.done }));""", PAGE)
         self.assertEqual(result, {"right": True, "done": False})
 
+    def test_news_from_the_pi_reach_the_checklist(self):
+        self.run_node("""
+          const page = vm.runInNewContext(source + ";PLOCK_OFFLINE", { structuredClone });
+          const assert = require("assert");
+          const read = [op("2026-11-03T09:00", "/news/read", { day: "2026-11-03" })];
+          const news = page.applyNews({ day: "2026-11-03", today: "2026-11-02", points: ["Neu"], read: false }, read, at("2026-11-03T10:00"));
+          assert.deepEqual([news.read, news.today], [true, "2026-11-03"]);
+          const side = { news: { day: "2026-11-02", points: ["Alt"] } };
+          page.laterNews(side, news);
+          assert.equal(JSON.stringify(side.news), JSON.stringify({ day: "2026-11-03", today: true, points: ["Neu"], read: true }));
+          page.laterNews(side, { ...news, day: "2026-11-01" });
+          assert.equal(side.news.day, "2026-11-03");
+          page.laterNews(null, news);
+          console.log("null");
+        """)
+
 
 if __name__ == "__main__":
     unittest.main()

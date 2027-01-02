@@ -1,0 +1,27 @@
+[Unit]
+Description=KI-News schreiben
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ki-news
+WorkingDirectory=/opt/ki-news
+Environment=HOME=/var/lib/ki-news/home DISABLE_AUTOUPDATER=1
+# CLAUDE_CODE_OAUTH_TOKEN=... and, if wanted, KI_NEWS_ARGS=--model ...; only root can read it.
+EnvironmentFile=/etc/ki-news/zugang.env
+ExecStart=/usr/bin/python3 -m pi.news_job /var/lib/ki-news/news --prompt /etc/ki-news/auftrag.md --claude /opt/ki-news/claude $KI_NEWS_ARGS
+TimeoutStartSec=45min
+UMask=0022
+# Sparschwabe and its database come first.
+Nice=10
+MemoryHigh=700M
+MemoryMax=900M
+MemorySwapMax=200M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/ki-news
+InaccessiblePaths=-/etc/pi-agent -/var/backups
+

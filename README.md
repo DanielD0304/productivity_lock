@@ -407,6 +407,9 @@ Oben in der Leiste (am Handy unten) wechselt man zwischen der Checkliste und dre
   Die Termine gleichen sich täglich mit Kalendern und Postfächern ab, siehe unten.
 - **AI News** (<http://127.0.0.1:47615/news>): tägliche Briefings als `data/news/JJJJ-MM-TT.md` (`pages.news_dir`),
   geschrieben von einer geplanten Claude-Aufgabe. Die Checkliste zeigt die Punkte unter `**TL;DR**` des neuesten.
+  Mit `pages.news_url` schreibt sie ein Raspberry Pi, damit der PC dafür aus bleiben darf (Einrichtung: `pi/README.md`). Der
+  PC holt beim Start und alle 10 Minuten, was ihm aus den letzten 30 Tagen fehlt. Ein Briefing, das schon da ist, bleibt.
+  Ist der Pi aus, ändert sich nichts. Ohne den Eintrag fragt niemand den Pi.
 
 ### Termine mit Kalender und Mail abgleichen
 
@@ -512,6 +515,9 @@ Was du einträgst, bleibt auf dem Handy, bis der PC es übernommen hat. Er träg
 hast, auch für vergangene Tage: Verlauf, Serie und Wochenziel zählen dann nachträglich. Jeder Eintrag zählt nur einmal, und
 nach 14 Tagen gar nicht mehr. **Die Sperre öffnet sich erst, wenn der PC die Einträge bestätigt hat**, denn er prüft die Notizen. Lehnt er einen ab, steht er
 mit dem Grund oben auf der Checkliste. Dort änderst du ihn, schickst ihn noch einmal oder verwirfst ihn.
+
+Seit Version 2.1 holt die App ohne PC auch die neuen AI News, direkt vom Raspberry Pi (siehe „Seiten neben der Checkliste“).
+Seine Adresse erfährt sie vom PC, und sie fragt nur Adressen im Tailscale-Netz.
 
 Alles liegt nur im privaten Speicher der App und auf deinem PC. Koppelst du einen anderen PC, löscht die App die Kopie; wartende Einträge
 gehen an den neuen. Deinstallierst du die App vorher, sind sie weg.

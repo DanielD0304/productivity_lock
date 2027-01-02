@@ -36,6 +36,7 @@ android\gradlew.bat -p android testDebugUnitTest
 - `app/service.py`: Zustand, Aufgaben und Regeln des Tages. `app/rules.py`, `app/checks.py`: einzelne Prüfungen.
 - `app/server.py`: HTTP für Checkliste, Erweiterung und Handy. Neue Dateien der Seiten gehören in `STATIC_FILES`.
 - `app/enforcer.py`: schließt Programme. `app/pages.py`: Lesepfad, Termine, News.
+- `app/news.py`: Briefings lesen und vom Pi holen. `pi/`: schreibt und verteilt sie auf dem Raspberry Pi.
 - `extension/`: Erweiterung und alle Seiten, auch die der Handy-App. `android/`: Handy-App.
 - `config.json`: Daniels echte Einstellungen. Nur ändern, wenn die Aufgabe das verlangt.
 

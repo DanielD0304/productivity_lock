@@ -284,7 +284,9 @@ class Handler(BaseHTTPRequestHandler):
                     check["state"] = "counting"
                     check["detail"] = f"{check['counted_minutes']}/{check['minutes']} Min, den Satz schreibst du am PC"
         status["rollover_hour"] = self.server.service.config["day_rollover_hour"]
-        status["phone"] = self.server.phone
+        source = self.server.pages.news_source if self.server.pages else None
+        # Where the app finds the AI news while this PC is off.
+        status["phone"] = {**self.server.phone, **({"news_url": source.phone_url} if source and source.phone_url else {})}
 
     def do_POST(self):
         try:
